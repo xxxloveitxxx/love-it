@@ -1,8 +1,18 @@
 #!/usr/bin/env python3
 import os
 import sys
+import wave
 
+import numpy as np
 from faster_whisper import WhisperModel
+
+
+def read_wav(path: str) -> np.ndarray:
+    with wave.open(path, "rb") as wav:
+        if wav.getnchannels() != 1 or wav.getsampwidth() != 2 or wav.getframerate() != 16000:
+            raise SystemExit("expected 16 kHz mono 16-bit WAV")
+        frames = wav.readframes(wav.getnframes())
+    return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
 
 
 def timestamp(seconds: float) -> str:
@@ -25,8 +35,9 @@ def main() -> None:
         compute_type="int8",
         cpu_threads=min(4, os.cpu_count() or 1),
     )
+    audio_data = read_wav(audio)
     segments, info = model.transcribe(
-        audio,
+        audio_data,
         language=None if language in ("", "auto") else language,
         beam_size=5,
         vad_filter=False,
