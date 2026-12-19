@@ -11,7 +11,7 @@ on:
           - self-hosted
         default: ubuntu-latest
       source_url:
-        description: Direct URL to the source video (S3/R2/YouTube). Ignored when source_path exists.
+        description: Direct MP4/WebM URL (S3/R2/YouTube). File-sharing pages are not supported.
         required: false
         type: string
       source_path:
@@ -164,6 +164,11 @@ jobs:
             echo "CLIP_END=$END_SEC" >> "$GITHUB_ENV"
             echo "SRT_OFFSET_AUTO=auto" >> "$GITHUB_ENV"
           elif [[ -n "$SOURCE_URL" ]]; then
+            if [[ "$SOURCE_URL" == *filekiwi.io* || "$SOURCE_URL" == *file.kiwi* ]]; then
+              echo "filekiwi share links are HTML pages with client-side encryption; ffmpeg cannot read them." >&2
+              echo "Download the file in a browser and use a direct MP4 URL, or use source_path on a self-hosted runner." >&2
+              exit 1
+            fi
             if [[ "$SOURCE_URL" == *youtube.com* || "$SOURCE_URL" == *youtu.be* ]]; then
               cookie_args=()
               if [[ -n "${YT_COOKIES:-}" ]]; then
@@ -181,6 +186,11 @@ jobs:
               [[ -n "$src" ]] || { echo "yt-dlp produced no source file" >&2; exit 1; }
               echo "SRC_PATH=$src" >> "$GITHUB_ENV"
             else
+              content_type=$(curl -sIL -o /dev/null -w '%{content_type}' "$SOURCE_URL" | tr '[:upper:]' '[:lower:]')
+              if [[ "$content_type" == text/html* ]]; then
+                echo "SOURCE_URL returned HTML, not a video. Use a direct MP4/WebM URL or source_path." >&2
+                exit 1
+              fi
               ffmpeg -y -ss "$START_SEC" -i "$SOURCE_URL" -t "$DUR" \
                 -c:v libx264 -preset veryfast -crf 18 \
                 -c:a aac -b:a 192k -movflags +faststart source.mp4
