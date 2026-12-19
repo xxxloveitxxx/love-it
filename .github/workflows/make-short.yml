@@ -109,9 +109,15 @@ jobs:
               python3 -m pip install --user --quiet --break-system-packages yt-dlp
             echo "$HOME/.local/bin" >> "$GITHUB_PATH"
             if ! command -v deno >/dev/null 2>&1; then
-              curl -fsSL -o /tmp/deno.zip https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip
-              python3 -c 'import os, zipfile; d=os.path.expanduser("~/.deno"); os.makedirs(d, exist_ok=True); zipfile.ZipFile("/tmp/deno.zip").extractall(d); os.chmod(os.path.join(d, "deno"), 0o755)'
-              echo "$HOME/.deno" >> "$GITHUB_PATH"
+              if curl -fsSL -o /tmp/deno.zip https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip; then
+                if python3 -c 'import os, zipfile; d=os.path.expanduser("~/.deno"); os.makedirs(d, exist_ok=True); zipfile.ZipFile("/tmp/deno.zip").extractall(d); os.chmod(os.path.join(d, "deno"), 0o755)'; then
+                  echo "$HOME/.deno" >> "$GITHUB_PATH"
+                else
+                  echo "Deno extraction failed; continuing without it" >&2
+                fi
+              else
+                echo "Deno download failed; continuing without it" >&2
+              fi
             fi
           fi
 
