@@ -63,6 +63,27 @@ on:
         required: false
         default: "2"
         type: string
+      transcribe:
+        description: "faster-whisper installs Whisper on the runner; none uses srt_path/srt_url"
+        type: choice
+        options:
+          - faster-whisper
+          - none
+        default: faster-whisper
+      whisper_model:
+        description: "faster-whisper model; small is a good CPU balance"
+        type: choice
+        options:
+          - tiny
+          - base
+          - small
+          - medium
+        default: small
+      whisper_language:
+        description: "Language code, or auto"
+        required: false
+        default: en
+        type: string
 
 permissions:
   contents: read
@@ -156,22 +177,51 @@ jobs:
             exit 1
           fi
 
-      - name: Resolve SRT
+      - name: Cache Whisper model
+        if: inputs.transcribe == 'faster-whisper'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: faster-whisper-${{ inputs.whisper_model }}
+
+      - name: Install Whisper
+        if: inputs.transcribe == 'faster-whisper'
         env:
+          WHISPER_MODEL: ${{ inputs.whisper_model }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user --quiet faster-whisper || \
+            python3 -m pip install --user --quiet --break-system-packages faster-whisper
+          python3 -c 'import os; from faster_whisper import WhisperModel; WhisperModel(os.environ["WHISPER_MODEL"], device="cpu", compute_type="int8"); print("model ready")'
+
+      - name: Captions
+        env:
+          TRANSCRIBE: ${{ inputs.transcribe }}
+          WHISPER_MODEL: ${{ inputs.whisper_model }}
+          WHISPER_LANGUAGE: ${{ inputs.whisper_language }}
           SRT_URL: ${{ inputs.srt_url || secrets.SRT_URL }}
           SRT_PATH: ${{ inputs.srt_path }}
         run: |
           set -euo pipefail
-          if [[ -n "$SRT_URL" ]]; then
-            curl -fsSL "$SRT_URL" -o captions.srt
+          if [[ "$TRANSCRIBE" == "faster-whisper" ]]; then
+            ffmpeg -y -ss "$CLIP_START" -i "$SRC_PATH" -t "$DUR" \
+              -vn -ac 1 -ar 16000 -c:a pcm_s16le audio.wav
+            WHISPER_MODEL="$WHISPER_MODEL" WHISPER_LANGUAGE="$WHISPER_LANGUAGE" \
+              python3 scripts/transcribe.py audio.wav captions.srt
+            echo "SRT_OFFSET_AUTO=0" >> "$GITHUB_ENV"
           else
-            [[ -f "$SRT_PATH" ]] || { echo "SRT not found: $SRT_PATH" >&2; exit 1; }
-            cp "$SRT_PATH" captions.srt
+            if [[ -n "$SRT_URL" ]]; then
+              curl -fsSL "$SRT_URL" -o captions.srt
+            else
+              [[ -f "$SRT_PATH" ]] || { echo "SRT not found: $SRT_PATH" >&2; exit 1; }
+              cp "$SRT_PATH" captions.srt
+            fi
           fi
 
       - name: Render
         id: render
         env:
+          TRANSCRIBE: ${{ inputs.transcribe }}
           SRT_OFFSET_IN: ${{ inputs.srt_offset }}
           SHOTS_PATH: ${{ inputs.shots_path }}
           SPEAKER_X: ${{ inputs.speaker_x }}
@@ -181,7 +231,9 @@ jobs:
           set -euo pipefail
           OUT_NAME="${OUT_NAME:-short.mp4}"
           offset="$SRT_OFFSET_IN"
-          if [[ "$offset" == "auto" ]]; then
+          if [[ "$TRANSCRIBE" == "faster-whisper" ]]; then
+            offset=0
+          elif [[ "$offset" == "auto" ]]; then
             offset="$SRT_OFFSET_AUTO"
           fi
           shots=""
