@@ -1,0 +1,214 @@
+name: Make podcast short
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner
+        type: choice
+        options:
+          - ubuntu-latest
+          - self-hosted
+        default: ubuntu-latest
+      source_url:
+        description: Direct URL to the source video (S3/R2/YouTube). Ignored when source_path exists.
+        required: false
+        type: string
+      source_path:
+        description: Local source path (self-hosted only). Leave empty on ubuntu-latest.
+        required: false
+        default: /home/me/.zeroclaw/agents/podcast_clipper/workspace/huberman-bulletproof-mind.mp4
+        type: string
+      start:
+        description: Start time (HH:MM:SS or seconds)
+        required: true
+        default: "24:01"
+        type: string
+      end:
+        description: End time (HH:MM:SS or seconds)
+        required: true
+        default: "25:05"
+        type: string
+      srt_path:
+        description: SRT path in the repo, or an absolute path on a self-hosted runner
+        required: false
+        default: shorts/short_morning_person.srt
+        type: string
+      srt_url:
+        description: Optional SRT URL; overrides srt_path
+        required: false
+        type: string
+      srt_offset:
+        description: "auto, 0 for clip-relative SRT, or seconds for an absolute SRT"
+        required: false
+        default: auto
+        type: string
+      shots_path:
+        description: Shot map path; leave empty to use speaker_x for the whole clip
+        required: false
+        default: shots2.txt
+        type: string
+      speaker_x:
+        description: "Fallback crop: left, center, right, both, or pixel x"
+        required: false
+        default: center
+        type: string
+      out_name:
+        description: Output file name
+        required: false
+        default: short.mp4
+        type: string
+      threads:
+        description: x264 threads
+        required: false
+        default: "2"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ${{ github.event.inputs.runner || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        env:
+          SOURCE_URL: ${{ inputs.source_url || secrets.SOURCE_URL }}
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          if [[ "$SOURCE_URL" == *youtube.com* || "$SOURCE_URL" == *youtu.be* ]]; then
+            python3 -m pip install --user --quiet yt-dlp || \
+              python3 -m pip install --user --quiet --break-system-packages yt-dlp
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Parse times
+        env:
+          START_IN: ${{ inputs.start }}
+          END_IN: ${{ inputs.end }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import os
+          import re
+
+          def seconds(value):
+              value = value.strip().split(".")[0]
+              if re.fullmatch(r"\d+", value):
+                  return int(value)
+              parts = [int(p) for p in value.split(":")]
+              if len(parts) == 2:
+                  return parts[0] * 60 + parts[1]
+              if len(parts) == 3:
+                  return parts[0] * 3600 + parts[1] * 60 + parts[2]
+              raise SystemExit(f"bad time: {value}")
+
+          start = seconds(os.environ["START_IN"])
+          end = seconds(os.environ["END_IN"])
+          if end <= start:
+              raise SystemExit("end must be after start")
+          print(f"START_SEC={start}")
+          print(f"END_SEC={end}")
+          print(f"DUR={end - start}")
+          PY
+
+      - name: Resolve source
+        env:
+          SOURCE_URL: ${{ inputs.source_url || secrets.SOURCE_URL }}
+          SOURCE_PATH: ${{ inputs.source_path }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$SOURCE_PATH" && -f "$SOURCE_PATH" ]]; then
+            echo "Using local source: $SOURCE_PATH"
+            echo "SRC_PATH=$SOURCE_PATH" >> "$GITHUB_ENV"
+            echo "CLIP_START=$START_SEC" >> "$GITHUB_ENV"
+            echo "CLIP_END=$END_SEC" >> "$GITHUB_ENV"
+            echo "SRT_OFFSET_AUTO=auto" >> "$GITHUB_ENV"
+          elif [[ -n "$SOURCE_URL" ]]; then
+            if [[ "$SOURCE_URL" == *youtube.com* || "$SOURCE_URL" == *youtu.be* ]]; then
+              python3 -m yt_dlp --download-sections "*${START_SEC}-${END_SEC}" \
+                --force-keyframes-at-cuts \
+                -f "bv*+ba/b" --merge-output-format mp4 \
+                -o "source.%(ext)s" "$SOURCE_URL"
+              src=source.mp4
+              if [[ ! -f "$src" ]]; then
+                src=$(find . -maxdepth 1 -type f -name 'source.*' | head -1)
+              fi
+              [[ -n "$src" ]] || { echo "yt-dlp produced no source file" >&2; exit 1; }
+              echo "SRC_PATH=$src" >> "$GITHUB_ENV"
+            else
+              ffmpeg -y -ss "$START_SEC" -i "$SOURCE_URL" -t "$DUR" \
+                -c:v libx264 -preset veryfast -crf 18 \
+                -c:a aac -b:a 192k -movflags +faststart source.mp4
+              echo "SRC_PATH=source.mp4" >> "$GITHUB_ENV"
+            fi
+            echo "CLIP_START=0" >> "$GITHUB_ENV"
+            echo "CLIP_END=$DUR" >> "$GITHUB_ENV"
+            echo "SRT_OFFSET_AUTO=$START_SEC" >> "$GITHUB_ENV"
+          else
+            echo "No usable source_path and no source_url." >&2
+            exit 1
+          fi
+
+      - name: Resolve SRT
+        env:
+          SRT_URL: ${{ inputs.srt_url || secrets.SRT_URL }}
+          SRT_PATH: ${{ inputs.srt_path }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$SRT_URL" ]]; then
+            curl -fsSL "$SRT_URL" -o captions.srt
+          else
+            [[ -f "$SRT_PATH" ]] || { echo "SRT not found: $SRT_PATH" >&2; exit 1; }
+            cp "$SRT_PATH" captions.srt
+          fi
+
+      - name: Render
+        id: render
+        env:
+          SRT_OFFSET_IN: ${{ inputs.srt_offset }}
+          SHOTS_PATH: ${{ inputs.shots_path }}
+          SPEAKER_X: ${{ inputs.speaker_x }}
+          OUT_NAME: ${{ inputs.out_name }}
+          THREADS: ${{ inputs.threads }}
+        run: |
+          set -euo pipefail
+          OUT_NAME="${OUT_NAME:-short.mp4}"
+          offset="$SRT_OFFSET_IN"
+          if [[ "$offset" == "auto" ]]; then
+            offset="$SRT_OFFSET_AUTO"
+          fi
+          shots=""
+          if [[ -n "$SHOTS_PATH" && -f "$SHOTS_PATH" ]]; then
+            shots="$SHOTS_PATH"
+            echo "Using shot map: $shots"
+          else
+            echo "No shot map; using SPEAKER_X=$SPEAKER_X"
+          fi
+          chmod +x make_short.sh
+          SRC="$SRC_PATH" \
+          SRT=captions.srt \
+          START="$CLIP_START" \
+          END="$CLIP_END" \
+          SRT_OFFSET="$offset" \
+          SHOTS="$shots" \
+          SPEAKER_X="$SPEAKER_X" \
+          OUT="$OUT_NAME" \
+          ASS="${RUNNER_TEMP:-/tmp}/captions.ass" \
+          THREADS="$THREADS" \
+          ./make_short.sh
+          echo "out_path=$OUT_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload short
+        uses: actions/upload-artifact@v4
+        with:
+          name: short
+          path: ${{ steps.render.outputs.out_path }}
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,549 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Podcast short renderer.
+#
+# Usage:
+#   ./make_short.sh --detect          # write shots.txt, edit it, then run normally
+#   ./make_short.sh --thumbs          # contact sheet of one frame per shot
+#   ./make_short.sh
+#   START=1441 END=1505 SPEAKER_X=right ./make_short.sh
+#   SHOTS=shots.txt ./make_short.sh
+#
+# Shot map lines (times relative to the clip, x = left|center|right|both|pixels):
+#   0.00 6.20 left
+#   6.20 12.40 both
+#   12.40 20.00 right
+#
+# Captions are generated from an SRT. Times are auto-detected as absolute
+# (episode time) or clip-relative. Set SRT_OFFSET=0 or SRT_OFFSET=<seconds>
+# to override.
+#
+# --detect uses ffmpeg + python3 only. If cuts are missed, lower
+# DETECT_THRESHOLD (e.g. 5); if it over-splits, raise it (e.g. 15).
+
+FFMPEG="${FFMPEG:-ffmpeg}"
+FFPROBE="${FFPROBE:-ffprobe}"
+
+SRC="${SRC:-huberman-bulletproof-mind.mp4}"
+SRT="${SRT:-shorts/short_morning_person.srt}"
+OUT="${OUT:-shorts/short_morning_person_fixed.mp4}"
+ASS="${ASS:-shorts/word_captions.ass}"
+SHOTS="${SHOTS:-}"
+
+START="${START:-1441}"
+END="${END:-1505}"
+
+SPEAKER_X="${SPEAKER_X:-center}"
+CROP_W="${CROP_W:-}"
+CROP_H="${CROP_H:-}"
+OUT_W="${OUT_W:-1080}"
+OUT_H="${OUT_H:-1920}"
+FPS="${FPS:-30}"
+
+MAX_CHARS="${MAX_CHARS:-32}"
+MAX_LINES="${MAX_LINES:-2}"
+MIN_CUE="${MIN_CUE:-0.8}"
+UPPERCASE="${UPPERCASE:-0}"
+FONT="${FONT:-DejaVu Sans}"
+FONT_SIZE="${FONT_SIZE:-64}"
+PRIMARY="${PRIMARY:-&H00FFFFFF}"
+SECONDARY="${SECONDARY:-&H000000FF}"
+OUTLINE_COLOR="${OUTLINE_COLOR:-&H00000000}"
+BACK_COLOR="${BACK_COLOR:-&H00000000}"
+BOLD="${BOLD:--1}"
+OUTLINE="${OUTLINE:-5}"
+SHADOW="${SHADOW:-0}"
+ALIGNMENT="${ALIGNMENT:-2}"
+MARGIN_V="${MARGIN_V:-225}"
+MARGIN_L="${MARGIN_L:-60}"
+MARGIN_R="${MARGIN_R:-60}"
+FADE="${FADE:-60}"
+SRT_OFFSET="${SRT_OFFSET:-auto}"
+
+PRESET="${PRESET:-veryfast}"
+CRF="${CRF:-23}"
+THREADS="${THREADS:-2}"
+AUDIO_BITRATE="${AUDIO_BITRATE:-128k}"
+
+SHOTS_OUT="${SHOTS_OUT:-shots.txt}"
+SHEET="${SHEET:-shots_sheet.jpg}"
+DETECT_FPS="${DETECT_FPS:-10}"
+DETECT_THRESHOLD="${DETECT_THRESHOLD:-8}"
+DETECT_W="${DETECT_W:-128}"
+DETECT_H="${DETECT_H:-72}"
+
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+MODE="${1:-}"
+case "$MODE" in
+    ""|"--detect"|"--thumbs") ;;
+    "-h"|"--help") sed -n '4,23p' "$0"; exit 0 ;;
+    *) die "unknown argument: $MODE" ;;
+esac
+
+[[ -f "$SRC" ]] || die "source not found: $SRC"
+if ! [[ "$START" =~ ^[0-9]+$ && "$END" =~ ^[0-9]+$ ]]; then
+    die "START and END must be integer seconds"
+fi
+DUR=$((END - START))
+(( DUR > 0 )) || die "END must be greater than START"
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+detect_shots() {
+    command -v python3 >/dev/null 2>&1 || die "python3 not found"
+    local gray="$TMP/clip.gray"
+    "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
+        -ss "$START" -t "$DUR" -i "$SRC" \
+        -vf "fps=${DETECT_FPS},scale=${DETECT_W}:${DETECT_H},format=gray" \
+        -f rawvideo "$gray"
+    python3 - "$gray" "$DUR" "$DETECT_FPS" "$DETECT_THRESHOLD" "$DETECT_W" "$DETECT_H" > "$SHOTS_OUT" <<'PY'
+import sys
+path, dur, rate, thresh, w, h = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4]), int(sys.argv[5]), int(sys.argv[6])
+size = w * h
+cuts = []
+with open(path, 'rb') as fh:
+    prev = fh.read(size)
+    i = 1
+    while True:
+        cur = fh.read(size)
+        if len(cur) < size:
+            break
+        score = sum(abs(a - b) for a, b in zip(cur, prev)) / size
+        if score > thresh:
+            t = i / rate
+            if cuts and t - cuts[-1][0] < 0.6:
+                if score > cuts[-1][1]:
+                    cuts[-1] = (t, score)
+            else:
+                cuts.append((t, score))
+        prev = cur
+        i += 1
+starts = [0.0] + [t for t, _ in cuts]
+ends = [t for t, _ in cuts] + [dur]
+for a, b in zip(starts, ends):
+    if b - a >= 0.2:
+        print(f"{a:.2f} {b:.2f} center")
+PY
+    printf 'wrote %s (%s shots); edit x to left/right/both, then run: SHOTS=%s ./make_short.sh\n' \
+        "$SHOTS_OUT" "$(wc -l < "$SHOTS_OUT")" "$SHOTS_OUT" >&2
+    head -10 "$SHOTS_OUT" >&2
+}
+
+if [[ "$MODE" == "--detect" ]]; then
+    detect_shots
+    exit 0
+fi
+
+if [[ "$MODE" == "--thumbs" ]]; then
+    map="${SHOTS:-shots.txt}"
+    [[ -f "$map" ]] || die "shot map not found: $map"
+    grep -vE '^[[:space:]]*(#|$)' "$map" | tr -d '\r' | sort -n -k1,1 > "$TMP/shots.sorted" || true
+    n=$(wc -l < "$TMP/shots.sorted")
+    (( n > 0 )) || die "shot map is empty: $map"
+    mkdir -p "$TMP/thumbs"
+    i=0
+    while read -r a b x; do
+        i=$((i + 1))
+        mid=$(awk -v a="$a" -v b="$b" 'BEGIN { printf "%.3f", (a + b) / 2 }')
+        ss=$(awk -v s="$START" -v t="$mid" 'BEGIN { printf "%.3f", s + t }')
+        "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
+            -ss "$ss" -i "$SRC" -frames:v 1 \
+            -vf "scale=384:-2,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='${i}':x=8:y=8:fontsize=28:fontcolor=white:box=1:boxcolor=black@0.6" \
+            -update 1 "$TMP/thumbs/shot_$(printf '%03d' "$i").jpg"
+        printf 'shot %02d  %6.2f-%6.2f  mid=%6.2f  x=%s\n' "$i" "$a" "$b" "$mid" "$x"
+    done < "$TMP/shots.sorted"
+    cols=5
+    rows=$(( (n + cols - 1) / cols ))
+    "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
+        -pattern_type glob -i "$TMP/thumbs/shot_*.jpg" \
+        -vf "tile=${cols}x${rows}:padding=4:margin=4" \
+        -frames:v 1 -update 1 "$SHEET"
+    echo "wrote $SHEET"
+    exit 0
+fi
+
+[[ -f "$SRT" ]] || die "srt not found: $SRT"
+if ! [[ "$MAX_LINES" =~ ^[1-9][0-9]*$ ]]; then
+    die "MAX_LINES must be a positive integer"
+fi
+if ! [[ "$MAX_CHARS" =~ ^[1-9][0-9]*$ ]]; then
+    die "MAX_CHARS must be a positive integer"
+fi
+
+SRC_W="${SRC_W:-}"
+SRC_H="${SRC_H:-}"
+if [[ -z "$SRC_W" || -z "$SRC_H" ]]; then
+    command -v "$FFPROBE" >/dev/null 2>&1 || die "ffprobe not found; set SRC_W and SRC_H"
+    dims=$("$FFPROBE" -v error -select_streams v:0 \
+        -show_entries stream=width,height -of csv=s=x:p=0 "$SRC" | head -1)
+    SRC_W="${dims%x*}"
+    SRC_H="${dims#*x}"
+fi
+[[ "$SRC_W" =~ ^[0-9]+$ && "$SRC_H" =~ ^[0-9]+$ ]] || die "bad source dimensions: ${SRC_W}x${SRC_H}"
+
+CROP_H="${CROP_H:-$SRC_H}"
+CROP_W="${CROP_W:-$(( CROP_H * 9 / 16 ))}"
+CROP_W=$(( CROP_W / 2 * 2 ))
+CROP_H=$(( CROP_H / 2 * 2 ))
+(( CROP_W > 0 && CROP_H > 0 )) || die "invalid crop size"
+(( CROP_W <= SRC_W && CROP_H <= SRC_H )) || die "crop ${CROP_W}x${CROP_H} exceeds source ${SRC_W}x${SRC_H}"
+MAX_X=$(( SRC_W - CROP_W ))
+(( CROP_W * OUT_H == CROP_H * OUT_W )) || \
+    printf 'warning: crop %dx%d does not match output %dx%d aspect\n' "$CROP_W" "$CROP_H" "$OUT_W" "$OUT_H" >&2
+
+resolve_x() {
+    case "$1" in
+        left) printf '%s' 0 ;;
+        center) printf '%s' $(( MAX_X / 2 )) ;;
+        right) printf '%s' "$MAX_X" ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
+
+clamp_x() {
+    local x="$1"
+    if ! [[ "$x" =~ ^-?[0-9]+$ ]]; then
+        die "bad crop x: $x"
+    fi
+    if (( x < 0 )); then x=0; fi
+    if (( x > MAX_X )); then x=$MAX_X; fi
+    printf '%s' $(( x / 2 * 2 ))
+}
+
+mkdir -p "$(dirname "$OUT")" "$(dirname "$ASS")"
+
+echo "=== Captions ==="
+awk -v START="$START" -v DUR="$DUR" -v OFFSET_MODE="$SRT_OFFSET" \
+    -v MAX_CHARS="$MAX_CHARS" -v MAX_LINES="$MAX_LINES" -v MIN_CUE="$MIN_CUE" \
+    -v UPPERCASE="$UPPERCASE" -v OUT_W="$OUT_W" -v OUT_H="$OUT_H" \
+    -v FONT="$FONT" -v FONT_SIZE="$FONT_SIZE" \
+    -v PRIMARY="$PRIMARY" -v SECONDARY="$SECONDARY" \
+    -v OUTLINE_COLOR="$OUTLINE_COLOR" -v BACK_COLOR="$BACK_COLOR" \
+    -v BOLD="$BOLD" -v OUTLINE="$OUTLINE" -v SHADOW="$SHADOW" \
+    -v ALIGNMENT="$ALIGNMENT" -v MARGIN_V="$MARGIN_V" \
+    -v MARGIN_L="$MARGIN_L" -v MARGIN_R="$MARGIN_R" -v FADE="$FADE" '
+function srt_to_sec(t, a) {
+    gsub(/^[ \t]+|[ \t]+$/, "", t)
+    gsub(/,/, ".", t)
+    split(t, a, ":")
+    return a[1] * 3600 + a[2] * 60 + a[3]
+}
+
+function sec_to_ass(sec, h, m, s, cs) {
+    if (sec < 0) sec = 0
+    h = int(sec / 3600)
+    m = int((sec - h * 3600) / 60)
+    s = int(sec - h * 3600 - m * 60)
+    cs = int((sec - int(sec)) * 100 + 0.5)
+    if (cs >= 100) { cs = 0; s++ }
+    if (s >= 60) { s = 0; m++ }
+    if (m >= 60) { m = 0; h++ }
+    return sprintf("%d:%02d:%02d.%02d", h, m, s, cs)
+}
+
+function strip(s) {
+    gsub(/\r/, "", s)
+    gsub(/<[^>]*>/, "", s)
+    gsub(/\{[^}]*\}/, "", s)
+    gsub(/[[:space:]]+/, " ", s)
+    sub(/^ /, "", s)
+    sub(/ $/, "", s)
+    return s
+}
+
+function esc(s) {
+    gsub(/\\/, "\\\\", s)
+    gsub(/\{/, "\\{", s)
+    gsub(/\}/, "\\}", s)
+    return s
+}
+
+function flush_segment(    s, e, dur, n, i, line, lines, nlines, j, cue_count, cue_lines, cue_chars, current_cue, current_chars, current_lines, total_chars, k, cue_dur, remaining, min_cue, max_allowed, ass_start, ass_end, esc_line, tmp, words, cue_start) {
+    s = start_sec
+    e = end_sec
+    if (e <= 0 || s >= DUR) { text = ""; return }
+    if (s < 0) s = 0
+    if (e > DUR) e = DUR
+    dur = e - s
+    if (dur <= 0) { text = ""; return }
+
+    tmp = text
+    if (UPPERCASE) tmp = toupper(tmp)
+    n = split(tmp, words, " ")
+    if (n == 0) { text = ""; return }
+
+    nlines = 0
+    line = ""
+    for (i = 1; i <= n; i++) {
+        if (line == "") {
+            line = words[i]
+        } else if (length(line) + 1 + length(words[i]) <= MAX_CHARS) {
+            line = line " " words[i]
+        } else {
+            lines[++nlines] = line
+            line = words[i]
+        }
+    }
+    if (line != "") lines[++nlines] = line
+
+    cue_count = 0
+    current_cue = ""
+    current_chars = 0
+    current_lines = 0
+    for (j = 1; j <= nlines; j++) {
+        esc_line = esc(lines[j])
+        if (current_cue == "") {
+            current_cue = esc_line
+            current_chars = length(lines[j])
+            current_lines = 1
+        } else if (current_lines >= MAX_LINES) {
+            cue_count++
+            cue_lines[cue_count] = current_cue
+            cue_chars[cue_count] = current_chars
+            current_cue = esc_line
+            current_chars = length(lines[j])
+            current_lines = 1
+        } else {
+            current_cue = current_cue "\\N" esc_line
+            current_chars += length(lines[j])
+            current_lines++
+        }
+    }
+    if (current_cue != "") {
+        cue_count++
+        cue_lines[cue_count] = current_cue
+        cue_chars[cue_count] = current_chars
+    }
+    if (cue_count == 0) { text = ""; return }
+
+    total_chars = 0
+    for (k = 1; k <= cue_count; k++) total_chars += cue_chars[k]
+    if (total_chars == 0) total_chars = 1
+
+    min_cue = MIN_CUE
+    if (cue_count * min_cue > dur) min_cue = dur / cue_count
+    if (min_cue < 0.05) min_cue = 0.05
+
+    remaining = dur
+    cue_start = s
+    for (k = 1; k <= cue_count; k++) {
+        if (k == cue_count) {
+            cue_dur = remaining
+        } else {
+            cue_dur = dur * cue_chars[k] / total_chars
+            if (cue_dur < min_cue) cue_dur = min_cue
+            max_allowed = remaining - min_cue * (cue_count - k)
+            if (cue_dur > max_allowed) cue_dur = max_allowed
+            if (cue_dur < 0.05) cue_dur = 0.05
+        }
+        if (cue_dur > remaining) cue_dur = remaining
+        if (cue_dur <= 0) break
+        ass_start = sec_to_ass(cue_start)
+        ass_end = sec_to_ass(cue_start + cue_dur)
+        printf "Dialogue: 0,%s,%s,Default,,0,0,0,,{\\fad(%d,%d)}%s\n", ass_start, ass_end, FADE, FADE, cue_lines[k]
+        cue_start += cue_dur
+        remaining -= cue_dur
+    }
+
+    text = ""
+    delete lines
+    delete cue_lines
+    delete cue_chars
+}
+
+BEGIN {
+    print "[Script Info]"
+    print "ScriptType: v4.00+"
+    print "PlayResX: " OUT_W
+    print "PlayResY: " OUT_H
+    print "WrapStyle: 2"
+    print "ScaledBorderAndShadow: yes"
+    print ""
+    print "[V4+ Styles]"
+    print "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding"
+    printf "Style: Default,%s,%d,%s,%s,%s,%s,%d,0,0,0,100,100,0,0,1,%d,%d,%d,%d,%d,%d,1\n", FONT, FONT_SIZE, PRIMARY, SECONDARY, OUTLINE_COLOR, BACK_COLOR, BOLD, OUTLINE, SHADOW, ALIGNMENT, MARGIN_L, MARGIN_R, MARGIN_V
+    print ""
+    print "[Events]"
+    print "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"
+    first = -1
+    last = 0
+    offset = 0
+}
+
+{ sub(/\r$/, "") }
+
+NR == FNR {
+    if ($0 ~ /-->/) {
+        ln = $0
+        sub(/^[ \t]+/, "", ln)
+        sub(/[ \t]+$/, "", ln)
+        n = split(ln, p, /[ \t]*-->[ \t]*/)
+        if (n >= 2) {
+            s = srt_to_sec(p[1])
+            e = srt_to_sec(p[2])
+            if (first < 0 || s < first) first = s
+            if (e > last) last = e
+        }
+    }
+    next
+}
+
+FNR == 1 {
+    if (OFFSET_MODE == "auto") {
+        if (first >= START) offset = START
+        else if (last > DUR && first < START) offset = START
+        else offset = 0
+    } else {
+        offset = OFFSET_MODE + 0
+    }
+}
+
+/-->/ {
+    if (text != "") flush_segment()
+    ln = $0
+    sub(/^[ \t]+/, "", ln)
+    sub(/[ \t]+$/, "", ln)
+    n = split(ln, p, /[ \t]*-->[ \t]*/)
+    if (n >= 2) {
+        start_sec = srt_to_sec(p[1]) - offset
+        end_sec = srt_to_sec(p[2]) - offset
+    }
+    text = ""
+    next
+}
+
+/^[ \t]*$/ {
+    if (text != "") flush_segment()
+    next
+}
+
+/^[0-9]+[ \t]*$/ { next }
+
+{
+    line = strip($0)
+    if (line == "") next
+    if (text == "") text = line
+    else text = text " " line
+}
+
+END {
+    if (text != "") flush_segment()
+}
+' "$SRT" "$SRT" > "$ASS"
+
+grep -q '^Dialogue:' "$ASS" || die "no caption cues fall inside ${START}-${END}"
+cp "$ASS" "$TMP/captions.ass"
+
+echo "=== Render ==="
+echo "source: ${SRC} (${SRC_W}x${SRC_H})"
+echo "clip:   ${START}-${END}s (${DUR}s)"
+echo "crop:   ${CROP_W}x${CROP_H}, x range 0..${MAX_X}"
+echo "output: ${OUT_W}x${OUT_H} @ ${FPS}fps"
+echo "shots:  ${SHOTS:-<single ${SPEAKER_X}>}"
+
+render_segment() {
+    local s="$1" e="$2" x="$3" target="$4"
+    local d ss vgraph xr
+    printf '  shot %.2f-%.2fs x=%s\n' "$s" "$e" "$x" >&2
+    d=$(awk -v a="$s" -v b="$e" 'BEGIN { printf "%.3f", b - a }')
+    ss=$(awk -v a="$START" -v b="$s" 'BEGIN { printf "%.3f", a + b }')
+    if [[ "$x" == "both" ]]; then
+        vgraph="[0:v]split=2[src1][src2];[src1]scale=${OUT_W}:-2,setsar=1[fg];[src2]scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=increase,crop=${OUT_W}:${OUT_H},boxblur=20:2,colorlevels=rimax=0.7:gimax=0.7:bimax=0.7[bg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,setpts=PTS-STARTPTS,fps=${FPS},setpts=PTS+${s}/TB,ass=filename=${TMP}/captions.ass,setpts=PTS-STARTPTS[v]"
+    else
+        xr=$(clamp_x "$(resolve_x "$x")")
+        vgraph="[0:v]crop=${CROP_W}:${CROP_H}:${xr}:0,scale=${OUT_W}:${OUT_H}:flags=lanczos,setsar=1,setpts=PTS-STARTPTS,fps=${FPS},setpts=PTS+${s}/TB,ass=filename=${TMP}/captions.ass,setpts=PTS-STARTPTS[v]"
+    fi
+    "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
+        -filter_threads 1 -filter_complex_threads 1 \
+        -ss "$ss" -t "$d" -i "$SRC" \
+        -filter_complex "$vgraph" \
+        -map "[v]" -an \
+        -c:v libx264 -preset "$PRESET" -crf "$CRF" -pix_fmt yuv420p -r "$FPS" \
+        -threads "$THREADS" -avoid_negative_ts make_zero \
+        "$target"
+}
+
+render_list="$TMP/list.txt"
+: > "$render_list"
+idx=0
+prev_end="0.000"
+
+if [[ -n "$SHOTS" ]]; then
+    [[ -f "$SHOTS" ]] || die "shot map not found: $SHOTS"
+    grep -vE '^[[:space:]]*(#|$)' "$SHOTS" | tr -d '\r' | sort -n -k1,1 > "$TMP/shots.sorted" || true
+    [[ -s "$TMP/shots.sorted" ]] || die "shot map is empty: $SHOTS"
+
+    while read -r a b x; do
+        if [[ -z "${a:-}" ]]; then
+            continue
+        fi
+        if ! [[ "$a" =~ ^[0-9]+([.][0-9]+)?$ && "$b" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+            die "bad shot line: $a $b ${x:-}"
+        fi
+        a=$(awk -v v="$a" 'BEGIN { printf "%.3f", (v < 0 ? 0 : v) }')
+        b=$(awk -v v="$b" -v d="$DUR" 'BEGIN { printf "%.3f", (v > d ? d : v) }')
+        if awk -v a="$a" -v b="$b" 'BEGIN { exit !(b <= a) }'; then
+            printf 'warning: skipping empty shot %s-%s\n' "$a" "$b" >&2
+            continue
+        fi
+        if [[ -z "${x:-}" ]]; then
+            x="$SPEAKER_X"
+        fi
+
+        if awk -v a="$a" -v p="$prev_end" 'BEGIN { exit !(a > p + 0.05) }'; then
+            idx=$((idx + 1))
+            target="$TMP/seg_$(printf '%03d' "$idx").mp4"
+            render_segment "$prev_end" "$a" "$SPEAKER_X" "$target"
+            printf "file '%s'\n" "$target" >> "$render_list"
+        fi
+
+        if awk -v a="$a" -v p="$prev_end" 'BEGIN { exit !(a < p) }'; then
+            a="$prev_end"
+            if awk -v a="$a" -v b="$b" 'BEGIN { exit !(b <= a) }'; then
+                continue
+            fi
+        fi
+
+        idx=$((idx + 1))
+        target="$TMP/seg_$(printf '%03d' "$idx").mp4"
+        render_segment "$a" "$b" "$x" "$target"
+        printf "file '%s'\n" "$target" >> "$render_list"
+        prev_end="$b"
+    done < "$TMP/shots.sorted"
+
+    if awk -v p="$prev_end" -v d="$DUR" 'BEGIN { exit !(p < d - 0.05) }'; then
+        idx=$((idx + 1))
+        target="$TMP/seg_$(printf '%03d' "$idx").mp4"
+        render_segment "$prev_end" "$DUR" "$SPEAKER_X" "$target"
+        printf "file '%s'\n" "$target" >> "$render_list"
+    fi
+else
+    idx=1
+    target="$TMP/seg_001.mp4"
+    render_segment 0 "$DUR" "$SPEAKER_X" "$target"
+    printf "file '%s'\n" "$target" > "$render_list"
+fi
+
+(( idx > 0 )) || die "no segments rendered"
+
+echo "=== Concat + audio ==="
+"$FFMPEG" -y -nostdin -hide_banner -loglevel error \
+    -f concat -safe 0 -i "$render_list" -c copy "$TMP/video.mp4"
+
+"$FFMPEG" -y -nostdin -hide_banner -loglevel error \
+    -i "$TMP/video.mp4" \
+    -ss "$START" -t "$DUR" -i "$SRC" \
+    -map 0:v:0 -map 1:a:0? \
+    -c:v copy -c:a aac -b:a "$AUDIO_BITRATE" -ar 44100 -ac 2 \
+    -movflags +faststart -shortest "$OUT"
+
+echo "=== Done: $OUT ==="
+ls -lh "$OUT"
+if command -v "$FFPROBE" >/dev/null 2>&1; then
+    "$FFPROBE" -v error -select_streams v:0 \
+        -show_entries stream=width,height -of csv=s=x:p=0 "$OUT"
+    "$FFPROBE" -v error -show_entries format=duration -of default=nw=1:nk=1 "$OUT"
+fi
