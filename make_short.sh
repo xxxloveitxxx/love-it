@@ -61,6 +61,19 @@ MARGIN_R="${MARGIN_R:-60}"
 FADE="${FADE:-60}"
 SRT_OFFSET="${SRT_OFFSET:-auto}"
 
+CAPTION_PRESET="${CAPTION_PRESET:-custom}"
+CAPTION_FONT="${CAPTION_FONT:-}"
+CAPTION_SIZE="${CAPTION_SIZE:-}"
+CAPTION_COLOR="${CAPTION_COLOR:-}"
+CAPTION_OUTLINE_COLOR="${CAPTION_OUTLINE_COLOR:-}"
+CAPTION_OUTLINE="${CAPTION_OUTLINE:-}"
+CAPTION_SHADOW="${CAPTION_SHADOW:-}"
+CAPTION_UPPERCASE="${CAPTION_UPPERCASE:-}"
+CAPTION_ALIGNMENT="${CAPTION_ALIGNMENT:-}"
+CAPTION_MARGIN_V="${CAPTION_MARGIN_V:-}"
+MOTION="${MOTION:-none}"
+MOTION_STRENGTH="${MOTION_STRENGTH:-0.06}"
+
 PRESET="${PRESET:-veryfast}"
 CRF="${CRF:-23}"
 THREADS="${THREADS:-2}"
@@ -74,6 +87,41 @@ DETECT_W="${DETECT_W:-128}"
 DETECT_H="${DETECT_H:-72}"
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+case "$CAPTION_PRESET" in
+    custom) ;;
+    clean)
+        FONT="DejaVu Sans"; FONT_SIZE=64; PRIMARY="&H00FFFFFF"; OUTLINE_COLOR="&H00000000"; BOLD=-1; OUTLINE=5; SHADOW=0; UPPERCASE=0
+        ;;
+    bold-yellow)
+        FONT="DejaVu Sans"; FONT_SIZE=72; PRIMARY="&H0000FFFF"; OUTLINE_COLOR="&H00000000"; BOLD=-1; OUTLINE=6; SHADOW=0; UPPERCASE=0
+        ;;
+    tiktok)
+        FONT="DejaVu Sans"; FONT_SIZE=78; PRIMARY="&H00FFFFFF"; OUTLINE_COLOR="&H00000000"; BOLD=-1; OUTLINE=7; SHADOW=0; UPPERCASE=1
+        ;;
+    minimal)
+        FONT="DejaVu Sans"; FONT_SIZE=54; PRIMARY="&H00FFFFFF"; OUTLINE_COLOR="&H00000000"; BOLD=0; OUTLINE=2; SHADOW=0; UPPERCASE=0
+        ;;
+    *) die "bad CAPTION_PRESET: $CAPTION_PRESET" ;;
+esac
+
+if [[ -n "$CAPTION_FONT" ]]; then FONT="$CAPTION_FONT"; fi
+if [[ -n "$CAPTION_SIZE" ]]; then FONT_SIZE="$CAPTION_SIZE"; fi
+if [[ -n "$CAPTION_COLOR" ]]; then PRIMARY="$CAPTION_COLOR"; fi
+if [[ -n "$CAPTION_OUTLINE_COLOR" ]]; then OUTLINE_COLOR="$CAPTION_OUTLINE_COLOR"; fi
+if [[ -n "$CAPTION_OUTLINE" ]]; then OUTLINE="$CAPTION_OUTLINE"; fi
+if [[ -n "$CAPTION_SHADOW" ]]; then SHADOW="$CAPTION_SHADOW"; fi
+if [[ -n "$CAPTION_UPPERCASE" ]]; then UPPERCASE="$CAPTION_UPPERCASE"; fi
+if [[ -n "$CAPTION_ALIGNMENT" ]]; then ALIGNMENT="$CAPTION_ALIGNMENT"; fi
+if [[ -n "$CAPTION_MARGIN_V" ]]; then MARGIN_V="$CAPTION_MARGIN_V"; fi
+
+case "$MOTION" in
+    none|zoom-in|zoom-out|pan-left|pan-right) ;;
+    *) die "bad MOTION: $MOTION" ;;
+esac
+if [[ "$MOTION" != "none" ]]; then
+    awk -v s="$MOTION_STRENGTH" 'BEGIN { exit !(s > 0 && s < 0.5) }' || die "MOTION_STRENGTH must be between 0 and 0.5"
+fi
 
 MODE="${1:-}"
 case "$MODE" in
@@ -444,17 +492,43 @@ echo "crop:   ${CROP_W}x${CROP_H}, x range 0..${MAX_X}"
 echo "output: ${OUT_W}x${OUT_H} @ ${FPS}fps"
 echo "shots:  ${SHOTS:-<single ${SPEAKER_X}>}"
 
+motion_filter() {
+    local d="$1" frames
+    frames=$(awk -v d="$d" -v fps="$FPS" 'BEGIN { printf "%d", (d * fps) + 0.5 }')
+    (( frames > 0 )) || frames=1
+    case "$MOTION" in
+        none) printf '' ;;
+        zoom-in)
+            printf ",zoompan=z='min(1+%s*on/%d,1+%s)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=%sx%s:fps=%s,setsar=1" \
+                "$MOTION_STRENGTH" "$frames" "$MOTION_STRENGTH" "$OUT_W" "$OUT_H" "$FPS"
+            ;;
+        zoom-out)
+            printf ",zoompan=z='max(1+%s-%s*on/%d,1)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=%sx%s:fps=%s,setsar=1" \
+                "$MOTION_STRENGTH" "$MOTION_STRENGTH" "$frames" "$OUT_W" "$OUT_H" "$FPS"
+            ;;
+        pan-left)
+            printf ",zoompan=z='1+%s':x='(iw-iw/zoom)*(1-on/%d)':y='ih/2-(ih/zoom/2)':d=1:s=%sx%s:fps=%s,setsar=1" \
+                "$MOTION_STRENGTH" "$frames" "$OUT_W" "$OUT_H" "$FPS"
+            ;;
+        pan-right)
+            printf ",zoompan=z='1+%s':x='(iw-iw/zoom)*on/%d':y='ih/2-(ih/zoom/2)':d=1:s=%sx%s:fps=%s,setsar=1" \
+                "$MOTION_STRENGTH" "$frames" "$OUT_W" "$OUT_H" "$FPS"
+            ;;
+    esac
+}
+
 render_segment() {
     local s="$1" e="$2" x="$3" target="$4"
-    local d ss vgraph xr
+    local d ss vgraph xr motion
     printf '  shot %.2f-%.2fs x=%s\n' "$s" "$e" "$x" >&2
     d=$(awk -v a="$s" -v b="$e" 'BEGIN { printf "%.3f", b - a }')
     ss=$(awk -v a="$START" -v b="$s" 'BEGIN { printf "%.3f", a + b }')
+    motion=$(motion_filter "$d")
     if [[ "$x" == "both" ]]; then
-        vgraph="[0:v]split=2[src1][src2];[src1]scale=${OUT_W}:-2,setsar=1[fg];[src2]scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=increase,crop=${OUT_W}:${OUT_H},boxblur=20:2,colorlevels=rimax=0.7:gimax=0.7:bimax=0.7[bg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,setpts=PTS-STARTPTS,fps=${FPS},setpts=PTS+${s}/TB,ass=filename=${TMP}/captions.ass,setpts=PTS-STARTPTS[v]"
+        vgraph="[0:v]split=2[src1][src2];[src1]scale=${OUT_W}:-2,setsar=1[fg];[src2]scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=increase,crop=${OUT_W}:${OUT_H},boxblur=20:2,colorlevels=rimax=0.7:gimax=0.7:bimax=0.7[bg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,setpts=PTS-STARTPTS,fps=${FPS}${motion},setpts=PTS+${s}/TB,ass=filename=${TMP}/captions.ass,setpts=PTS-STARTPTS[v]"
     else
         xr=$(clamp_x "$(resolve_x "$x")")
-        vgraph="[0:v]crop=${CROP_W}:${CROP_H}:${xr}:0,scale=${OUT_W}:${OUT_H}:flags=lanczos,setsar=1,setpts=PTS-STARTPTS,fps=${FPS},setpts=PTS+${s}/TB,ass=filename=${TMP}/captions.ass,setpts=PTS-STARTPTS[v]"
+        vgraph="[0:v]crop=${CROP_W}:${CROP_H}:${xr}:0,scale=${OUT_W}:${OUT_H}:flags=lanczos,setsar=1,setpts=PTS-STARTPTS,fps=${FPS}${motion},setpts=PTS+${s}/TB,ass=filename=${TMP}/captions.ass,setpts=PTS-STARTPTS[v]"
     fi
     "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
         -filter_threads 1 -filter_complex_threads 1 \

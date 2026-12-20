@@ -63,6 +63,67 @@ on:
         required: false
         default: "2"
         type: string
+      caption_preset:
+        description: "Caption look"
+        type: choice
+        options:
+          - custom
+          - clean
+          - bold-yellow
+          - tiktok
+          - minimal
+        default: bold-yellow
+      caption_font:
+        description: "Optional font override"
+        required: false
+        type: string
+      caption_size:
+        description: "Optional font size override"
+        required: false
+        type: string
+      caption_color:
+        description: "Optional ASS color, e.g. &H0000FFFF for yellow"
+        required: false
+        type: string
+      caption_outline_color:
+        description: "Optional ASS outline color, e.g. &H00000000"
+        required: false
+        type: string
+      caption_outline:
+        description: "Optional outline width"
+        required: false
+        type: string
+      caption_shadow:
+        description: "Optional shadow depth"
+        required: false
+        type: string
+      caption_uppercase:
+        description: "Optional 1/0 uppercase override"
+        required: false
+        type: string
+      caption_alignment:
+        description: "Optional ASS alignment 1-9 (2 = bottom center)"
+        required: false
+        type: string
+      caption_margin_v:
+        description: "Optional bottom margin"
+        required: false
+        type: string
+      motion:
+        description: "Camera motion"
+        type: choice
+        options:
+          - none
+          - zoom-in
+          - zoom-out
+          - pan-left
+          - pan-right
+        default: zoom-in
+      motion_strength:
+        description: "Motion amount, e.g. 0.06"
+        required: false
+        default: "0.06"
+        type: string
       transcribe:
         description: "faster-whisper installs Whisper on the runner; none uses srt_path/srt_url"
         type: choice
@@ -249,6 +310,18 @@ jobs:
         id: render
         env:
           TRANSCRIBE: ${{ inputs.transcribe }}
+          CAPTION_PRESET: ${{ inputs.caption_preset }}
+          CAPTION_FONT: ${{ inputs.caption_font }}
+          CAPTION_SIZE: ${{ inputs.caption_size }}
+          CAPTION_COLOR: ${{ inputs.caption_color }}
+          CAPTION_OUTLINE_COLOR: ${{ inputs.caption_outline_color }}
+          CAPTION_OUTLINE: ${{ inputs.caption_outline }}
+          CAPTION_SHADOW: ${{ inputs.caption_shadow }}
+          CAPTION_UPPERCASE: ${{ inputs.caption_uppercase }}
+          CAPTION_ALIGNMENT: ${{ inputs.caption_alignment }}
+          CAPTION_MARGIN_V: ${{ inputs.caption_margin_v }}
+          MOTION: ${{ inputs.motion }}
+          MOTION_STRENGTH: ${{ inputs.motion_strength }}
           SRT_OFFSET_IN: ${{ inputs.srt_offset }}
           SHOTS_PATH: ${{ inputs.shots_path }}
           SPEAKER_X: ${{ inputs.speaker_x }}
