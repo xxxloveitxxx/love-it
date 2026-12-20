@@ -93,16 +93,8 @@ on:
         description: "Optional outline width"
         required: false
         type: string
-      caption_shadow:
-        description: "Optional shadow depth"
-        required: false
-        type: string
       caption_uppercase:
         description: "Optional 1/0 uppercase override"
-        required: false
-        type: string
-      caption_alignment:
-        description: "Optional ASS alignment 1-9 (2 = bottom center)"
         required: false
         type: string
       caption_margin_v:
@@ -316,9 +308,7 @@ jobs:
           CAPTION_COLOR: ${{ inputs.caption_color }}
           CAPTION_OUTLINE_COLOR: ${{ inputs.caption_outline_color }}
           CAPTION_OUTLINE: ${{ inputs.caption_outline }}
-          CAPTION_SHADOW: ${{ inputs.caption_shadow }}
           CAPTION_UPPERCASE: ${{ inputs.caption_uppercase }}
-          CAPTION_ALIGNMENT: ${{ inputs.caption_alignment }}
           CAPTION_MARGIN_V: ${{ inputs.caption_margin_v }}
           MOTION: ${{ inputs.motion }}
           MOTION_STRENGTH: ${{ inputs.motion_strength }}
