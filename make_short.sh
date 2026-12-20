@@ -74,6 +74,16 @@ CAPTION_MARGIN_V="${CAPTION_MARGIN_V:-}"
 MOTION="${MOTION:-none}"
 MOTION_STRENGTH="${MOTION_STRENGTH:-0.06}"
 
+EMPHASIS_START="${EMPHASIS_START:-}"
+EMPHASIS_END="${EMPHASIS_END:-}"
+EMPHASIS_MOTION="${EMPHASIS_MOTION:-zoom-in}"
+EMPHASIS_STRENGTH="${EMPHASIS_STRENGTH:-0.12}"
+EMPHASIS_COLOR="${EMPHASIS_COLOR:-&H0000FFFF}"
+EMPHASIS_SIZE="${EMPHASIS_SIZE:-72}"
+EMPHASIS_OUTLINE="${EMPHASIS_OUTLINE:-6}"
+EMPHASIS_BOLD="${EMPHASIS_BOLD:--1}"
+EMPHASIS_ACTIVE=0
+
 PRESET="${PRESET:-veryfast}"
 CRF="${CRF:-23}"
 THREADS="${THREADS:-2}"
@@ -136,6 +146,25 @@ if ! [[ "$START" =~ ^[0-9]+$ && "$END" =~ ^[0-9]+$ ]]; then
 fi
 DUR=$((END - START))
 (( DUR > 0 )) || die "END must be greater than START"
+
+if [[ -n "$EMPHASIS_START" || -n "$EMPHASIS_END" ]]; then
+    [[ -n "$EMPHASIS_START" && -n "$EMPHASIS_END" ]] || die "set both EMPHASIS_START and EMPHASIS_END"
+    if ! [[ "$EMPHASIS_START" =~ ^[0-9]+([.][0-9]+)?$ && "$EMPHASIS_END" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+        die "EMPHASIS_START and EMPHASIS_END must be seconds"
+    fi
+    if ! awk -v s="$EMPHASIS_START" -v e="$EMPHASIS_END" -v d="$DUR" 'BEGIN { exit !(s >= 0 && e <= d && e > s) }'; then
+        die "emphasis window must satisfy 0 <= start < end <= $DUR"
+    fi
+    EMPHASIS_ACTIVE=1
+fi
+
+case "$EMPHASIS_MOTION" in
+    none|zoom-in|zoom-out|pan-left|pan-right) ;;
+    *) die "bad EMPHASIS_MOTION: $EMPHASIS_MOTION" ;;
+esac
+if [[ "$EMPHASIS_ACTIVE" == "1" && "$EMPHASIS_MOTION" != "none" ]]; then
+    awk -v s="$EMPHASIS_STRENGTH" 'BEGIN { exit !(s > 0 && s < 0.5) }' || die "EMPHASIS_STRENGTH must be between 0 and 0.5"
+fi
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -272,7 +301,10 @@ awk -v START="$START" -v DUR="$DUR" -v OFFSET_MODE="$SRT_OFFSET" \
     -v OUTLINE_COLOR="$OUTLINE_COLOR" -v BACK_COLOR="$BACK_COLOR" \
     -v BOLD="$BOLD" -v OUTLINE="$OUTLINE" -v SHADOW="$SHADOW" \
     -v ALIGNMENT="$ALIGNMENT" -v MARGIN_V="$MARGIN_V" \
-    -v MARGIN_L="$MARGIN_L" -v MARGIN_R="$MARGIN_R" -v FADE="$FADE" '
+    -v MARGIN_L="$MARGIN_L" -v MARGIN_R="$MARGIN_R" -v FADE="$FADE" \
+    -v EMPHASIS_START="${EMPHASIS_START:-0}" -v EMPHASIS_END="${EMPHASIS_END:-0}" \
+    -v EMPHASIS_COLOR="$EMPHASIS_COLOR" -v EMPHASIS_SIZE="$EMPHASIS_SIZE" \
+    -v EMPHASIS_OUTLINE="$EMPHASIS_OUTLINE" -v EMPHASIS_BOLD="$EMPHASIS_BOLD" '
 function srt_to_sec(t, a) {
     gsub(/^[ \t]+|[ \t]+$/, "", t)
     gsub(/,/, ".", t)
@@ -391,7 +423,9 @@ function flush_segment(    s, e, dur, n, i, line, lines, nlines, j, cue_count, c
         if (cue_dur <= 0) break
         ass_start = sec_to_ass(cue_start)
         ass_end = sec_to_ass(cue_start + cue_dur)
-        printf "Dialogue: 0,%s,%s,Default,,0,0,0,,{\\fad(%d,%d)}%s\n", ass_start, ass_end, FADE, FADE, cue_lines[k]
+        style = "Default"
+        if (EMPHASIS_END > EMPHASIS_START && cue_start < EMPHASIS_END && cue_start + cue_dur > EMPHASIS_START) style = "Emphasis"
+        printf "Dialogue: 0,%s,%s,%s,,0,0,0,,{\\fad(%d,%d)}%s\n", ass_start, ass_end, style, FADE, FADE, cue_lines[k]
         cue_start += cue_dur
         remaining -= cue_dur
     }
@@ -413,6 +447,7 @@ BEGIN {
     print "[V4+ Styles]"
     print "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding"
     printf "Style: Default,%s,%d,%s,%s,%s,%s,%d,0,0,0,100,100,0,0,1,%d,%d,%d,%d,%d,%d,1\n", FONT, FONT_SIZE, PRIMARY, SECONDARY, OUTLINE_COLOR, BACK_COLOR, BOLD, OUTLINE, SHADOW, ALIGNMENT, MARGIN_L, MARGIN_R, MARGIN_V
+    printf "Style: Emphasis,%s,%d,%s,%s,%s,%s,%d,0,0,0,100,100,0,0,1,%d,%d,%d,%d,%d,%d,1\n", FONT, EMPHASIS_SIZE, EMPHASIS_COLOR, SECONDARY, OUTLINE_COLOR, BACK_COLOR, EMPHASIS_BOLD, EMPHASIS_OUTLINE, SHADOW, ALIGNMENT, MARGIN_L, MARGIN_R, MARGIN_V
     print ""
     print "[Events]"
     print "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"
@@ -518,8 +553,13 @@ motion_filter() {
 }
 
 render_segment() {
-    local s="$1" e="$2" x="$3" target="$4"
+    local s="$1" e="$2" x="$3" target="$4" motion_override="${5:-}"
+    local saved_motion="$MOTION" saved_strength="$MOTION_STRENGTH"
     local d ss vgraph xr motion
+    if [[ -n "$motion_override" ]]; then
+        MOTION="$motion_override"
+        MOTION_STRENGTH="${6:-$MOTION_STRENGTH}"
+    fi
     printf '  shot %.2f-%.2fs x=%s\n' "$s" "$e" "$x" >&2
     d=$(awk -v a="$s" -v b="$e" 'BEGIN { printf "%.3f", b - a }')
     ss=$(awk -v a="$START" -v b="$s" 'BEGIN { printf "%.3f", a + b }')
@@ -538,12 +578,53 @@ render_segment() {
         -c:v libx264 -preset "$PRESET" -crf "$CRF" -pix_fmt yuv420p -r "$FPS" \
         -threads "$THREADS" -avoid_negative_ts make_zero \
         "$target"
+    MOTION="$saved_motion"
+    MOTION_STRENGTH="$saved_strength"
 }
 
 render_list="$TMP/list.txt"
 : > "$render_list"
 idx=0
 prev_end="0.000"
+
+emit_segment() {
+    local s="$1" e="$2" x="$3" motion="${4:-}" strength="${5:-}"
+    idx=$((idx + 1))
+    local target="$TMP/seg_$(printf '%03d' "$idx").mp4"
+    if [[ -n "$motion" ]]; then
+        render_segment "$s" "$e" "$x" "$target" "$motion" "$strength"
+    else
+        render_segment "$s" "$e" "$x" "$target"
+    fi
+    printf "file '%s'\n" "$target" >> "$render_list"
+}
+
+render_range() {
+    local s="$1" e="$2" x="$3"
+    if awk -v a="$s" -v b="$e" 'BEGIN { exit !(b <= a) }'; then
+        return
+    fi
+    if [[ "$EMPHASIS_ACTIVE" != "1" ]]; then
+        emit_segment "$s" "$e" "$x"
+        return
+    fi
+
+    local es="$EMPHASIS_START" ee="$EMPHASIS_END"
+    local before_end in_start in_end after_start
+    before_end=$(awk -v a="$s" -v b="$e" -v es="$es" 'BEGIN { print (b < es ? b : es) }')
+    if awk -v a="$s" -v b="$before_end" 'BEGIN { exit !(b > a) }'; then
+        emit_segment "$s" "$before_end" "$x"
+    fi
+    in_start=$(awk -v a="$s" -v es="$es" 'BEGIN { print (a > es ? a : es) }')
+    in_end=$(awk -v b="$e" -v ee="$ee" 'BEGIN { print (b < ee ? b : ee) }')
+    if awk -v a="$in_start" -v b="$in_end" 'BEGIN { exit !(b > a) }'; then
+        emit_segment "$in_start" "$in_end" "$x" "$EMPHASIS_MOTION" "$EMPHASIS_STRENGTH"
+    fi
+    after_start=$(awk -v a="$s" -v ee="$ee" 'BEGIN { print (a > ee ? a : ee) }')
+    if awk -v a="$after_start" -v b="$e" 'BEGIN { exit !(b > a) }'; then
+        emit_segment "$after_start" "$e" "$x"
+    fi
+}
 
 if [[ -n "$SHOTS" ]]; then
     [[ -f "$SHOTS" ]] || die "shot map not found: $SHOTS"
@@ -568,10 +649,7 @@ if [[ -n "$SHOTS" ]]; then
         fi
 
         if awk -v a="$a" -v p="$prev_end" 'BEGIN { exit !(a > p + 0.05) }'; then
-            idx=$((idx + 1))
-            target="$TMP/seg_$(printf '%03d' "$idx").mp4"
-            render_segment "$prev_end" "$a" "$SPEAKER_X" "$target"
-            printf "file '%s'\n" "$target" >> "$render_list"
+            render_range "$prev_end" "$a" "$SPEAKER_X"
         fi
 
         if awk -v a="$a" -v p="$prev_end" 'BEGIN { exit !(a < p) }'; then
@@ -581,24 +659,15 @@ if [[ -n "$SHOTS" ]]; then
             fi
         fi
 
-        idx=$((idx + 1))
-        target="$TMP/seg_$(printf '%03d' "$idx").mp4"
-        render_segment "$a" "$b" "$x" "$target"
-        printf "file '%s'\n" "$target" >> "$render_list"
+        render_range "$a" "$b" "$x"
         prev_end="$b"
     done < "$TMP/shots.sorted"
 
     if awk -v p="$prev_end" -v d="$DUR" 'BEGIN { exit !(p < d - 0.05) }'; then
-        idx=$((idx + 1))
-        target="$TMP/seg_$(printf '%03d' "$idx").mp4"
-        render_segment "$prev_end" "$DUR" "$SPEAKER_X" "$target"
-        printf "file '%s'\n" "$target" >> "$render_list"
+        render_range "$prev_end" "$DUR" "$SPEAKER_X"
     fi
 else
-    idx=1
-    target="$TMP/seg_001.mp4"
-    render_segment 0 "$DUR" "$SPEAKER_X" "$target"
-    printf "file '%s'\n" "$target" > "$render_list"
+    render_range 0 "$DUR" "$SPEAKER_X"
 fi
 
 (( idx > 0 )) || die "no segments rendered"

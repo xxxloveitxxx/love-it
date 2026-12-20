@@ -58,13 +58,8 @@ on:
         required: false
         default: short.mp4
         type: string
-      threads:
-        description: x264 threads
-        required: false
-        default: "2"
-        type: string
       caption_preset:
-        description: "Caption look"
+        description: "Base caption look"
         type: choice
         options:
           - custom
@@ -72,37 +67,40 @@ on:
           - bold-yellow
           - tiktok
           - minimal
-        default: bold-yellow
-      caption_font:
-        description: "Optional font override"
-        required: false
-        type: string
+        default: clean
       caption_size:
-        description: "Optional font size override"
+        description: "Optional base font size override"
         required: false
         type: string
       caption_color:
-        description: "Optional ASS color, e.g. &H0000FFFF for yellow"
-        required: false
-        type: string
-      caption_outline_color:
-        description: "Optional ASS outline color, e.g. &H00000000"
-        required: false
-        type: string
-      caption_outline:
-        description: "Optional outline width"
-        required: false
-        type: string
-      caption_uppercase:
-        description: "Optional 1/0 uppercase override"
-        required: false
-        type: string
-      caption_margin_v:
-        description: "Optional bottom margin"
+        description: "Optional base ASS color, e.g. &H00FFFFFF"
         required: false
         type: string
       motion:
-        description: "Camera motion"
+        description: "Motion for the whole short"
+        type: choice
+        options:
+          - none
+          - zoom-in
+          - zoom-out
+          - pan-left
+          - pan-right
+        default: none
+      motion_strength:
+        description: "Whole-short motion amount, e.g. 0.06"
+        required: false
+        default: "0.06"
+        type: string
+      emphasis_start:
+        description: "Emphasis start in seconds, relative to the short (e.g. 8)"
+        required: false
+        type: string
+      emphasis_end:
+        description: "Emphasis end in seconds, relative to the short (e.g. 12)"
+        required: false
+        type: string
+      emphasis_motion:
+        description: "Motion during the emphasis window"
         type: choice
         options:
           - none
@@ -111,10 +109,20 @@ on:
           - pan-left
           - pan-right
         default: zoom-in
-      motion_strength:
-        description: "Motion amount, e.g. 0.06"
+      emphasis_strength:
+        description: "Emphasis motion amount, e.g. 0.12"
         required: false
-        default: "0.06"
+        default: "0.12"
+        type: string
+      emphasis_color:
+        description: "ASS caption color during emphasis, e.g. &H0000FFFF"
+        required: false
+        default: "&H0000FFFF"
+        type: string
+      emphasis_size:
+        description: "Caption font size during emphasis"
+        required: false
+        default: "72"
         type: string
       transcribe:
         description: "faster-whisper installs Whisper on the runner; none uses srt_path/srt_url"
@@ -303,20 +311,20 @@ jobs:
         env:
           TRANSCRIBE: ${{ inputs.transcribe }}
           CAPTION_PRESET: ${{ inputs.caption_preset }}
-          CAPTION_FONT: ${{ inputs.caption_font }}
           CAPTION_SIZE: ${{ inputs.caption_size }}
           CAPTION_COLOR: ${{ inputs.caption_color }}
-          CAPTION_OUTLINE_COLOR: ${{ inputs.caption_outline_color }}
-          CAPTION_OUTLINE: ${{ inputs.caption_outline }}
-          CAPTION_UPPERCASE: ${{ inputs.caption_uppercase }}
-          CAPTION_MARGIN_V: ${{ inputs.caption_margin_v }}
           MOTION: ${{ inputs.motion }}
           MOTION_STRENGTH: ${{ inputs.motion_strength }}
+          EMPHASIS_START: ${{ inputs.emphasis_start }}
+          EMPHASIS_END: ${{ inputs.emphasis_end }}
+          EMPHASIS_MOTION: ${{ inputs.emphasis_motion }}
+          EMPHASIS_STRENGTH: ${{ inputs.emphasis_strength }}
+          EMPHASIS_COLOR: ${{ inputs.emphasis_color }}
+          EMPHASIS_SIZE: ${{ inputs.emphasis_size }}
           SRT_OFFSET_IN: ${{ inputs.srt_offset }}
           SHOTS_PATH: ${{ inputs.shots_path }}
           SPEAKER_X: ${{ inputs.speaker_x }}
           OUT_NAME: ${{ inputs.out_name }}
-          THREADS: ${{ inputs.threads }}
         run: |
           set -euo pipefail
           OUT_NAME="${OUT_NAME:-short.mp4}"
