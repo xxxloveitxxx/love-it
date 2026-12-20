@@ -21,6 +21,19 @@ set -euo pipefail
 #
 # --detect uses ffmpeg + python3 only. If cuts are missed, lower
 # DETECT_THRESHOLD (e.g. 5); if it over-splits, raise it (e.g. 15).
+#
+# Quality features (all on by default unless noted):
+#   AUTOCROP=1        strip black letterbox/pillarbox bars before framing
+#   AUTO_SHOTS=1      (off by default) pick the crop per shot by finding faces;
+#                     needs python3 + opencv-python-headless<5. Writes
+#                     AUTO_SHOTS_OUT (shots.auto.txt) so you can hand-edit it.
+#   MAX_UPSCALE=2.5   if the speaker crop would be enlarged more than this,
+#                     auto shots use the sharper "both" layout instead
+#   LOUDNORM=1        two-pass loudness normalisation to LOUDNORM_I (-14 LUFS)
+#   WORDS_JSON=f.json word-by-word captions from per-word timings
+#                     (scripts/transcribe.py writes captions.words.json)
+#   CAPTION_PRESET=pop  big uppercase captions with the spoken word highlighted
+#   NO_CAPTIONS=1     skip burned-in captions (source already has them)
 
 FFMPEG="${FFMPEG:-ffmpeg}"
 FFPROBE="${FFPROBE:-ffprobe}"
@@ -30,6 +43,18 @@ SRT="${SRT:-shorts/short_morning_person.srt}"
 OUT="${OUT:-shorts/short_morning_person_fixed.mp4}"
 ASS="${ASS:-shorts/word_captions.ass}"
 SHOTS="${SHOTS:-}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+AUTOCROP="${AUTOCROP:-1}"
+BAR_LIMIT="${BAR_LIMIT:-20}"
+AUTO_SHOTS="${AUTO_SHOTS:-0}"
+AUTO_SHOTS_OUT="${AUTO_SHOTS_OUT:-shots.auto.txt}"
+MAX_UPSCALE="${MAX_UPSCALE:-2.5}"
+LOUDNORM="${LOUDNORM:-1}"
+LOUDNORM_I="${LOUDNORM_I:--14}"
+WORDS_JSON="${WORDS_JSON:-}"
+HILITE="${HILITE:-&H0000FFFF}"
+NO_CAPTIONS="${NO_CAPTIONS:-0}"
 
 START="${START:-1441}"
 END="${END:-1505}"
@@ -112,6 +137,12 @@ case "$CAPTION_PRESET" in
     minimal)
         FONT="DejaVu Sans"; FONT_SIZE=54; PRIMARY="&H00FFFFFF"; OUTLINE_COLOR="&H00000000"; BOLD=0; OUTLINE=2; SHADOW=0; UPPERCASE=0
         ;;
+    pop)
+        # Word-by-word look. With WORDS_JSON the spoken word is highlighted;
+        # without it this is a bold uppercase style on regular cues.
+        FONT="DejaVu Sans"; FONT_SIZE=80; PRIMARY="&H00FFFFFF"; OUTLINE_COLOR="&H00000000"; BOLD=-1; OUTLINE=8; SHADOW=0; UPPERCASE=1
+        MARGIN_V=480; MAX_CHARS=16
+        ;;
     *) die "bad CAPTION_PRESET: $CAPTION_PRESET" ;;
 esac
 
@@ -136,7 +167,7 @@ fi
 MODE="${1:-}"
 case "$MODE" in
     ""|"--detect"|"--thumbs") ;;
-    "-h"|"--help") sed -n '4,23p' "$0"; exit 0 ;;
+    "-h"|"--help") sed -n '4,38p' "$0"; exit 0 ;;
     *) die "unknown argument: $MODE" ;;
 esac
 
@@ -170,13 +201,14 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 detect_shots() {
+    local outfile="${1:-$SHOTS_OUT}"
     command -v python3 >/dev/null 2>&1 || die "python3 not found"
     local gray="$TMP/clip.gray"
     "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
         -ss "$START" -t "$DUR" -i "$SRC" \
-        -vf "fps=${DETECT_FPS},scale=${DETECT_W}:${DETECT_H},format=gray" \
+        -vf "fps=${DETECT_FPS},crop=${BOX_W}:${BOX_H}:${BOX_X}:${BOX_Y},scale=${DETECT_W}:${DETECT_H},format=gray" \
         -f rawvideo "$gray"
-    python3 - "$gray" "$DUR" "$DETECT_FPS" "$DETECT_THRESHOLD" "$DETECT_W" "$DETECT_H" > "$SHOTS_OUT" <<'PY'
+    python3 - "$gray" "$DUR" "$DETECT_FPS" "$DETECT_THRESHOLD" "$DETECT_W" "$DETECT_H" > "$outfile" <<'PY'
 import sys
 path, dur, rate, thresh, w, h = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4]), int(sys.argv[5]), int(sys.argv[6])
 size = w * h
@@ -204,10 +236,67 @@ for a, b in zip(starts, ends):
     if b - a >= 0.2:
         print(f"{a:.2f} {b:.2f} center")
 PY
-    printf 'wrote %s (%s shots); edit x to left/right/both, then run: SHOTS=%s ./make_short.sh\n' \
-        "$SHOTS_OUT" "$(wc -l < "$SHOTS_OUT")" "$SHOTS_OUT" >&2
-    head -10 "$SHOTS_OUT" >&2
+    if [[ "$outfile" == "$SHOTS_OUT" ]]; then
+        printf 'wrote %s (%s shots); edit x to left/right/both, then run: SHOTS=%s ./make_short.sh\n' \
+            "$SHOTS_OUT" "$(wc -l < "$SHOTS_OUT")" "$SHOTS_OUT" >&2
+        head -10 "$SHOTS_OUT" >&2
+    fi
 }
+
+SRC_W="${SRC_W:-}"
+SRC_H="${SRC_H:-}"
+if [[ -z "$SRC_W" || -z "$SRC_H" ]]; then
+    command -v "$FFPROBE" >/dev/null 2>&1 || die "ffprobe not found; set SRC_W and SRC_H"
+    dims=$("$FFPROBE" -v error -select_streams v:0 \
+        -show_entries stream=width,height -of csv=s=x:p=0 "$SRC" | head -1)
+    SRC_W="${dims%x*}"
+    SRC_H="${dims#*x}"
+fi
+[[ "$SRC_W" =~ ^[0-9]+$ && "$SRC_H" =~ ^[0-9]+$ ]] || die "bad source dimensions: ${SRC_W}x${SRC_H}"
+
+# Content box: the part of the frame that is actual picture (no black bars).
+BOX_X=0; BOX_Y=0; BOX_W="$SRC_W"; BOX_H="$SRC_H"
+detect_box() {
+    [[ "$AUTOCROP" == "1" ]] || return 0
+    local sample=$(( DUR < 40 ? DUR : 40 )) line cw ch cx cy
+    line=$("$FFMPEG" -nostdin -hide_banner -ss "$START" -t "$sample" -i "$SRC" \
+        -vf "fps=2,cropdetect=limit=${BAR_LIMIT}:round=2:reset=1" -an -f null - 2>&1 \
+        | grep -o 'crop=[0-9]*:[0-9]*:[0-9]*:[0-9]*' | sort | uniq -c | sort -rn | head -1 | awk '{ print $2 }' || true)
+    [[ -n "$line" ]] || return 0
+    IFS=: read -r cw ch cx cy <<< "${line#crop=}"
+    [[ "$cw" =~ ^[0-9]+$ && "$ch" =~ ^[0-9]+$ && "$cx" =~ ^[0-9]+$ && "$cy" =~ ^[0-9]+$ ]] || return 0
+    # Ignore tiny borders and implausible results (e.g. a near-black clip).
+    (( SRC_W - cw >= 8 || SRC_H - ch >= 8 )) || return 0
+    (( cw * 10 >= SRC_W * 3 && ch * 10 >= SRC_H * 3 )) || return 0
+    BOX_W="$cw"; BOX_H="$ch"; BOX_X="$cx"; BOX_Y="$cy"
+    printf 'letterbox detected: using %dx%d picture at (%d,%d) of %dx%d source\n' \
+        "$BOX_W" "$BOX_H" "$BOX_X" "$BOX_Y" "$SRC_W" "$SRC_H" >&2
+}
+detect_box
+
+CROP_Y_USER="${CROP_Y:-}"
+if [[ -z "$CROP_H" && -z "$CROP_W" ]]; then
+    CROP_H="$BOX_H"
+    CROP_W=$(( CROP_H * OUT_W / OUT_H ))
+    if (( CROP_W > BOX_W )); then
+        CROP_W="$BOX_W"
+        CROP_H=$(( CROP_W * OUT_H / OUT_W ))
+    fi
+else
+    CROP_H="${CROP_H:-$BOX_H}"
+    CROP_W="${CROP_W:-$(( CROP_H * OUT_W / OUT_H ))}"
+fi
+CROP_W=$(( CROP_W / 2 * 2 ))
+CROP_H=$(( CROP_H / 2 * 2 ))
+(( CROP_W > 0 && CROP_H > 0 )) || die "invalid crop size"
+(( CROP_W <= BOX_W && CROP_H <= BOX_H )) || die "crop ${CROP_W}x${CROP_H} exceeds picture ${BOX_W}x${BOX_H}"
+CROP_Y="${CROP_Y_USER:-$(( BOX_Y + (BOX_H - CROP_H) / 2 ))}"
+CROP_Y=$(( CROP_Y / 2 * 2 ))
+MAX_X=$(( BOX_W - CROP_W ))
+if awk -v w="$CROP_W" -v h="$CROP_H" -v ow="$OUT_W" -v oh="$OUT_H" \
+    'BEGIN { d = w * oh - h * ow; if (d < 0) d = -d; exit !(d > 0.01 * h * ow) }'; then
+    printf 'warning: crop %dx%d does not match output %dx%d aspect\n' "$CROP_W" "$CROP_H" "$OUT_W" "$OUT_H" >&2
+fi
 
 if [[ "$MODE" == "--detect" ]]; then
     detect_shots
@@ -242,34 +331,13 @@ if [[ "$MODE" == "--thumbs" ]]; then
     exit 0
 fi
 
-[[ -f "$SRT" ]] || die "srt not found: $SRT"
+[[ "$NO_CAPTIONS" == "1" || -n "$WORDS_JSON" || -f "$SRT" ]] || die "srt not found: $SRT"
 if ! [[ "$MAX_LINES" =~ ^[1-9][0-9]*$ ]]; then
     die "MAX_LINES must be a positive integer"
 fi
 if ! [[ "$MAX_CHARS" =~ ^[1-9][0-9]*$ ]]; then
     die "MAX_CHARS must be a positive integer"
 fi
-
-SRC_W="${SRC_W:-}"
-SRC_H="${SRC_H:-}"
-if [[ -z "$SRC_W" || -z "$SRC_H" ]]; then
-    command -v "$FFPROBE" >/dev/null 2>&1 || die "ffprobe not found; set SRC_W and SRC_H"
-    dims=$("$FFPROBE" -v error -select_streams v:0 \
-        -show_entries stream=width,height -of csv=s=x:p=0 "$SRC" | head -1)
-    SRC_W="${dims%x*}"
-    SRC_H="${dims#*x}"
-fi
-[[ "$SRC_W" =~ ^[0-9]+$ && "$SRC_H" =~ ^[0-9]+$ ]] || die "bad source dimensions: ${SRC_W}x${SRC_H}"
-
-CROP_H="${CROP_H:-$SRC_H}"
-CROP_W="${CROP_W:-$(( CROP_H * 9 / 16 ))}"
-CROP_W=$(( CROP_W / 2 * 2 ))
-CROP_H=$(( CROP_H / 2 * 2 ))
-(( CROP_W > 0 && CROP_H > 0 )) || die "invalid crop size"
-(( CROP_W <= SRC_W && CROP_H <= SRC_H )) || die "crop ${CROP_W}x${CROP_H} exceeds source ${SRC_W}x${SRC_H}"
-MAX_X=$(( SRC_W - CROP_W ))
-(( CROP_W * OUT_H == CROP_H * OUT_W )) || \
-    printf 'warning: crop %dx%d does not match output %dx%d aspect\n' "$CROP_W" "$CROP_H" "$OUT_W" "$OUT_H" >&2
 
 resolve_x() {
     case "$1" in
@@ -292,7 +360,44 @@ clamp_x() {
 
 mkdir -p "$(dirname "$OUT")" "$(dirname "$ASS")"
 
+if [[ -z "$SHOTS" && "$AUTO_SHOTS" == "1" ]]; then
+    echo "=== Auto shots ==="
+    if awk -v o="$OUT_H" -v c="$CROP_H" -v m="$MAX_UPSCALE" 'BEGIN { exit !(o / c > m) }'; then
+        printf 'low-res source (speaker crop would be enlarged %.1fx > %s): using the sharper "both" layout\n' \
+            "$(awk -v o="$OUT_H" -v c="$CROP_H" 'BEGIN { print o / c }')" "$MAX_UPSCALE" >&2
+        printf '0.00 %s both\n' "$DUR" > "$AUTO_SHOTS_OUT"
+        SHOTS="$AUTO_SHOTS_OUT"
+    elif detect_shots "$TMP/cuts.txt" \
+        && SRC="$SRC" START="$START" DUR="$DUR" BOX_X="$BOX_X" BOX_Y="$BOX_Y" BOX_W="$BOX_W" BOX_H="$BOX_H" \
+           CROP_W="$CROP_W" FFMPEG="$FFMPEG" python3 "$SCRIPT_DIR/scripts/auto_shots.py" "$TMP/cuts.txt" "$AUTO_SHOTS_OUT"; then
+        SHOTS="$AUTO_SHOTS_OUT"
+        cat "$AUTO_SHOTS_OUT" >&2
+    else
+        printf 'warning: auto shots failed (need python3 + opencv-python-headless<5); using SPEAKER_X=%s\n' "$SPEAKER_X" >&2
+    fi
+fi
+
+words_ass() {
+    command -v python3 >/dev/null 2>&1 || die "python3 not found"
+    local emph_size=$(( EMPHASIS_SIZE > FONT_SIZE ? EMPHASIS_SIZE : FONT_SIZE * 115 / 100 ))
+    OUT_W="$OUT_W" OUT_H="$OUT_H" DUR="$DUR" FONT="$FONT" FONT_SIZE="$FONT_SIZE" \
+    PRIMARY="$PRIMARY" HILITE="$HILITE" OUTLINE_COLOR="$OUTLINE_COLOR" BACK_COLOR="$BACK_COLOR" \
+    BOLD="$BOLD" OUTLINE="$OUTLINE" SHADOW="$SHADOW" ALIGNMENT="$ALIGNMENT" \
+    MARGIN_V="$MARGIN_V" MARGIN_L="$MARGIN_L" MARGIN_R="$MARGIN_R" UPPERCASE="$UPPERCASE" \
+    EMPHASIS_START="${EMPHASIS_START:-0}" EMPHASIS_END="${EMPHASIS_END:-0}" \
+    EMPHASIS_COLOR="$EMPHASIS_COLOR" EMPHASIS_SIZE="$emph_size" \
+    EMPHASIS_OUTLINE="$EMPHASIS_OUTLINE" EMPHASIS_BOLD="$EMPHASIS_BOLD" \
+    python3 "$SCRIPT_DIR/scripts/words_to_ass.py" "$1" "$ASS"
+}
+
 echo "=== Captions ==="
+if [[ "$NO_CAPTIONS" == "1" ]]; then
+    echo '[]' > "$TMP/no_words.json"
+    words_ass "$TMP/no_words.json"
+elif [[ -n "$WORDS_JSON" ]]; then
+    [[ -f "$WORDS_JSON" ]] || die "words file not found: $WORDS_JSON"
+    words_ass "$WORDS_JSON"
+else
 awk -v START="$START" -v DUR="$DUR" -v OFFSET_MODE="$SRT_OFFSET" \
     -v MAX_CHARS="$MAX_CHARS" -v MAX_LINES="$MAX_LINES" -v MIN_CUE="$MIN_CUE" \
     -v UPPERCASE="$UPPERCASE" -v OUT_W="$OUT_W" -v OUT_H="$OUT_H" \
@@ -528,14 +633,17 @@ END {
     if (text != "") flush_segment()
 }
 ' "$SRT" "$SRT" > "$ASS"
+fi
 
-grep -q '^Dialogue:' "$ASS" || die "no caption cues fall inside ${START}-${END}"
+if [[ "$NO_CAPTIONS" != "1" ]]; then
+    grep -q '^Dialogue:' "$ASS" || die "no caption cues fall inside ${START}-${END}"
+fi
 cp "$ASS" "$TMP/captions.ass"
 
 echo "=== Render ==="
 echo "source: ${SRC} (${SRC_W}x${SRC_H})"
 echo "clip:   ${START}-${END}s (${DUR}s)"
-echo "crop:   ${CROP_W}x${CROP_H}, x range 0..${MAX_X}"
+echo "crop:   ${CROP_W}x${CROP_H}, x range 0..${MAX_X} within ${BOX_W}x${BOX_H} picture"
 echo "output: ${OUT_W}x${OUT_H} @ ${FPS}fps"
 echo "shots:  ${SHOTS:-<single ${SPEAKER_X}>}"
 
@@ -567,7 +675,7 @@ motion_filter() {
 render_segment() {
     local s="$1" e="$2" x="$3" target="$4" motion_override="${5:-}"
     local saved_motion="$MOTION" saved_strength="$MOTION_STRENGTH"
-    local d ss vgraph xr motion
+    local d ss vgraph xr motion nframes
     if [[ -n "$motion_override" ]]; then
         MOTION="$motion_override"
         MOTION_STRENGTH="${6:-$MOTION_STRENGTH}"
@@ -576,17 +684,18 @@ render_segment() {
     d=$(awk -v a="$s" -v b="$e" 'BEGIN { printf "%.3f", b - a }')
     ss=$(awk -v a="$START" -v b="$s" 'BEGIN { printf "%.3f", a + b }')
     motion=$(motion_filter "$d")
+    nframes=$(awk -v d="$d" -v fps="$FPS" 'BEGIN { n = int(d * fps + 0.5); print (n < 1 ? 1 : n) }')
     if [[ "$x" == "both" ]]; then
-        vgraph="[0:v]split=2[src1][src2];[src1]scale=${OUT_W}:-2,setsar=1[fg];[src2]scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=increase,crop=${OUT_W}:${OUT_H},boxblur=20:2,colorlevels=rimax=0.7:gimax=0.7:bimax=0.7[bg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,setpts=PTS-STARTPTS,fps=${FPS}${motion},setpts=PTS+${s}/TB,ass=filename=${TMP}/captions.ass,setpts=PTS-STARTPTS[v]"
+        vgraph="[0:v]crop=${BOX_W}:${BOX_H}:${BOX_X}:${BOX_Y},split=2[src1][src2];[src1]scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1[fg];[src2]scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=increase,crop=${OUT_W}:${OUT_H},boxblur=20:2,colorlevels=romax=0.5:gomax=0.5:bomax=0.5[bg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,setpts=PTS-STARTPTS,fps=${FPS},tpad=stop_mode=clone:stop=3${motion},setpts=PTS+${s}/TB,ass=filename=${TMP}/captions.ass,setpts=PTS-STARTPTS[v]"
     else
         xr=$(clamp_x "$(resolve_x "$x")")
-        vgraph="[0:v]crop=${CROP_W}:${CROP_H}:${xr}:0,scale=${OUT_W}:${OUT_H}:flags=lanczos,setsar=1,setpts=PTS-STARTPTS,fps=${FPS}${motion},setpts=PTS+${s}/TB,ass=filename=${TMP}/captions.ass,setpts=PTS-STARTPTS[v]"
+        vgraph="[0:v]crop=${CROP_W}:${CROP_H}:$(( BOX_X + xr )):${CROP_Y},scale=${OUT_W}:${OUT_H}:flags=lanczos,setsar=1,setpts=PTS-STARTPTS,fps=${FPS},tpad=stop_mode=clone:stop=3${motion},setpts=PTS+${s}/TB,ass=filename=${TMP}/captions.ass,setpts=PTS-STARTPTS[v]"
     fi
     "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
         -filter_threads 1 -filter_complex_threads 1 \
         -ss "$ss" -t "$d" -i "$SRC" \
         -filter_complex "$vgraph" \
-        -map "[v]" -an \
+        -map "[v]" -an -frames:v "$nframes" \
         -c:v libx264 -preset "$PRESET" -crf "$CRF" -pix_fmt yuv420p -r "$FPS" \
         -threads "$THREADS" -avoid_negative_ts make_zero \
         "$target"
@@ -599,8 +708,13 @@ render_list="$TMP/list.txt"
 idx=0
 prev_end="0.000"
 
+snap() { awk -v v="$1" -v f="$FPS" 'BEGIN { printf "%.4f", int(v * f + 0.5) / f }'; }
+
 emit_segment() {
-    local s="$1" e="$2" x="$3" motion="${4:-}" strength="${5:-}"
+    local s e x="$3" motion="${4:-}" strength="${5:-}"
+    # Snap cut points to the frame grid so rounding can't accumulate audio/video drift.
+    s=$(snap "$1"); e=$(snap "$2")
+    if awk -v a="$s" -v b="$e" 'BEGIN { exit !(b <= a) }'; then return; fi
     idx=$((idx + 1))
     local target="$TMP/seg_$(printf '%03d' "$idx").mp4"
     if [[ -n "$motion" ]]; then
@@ -684,6 +798,37 @@ fi
 
 (( idx > 0 )) || die "no segments rendered"
 
+audio_filter() {
+    local fade_out af
+    fade_out=$(awk -v d="$DUR" 'BEGIN { printf "%.3f", (d > 0.2 ? d - 0.06 : 0) }')
+    af="afade=t=in:d=0.03,afade=t=out:st=${fade_out}:d=0.06"
+    if [[ "$LOUDNORM" == "1" ]]; then
+        local json m ln
+        json=$("$FFMPEG" -nostdin -hide_banner -ss "$START" -t "$DUR" -i "$SRC" -vn \
+            -af "loudnorm=I=${LOUDNORM_I}:TP=-1.5:LRA=11:print_format=json" -f null - 2>&1 \
+            | sed -n '/^{/,/^}/p' || true)
+        m=$(printf '%s' "$json" | python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+    v = [float(d[k]) for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")]
+    if any(x != x or abs(x) == float("inf") for x in v):
+        raise ValueError
+    print(*v)
+except Exception:
+    pass
+' 2>/dev/null || true)
+        if [[ -n "$m" ]]; then
+            read -r mi mtp mlra mth moff <<< "$m"
+            ln="loudnorm=I=${LOUDNORM_I}:TP=-1.5:LRA=11:measured_I=${mi}:measured_TP=${mtp}:measured_LRA=${mlra}:measured_thresh=${mth}:offset=${moff}:linear=true"
+        else
+            ln="loudnorm=I=${LOUDNORM_I}:TP=-1.5:LRA=11"
+        fi
+        af="${ln},aresample=44100,${af}"
+    fi
+    printf '%s' "$af"
+}
+
 echo "=== Concat + audio ==="
 "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
     -f concat -safe 0 -i "$render_list" -c copy "$TMP/video.mp4"
@@ -692,6 +837,7 @@ echo "=== Concat + audio ==="
     -i "$TMP/video.mp4" \
     -ss "$START" -t "$DUR" -i "$SRC" \
     -map 0:v:0 -map 1:a:0? \
+    -af "$(audio_filter)" \
     -c:v copy -c:a aac -b:a "$AUDIO_BITRATE" -ar 44100 -ac 2 \
     -movflags +faststart -shortest "$OUT"
 

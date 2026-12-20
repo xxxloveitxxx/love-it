@@ -17,7 +17,6 @@ on:
       source_path:
         description: Local source path (self-hosted only). Leave empty on ubuntu-latest.
         required: false
-        default: /home/me/.zeroclaw/agents/podcast_clipper/workspace/huberman-bulletproof-mind.mp4
         type: string
       start:
         description: Start time (HH:MM:SS or seconds)
@@ -44,12 +43,11 @@ on:
         default: auto
         type: string
       shots_path:
-        description: Shot map path; leave empty to use speaker_x for the whole clip
+        description: Shot map path. Empty = auto-frame on faces (when speaker_x is center)
         required: false
-        default: shots2.txt
         type: string
       speaker_x:
-        description: "Fallback crop: left, center, right, both, or pixel x"
+        description: "Crop: center (auto-frames on faces), left, right, both, or pixel x"
         required: false
         default: center
         type: string
@@ -59,7 +57,7 @@ on:
         default: short.mp4
         type: string
       caption_preset:
-        description: "Base caption look"
+        description: "Base caption look (pop = word-by-word highlight, needs faster-whisper)"
         type: choice
         options:
           - custom
@@ -67,7 +65,8 @@ on:
           - bold-yellow
           - tiktok
           - minimal
-        default: clean
+          - pop
+        default: pop
       caption_size:
         description: "Optional base font size override"
         required: false
@@ -181,6 +180,13 @@ jobs:
               fi
             fi
           fi
+
+      - name: Install auto-framing deps
+        run: |
+          # OpenCV 5 no longer ships the Haar face cascades, so stay on 4.x.
+          python3 -m pip install --user --quiet "opencv-python-headless<5" numpy || \
+            python3 -m pip install --user --quiet --break-system-packages "opencv-python-headless<5" numpy || \
+            echo "OpenCV install failed; auto-framing will fall back to speaker_x" >&2
 
       - name: Parse times
         env:
@@ -323,6 +329,7 @@ jobs:
           EMPHASIS_SIZE: ${{ inputs.emphasis_size }}
           SRT_OFFSET_IN: ${{ inputs.srt_offset }}
           SHOTS_PATH: ${{ inputs.shots_path }}
+          CAPTION_PRESET_IN: ${{ inputs.caption_preset }}
           SPEAKER_X: ${{ inputs.speaker_x }}
           OUT_NAME: ${{ inputs.out_name }}
         run: |
@@ -335,11 +342,20 @@ jobs:
             offset="$SRT_OFFSET_AUTO"
           fi
           shots=""
+          auto=0
           if [[ -n "$SHOTS_PATH" && -f "$SHOTS_PATH" ]]; then
             shots="$SHOTS_PATH"
             echo "Using shot map: $shots"
+          elif [[ "$SPEAKER_X" == "center" ]]; then
+            auto=1
+            echo "No shot map; auto-framing on faces"
           else
             echo "No shot map; using SPEAKER_X=$SPEAKER_X"
+          fi
+          words=""
+          if [[ "$CAPTION_PRESET_IN" == "pop" && "$TRANSCRIBE" == "faster-whisper" && -f captions.words.json ]]; then
+            words=captions.words.json
+            echo "Using word-level captions"
           fi
           chmod +x make_short.sh
           SRC="$SRC_PATH" \
@@ -348,6 +364,9 @@ jobs:
           END="$CLIP_END" \
           SRT_OFFSET="$offset" \
           SHOTS="$shots" \
+          AUTO_SHOTS="$auto" \
+          AUTO_SHOTS_OUT=shots.auto.txt \
+          WORDS_JSON="$words" \
           SPEAKER_X="$SPEAKER_X" \
           OUT="$OUT_NAME" \
           ASS="${RUNNER_TEMP:-/tmp}/captions.ass" \
@@ -360,4 +379,16 @@ jobs:
           name: short
           path: ${{ steps.render.outputs.out_path }}
           if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload captions and shot map
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: captions-and-shots
+          path: |
+            captions.srt
+            captions.words.json
+            shots.auto.txt
+          if-no-files-found: ignore
           retention-days: 7
