@@ -41,7 +41,7 @@ OUT_W="${OUT_W:-1080}"
 OUT_H="${OUT_H:-1920}"
 FPS="${FPS:-30}"
 
-MAX_CHARS="${MAX_CHARS:-32}"
+MAX_CHARS="${MAX_CHARS:-26}"
 MAX_LINES="${MAX_LINES:-2}"
 MIN_CUE="${MIN_CUE:-0.8}"
 UPPERCASE="${UPPERCASE:-0}"
@@ -324,6 +324,11 @@ function sec_to_ass(sec, h, m, s, cs) {
     return sprintf("%d:%02d:%02d.%02d", h, m, s, cs)
 }
 
+function emit_dialogue(a, b, style, text) {
+    if (b <= a) return
+    printf "Dialogue: 0,%s,%s,%s,,0,0,0,,{\\fad(%d,%d)}%s\n", sec_to_ass(a), sec_to_ass(b), style, FADE, FADE, text
+}
+
 function strip(s) {
     gsub(/\r/, "", s)
     gsub(/<[^>]*>/, "", s)
@@ -421,11 +426,18 @@ function flush_segment(    s, e, dur, n, i, line, lines, nlines, j, cue_count, c
         }
         if (cue_dur > remaining) cue_dur = remaining
         if (cue_dur <= 0) break
-        ass_start = sec_to_ass(cue_start)
-        ass_end = sec_to_ass(cue_start + cue_dur)
-        style = "Default"
-        if (EMPHASIS_END > EMPHASIS_START && cue_start < EMPHASIS_END && cue_start + cue_dur > EMPHASIS_START) style = "Emphasis"
-        printf "Dialogue: 0,%s,%s,%s,,0,0,0,,{\\fad(%d,%d)}%s\n", ass_start, ass_end, style, FADE, FADE, cue_lines[k]
+        cue_end = cue_start + cue_dur
+        if (EMPHASIS_END > EMPHASIS_START) {
+            before_end = (cue_end < EMPHASIS_START ? cue_end : EMPHASIS_START)
+            if (before_end > cue_start) emit_dialogue(cue_start, before_end, "Default", cue_lines[k])
+            in_start = (cue_start > EMPHASIS_START ? cue_start : EMPHASIS_START)
+            in_end = (cue_end < EMPHASIS_END ? cue_end : EMPHASIS_END)
+            if (in_end > in_start) emit_dialogue(in_start, in_end, "Emphasis", cue_lines[k])
+            after_start = (cue_start > EMPHASIS_END ? cue_start : EMPHASIS_END)
+            if (cue_end > after_start) emit_dialogue(after_start, cue_end, "Default", cue_lines[k])
+        } else {
+            emit_dialogue(cue_start, cue_end, "Default", cue_lines[k])
+        }
         cue_start += cue_dur
         remaining -= cue_dur
     }
