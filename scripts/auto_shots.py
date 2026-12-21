@@ -21,9 +21,12 @@ frame - a wide letterbox with blurred fill, no face anywhere - follow one of
 the two: the largest face when the shot starts, held for the rest of it.
 Close faces that do fit are centred together. Cuts re-frame from scratch.
 
-OpenCV's bundled Haar cascades only (no model download). They are weak on
-small faces, so detection runs at WORK_W (1280 by default) rather than the
-usual 640, and the path is interpolated across frames where nobody was
+Faces come from YuNet (opencv_zoo's 230 kB ONNX model, read from $YUNET_MODEL
+or ./yunet.onnx) when it is present, because Haar cascades invent faces on
+shelves and truck photos - on the sample episode Haar's biggest box was a
+picture on the wall while the actual speaker scored lower. Haar is still
+there as a fallback when the model is missing. Detection runs at WORK_W
+(1280 by default) and the path is interpolated across frames where nobody was
 found, then smoothed - a cut to b-roll and back does not jerk the crop.
 
 When no face is found anywhere in the clip the whole clip is framed "both":
@@ -83,6 +86,28 @@ def nms(boxes):
     return keep
 
 
+def load_yunet():
+    """The face model, if one is lying around. Returns None to use Haar."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for path in (os.environ.get("YUNET_MODEL", ""), "yunet.onnx",
+                 os.path.join(here, "face_detection_yunet_2023mar.onnx")):
+        if path and os.path.exists(path):
+            try:
+                return cv2.FaceDetectorYN.create(path, "", (320, 320), 0.6, 0.3, 5000)
+            except cv2.error as exc:
+                print(f"auto shots: cannot load {path}: {exc}", file=sys.stderr)
+    return None
+
+
+def detect_yunet(model, frame, scale):
+    """[(x, y, w, h, score)] in source pixels."""
+    _, faces = model.detect(frame)
+    if faces is None:
+        return []
+    return [(f[0] / scale, f[1] / scale, f[2] / scale, f[3] / scale, float(f[-1]))
+            for f in faces]
+
+
 def detect_faces(gray, cascades, min_size):
     found = []
     for cascade in cascades["frontal"]:
@@ -114,28 +139,45 @@ def smooth_path(values, window):
     return out
 
 
-def piecewise(times, xs, t0):
-    """Compact ffmpeg expression: x(t) over the shot, in shot-local seconds."""
-    pts = [(round(float(t) - t0, 3), int(x)) for t, x in zip(times, xs)]
+def simplify(points, tol):
+    """Ramer-Douglas-Peucker: drop points within `tol` px of the line."""
+    if len(points) < 3:
+        return list(points)
+    (ta, xa), (tb, xb) = points[0], points[-1]
+    worst, worst_i = -1.0, 0
+    for i in range(1, len(points) - 1):
+        t, x = points[i]
+        line = xa if tb == ta else xa + (xb - xa) * (t - ta) / (tb - ta)
+        if abs(x - line) > worst:
+            worst, worst_i = abs(x - line), i
+    if worst <= tol:
+        return [points[0], points[-1]]
+    return simplify(points[:worst_i + 1], tol)[:-1] + simplify(points[worst_i:], tol)
+
+
+def piecewise(times, xs, t0, limit=70):
+    """Compact ffmpeg expression: x(t) over the shot, in shot-local seconds.
+
+    ffmpeg's expression parser gives up somewhere around a hundred nested
+    if(), and a face wobbles a few pixels every frame, so the path is
+    simplified until it fits rather than emitted sample by sample.
+    """
+    pts = [(round(float(t) - t0, 2), int(x)) for t, x in zip(times, xs)]
     if not pts:
         return None
-    # Drop points that sit on the straight line between their neighbours.
-    keep = [pts[0]]
-    for i in range(1, len(pts) - 1):
-        (ta, xa), (tb, xb), (tc, xc) = keep[-1], pts[i], pts[i + 1]
-        if tb - ta <= 0 or tc - tb <= 0:
-            continue
-        slope_a = (xb - xa) / (tb - ta)
-        slope_b = (xc - xb) / (tc - tb)
-        if abs(slope_a - slope_b) > 0.5:
-            keep.append(pts[i])
-    if len(pts) > 1:
-        keep.append(pts[-1])
-    pts = keep
+    pts = pts[::2] + ([pts[-1]] if len(pts) % 2 else [])
+    tol = 2.0
+    keep = simplify(pts, tol)
+    while len(keep) > limit and tol < 64:
+        tol *= 1.6
+        keep = simplify(pts, tol)
+    if len(keep) > limit:
+        step = len(keep) // limit + 1
+        keep = keep[::step] + [keep[-1]]
 
-    expr = str(pts[-1][1])
-    for i in range(len(pts) - 2, -1, -1):
-        (ta, xa), (tb, xb) = pts[i], pts[i + 1]
+    expr = str(keep[-1][1])
+    for i in range(len(keep) - 2, -1, -1):
+        (ta, xa), (tb, xb) = keep[i], keep[i + 1]
         if xa == xb:
             seg = str(xa)
         else:
@@ -154,7 +196,11 @@ def pick_subject(boxes, subject):
     between two speakers. Cuts reset the subject, so a new shot re-frames.
     """
     if subject is None:
-        best = max(boxes, key=lambda b: b[2] * b[3])
+        # Confidence first: the biggest box is not always the speaker, and
+        # Haar/YuNet both score a wall photo lower than a real face. Buckets
+        # keep near-equal scores from overriding size, so the nearer of two
+        # people at a desk wins.
+        best = max(boxes, key=lambda b: (int(b[4] * 5), b[2] * b[3]))
         centre = best[0] + best[2] / 2
         return centre, centre, True
 
@@ -185,14 +231,21 @@ def main():
         shots = [(0.0, DUR)]
 
     frames, scale = load_frames()
-    base = cv2.data.haarcascades
-    cascades = {
-        "frontal": (
-            cv2.CascadeClassifier(base + "haarcascade_frontalface_default.xml"),
-            cv2.CascadeClassifier(base + "haarcascade_frontalface_alt2.xml"),
-        ),
-        "profile": cv2.CascadeClassifier(base + "haarcascade_profileface.xml"),
-    }
+    yunet = load_yunet()
+    cascades = {}
+    if yunet is not None:
+        yunet.setInputSize((WORK_W, frames.shape[1]))
+    else:
+        print("auto shots: no yunet.onnx (or $YUNET_MODEL) in sight, falling "
+              "back to Haar cascades; framing will be worse", file=sys.stderr)
+        base = cv2.data.haarcascades
+        cascades = {
+            "frontal": (
+                cv2.CascadeClassifier(base + "haarcascade_frontalface_default.xml"),
+                cv2.CascadeClassifier(base + "haarcascade_frontalface_alt2.xml"),
+            ),
+            "profile": cv2.CascadeClassifier(base + "haarcascade_profileface.xml"),
+        }
     min_size = max(24, int(WORK_W * 0.03))
 
     max_x = max(0, BW - CROP_W)
@@ -206,9 +259,12 @@ def main():
         while shot + 1 < len(shots) and t >= shots[shot][1] - 1e-6:
             shot += 1
             subject = None
-        gray = cv2.equalizeHist(cv2.cvtColor(fr, cv2.COLOR_BGR2GRAY))
-        boxes = [(x / scale, y / scale, w / scale, h / scale)
-                 for (x, y, w, h) in detect_faces(gray, cascades, min_size)]
+        if yunet is not None:
+            boxes = detect_yunet(yunet, fr, scale)
+        else:
+            gray = cv2.equalizeHist(cv2.cvtColor(fr, cv2.COLOR_BGR2GRAY))
+            boxes = [(x / scale, y / scale, w / scale, h / scale, 1.0)
+                     for (x, y, w, h) in detect_faces(gray, cascades, min_size)]
         if len(boxes) > 1:
             # A stray false positive on a bookshelf must not drag the framing
             # across the frame: keep only faces close in size to the biggest.
