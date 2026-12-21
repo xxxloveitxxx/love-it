@@ -23,6 +23,12 @@ GRAPHICS=1 EXPLAIN=1 bash make_short.sh
 `WHISPER_MODEL`, `WHISPER_BEAM`, `WHISPER_LANGUAGE` are the knobs. Timing on a
 4-core box: tiny/5 ≈ 20× realtime, tiny/1 ≈ 33×, base/1 ≈ 13×.
 
+`GRAPHICS_TITLE` puts the hook in the band above the speaker's head for the
+first seconds and keeps every other graphic out of that band; number cards go
+to the lower third, which is the part of a talking-head crop that is never a
+face. `PICK_SLACK` is how far past the target the picker may run to end on a
+finished sentence.
+
 `scripts/auto_shots.py cuts.txt out.txt` needs `SRC START DUR BOX_X BOX_Y
 BOX_W BOX_H CROP_W` and reads `YUNET_MODEL` / `./yunet.onnx` for face
 detection (falls back to Haar, which is much worse).
@@ -39,3 +45,5 @@ detection (falls back to Haar, which is much worse).
   with `GITHUB_ENV` pointed at a temp file instead of waiting for CI.
 - Run is green ≠ selection worked. Check `SRC_TOTAL` / `PICK_START` in the
   log, and `pick.json` in the artifact, before believing the output.
+- Explainer takeovers are opaque and composited after the captions are burnt,
+  so anything that has to survive a takeover is applied in that second pass.
