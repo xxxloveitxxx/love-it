@@ -24,9 +24,14 @@ set -euo pipefail
 #
 # Quality features (all on by default unless noted):
 #   AUTOCROP=1        strip black letterbox/pillarbox bars before framing
-#   AUTO_SHOTS=1      (off by default) pick the crop per shot by finding faces;
-#                     needs python3 + opencv-python-headless<5. Writes
-#                     AUTO_SHOTS_OUT (shots.auto.txt) so you can hand-edit it.
+#   AUTO_SHOTS=1      (off by default) follow the speaker's face: the crop
+#                     slides with them inside a shot instead of freezing one
+#                     position, and a shot with nobody in it holds the last
+#                     good framing. If no face is found at all the whole clip
+#                     is framed "both" rather than centre-cropped. Needs
+#                     python3 + opencv-python-headless<5. Writes
+#                     AUTO_SHOTS_OUT (shots.auto.txt, hand-editable; edit x
+#                     and the tracked path is dropped for that shot).
 #   MAX_UPSCALE=2.5   if the speaker crop would be enlarged more than this,
 #                     auto shots use the sharper "both" layout instead
 #   LOUDNORM=1        two-pass loudness normalisation to LOUDNORM_I (-14 LUFS)
@@ -74,6 +79,7 @@ AUTOCROP="${AUTOCROP:-1}"
 BAR_LIMIT="${BAR_LIMIT:-20}"
 AUTO_SHOTS="${AUTO_SHOTS:-0}"
 AUTO_SHOTS_OUT="${AUTO_SHOTS_OUT:-shots.auto.txt}"
+AUTO_SHOTS_PATH="${AUTO_SHOTS_OUT}.path"
 MAX_UPSCALE="${MAX_UPSCALE:-2.5}"
 LOUDNORM="${LOUDNORM:-1}"
 LOUDNORM_I="${LOUDNORM_I:--14}"
@@ -880,7 +886,17 @@ render_segment() {
         vgraph="[0:v]crop=${BOX_W}:${BOX_H}:${BOX_X}:${BOX_Y},split=2[src1][src2];[src1]scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1[fg];[src2]scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=increase,crop=${OUT_W}:${OUT_H},boxblur=20:2,colorlevels=romax=0.5:gomax=0.5:bomax=0.5[bg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,setpts=PTS-STARTPTS,fps=${FPS},tpad=stop_mode=clone:stop=3${motion},setpts=PTS+${s}/TB,ass=filename=${TMP}/captions.ass,setpts=PTS-STARTPTS[v]"
     else
         xr=$(clamp_x "$(resolve_x "$x")")
-        vgraph="[0:v]crop=${CROP_W}:${CROP_H}:$(( BOX_X + xr )):${CROP_Y},scale=${OUT_W}:${OUT_H}:flags=lanczos,setsar=1,setpts=PTS-STARTPTS,fps=${FPS},tpad=stop_mode=clone:stop=3${motion},setpts=PTS+${s}/TB,ass=filename=${TMP}/captions.ass,setpts=PTS-STARTPTS[v]"
+        # A tracked path (from auto_shots) slides the crop with the face. It is
+        # keyed by start time and x, so an edited shot map still wins.
+        xexpr=""
+        if [[ "$EMPHASIS_ACTIVE" != "1" && -f "$AUTO_SHOTS_PATH" ]]; then
+            xexpr=$(awk -v s="$s" -v x="$x" '$1 == s && $3 == x { $1 = ""; $2 = ""; $3 = ""; sub(/^[ \t]+/, ""); print; exit }' "$AUTO_SHOTS_PATH")
+        fi
+        if [[ -n "$xexpr" ]]; then
+            vgraph="[0:v]crop=w=${CROP_W}:h=${CROP_H}:x='${BOX_X}+(${xexpr})':y=${CROP_Y},scale=${OUT_W}:${OUT_H}:flags=lanczos,setsar=1,setpts=PTS-STARTPTS,fps=${FPS},tpad=stop_mode=clone:stop=3${motion},setpts=PTS+${s}/TB,ass=filename=${TMP}/captions.ass,setpts=PTS-STARTPTS[v]"
+        else
+            vgraph="[0:v]crop=${CROP_W}:${CROP_H}:$(( BOX_X + xr )):${CROP_Y},scale=${OUT_W}:${OUT_H}:flags=lanczos,setsar=1,setpts=PTS-STARTPTS,fps=${FPS},tpad=stop_mode=clone:stop=3${motion},setpts=PTS+${s}/TB,ass=filename=${TMP}/captions.ass,setpts=PTS-STARTPTS[v]"
+        fi
     fi
     "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
         -filter_threads 1 -filter_complex_threads 1 \
@@ -948,6 +964,7 @@ if [[ -n "$SHOTS" ]]; then
     grep -vE '^[[:space:]]*(#|$)' "$SHOTS" | tr -d '\r' | sort -n -k1,1 > "$TMP/shots.sorted" || true
     [[ -s "$TMP/shots.sorted" ]] || die "shot map is empty: $SHOTS"
 
+    last_x=""
     while read -r a b x; do
         if [[ -z "${a:-}" ]]; then
             continue
@@ -966,7 +983,9 @@ if [[ -n "$SHOTS" ]]; then
         fi
 
         if awk -v a="$a" -v p="$prev_end" 'BEGIN { exit !(a > p + 0.05) }'; then
-            render_range "$prev_end" "$a" "$SPEAKER_X"
+            # Fill a gap with the framing of the shot that follows it, so a
+            # stray leading sliver does not flash a centre crop.
+            render_range "$prev_end" "$a" "${x:-$SPEAKER_X}"
         fi
 
         if awk -v a="$a" -v p="$prev_end" 'BEGIN { exit !(a < p) }'; then
@@ -978,10 +997,11 @@ if [[ -n "$SHOTS" ]]; then
 
         render_range "$a" "$b" "$x"
         prev_end="$b"
+        last_x="$x"
     done < "$TMP/shots.sorted"
 
     if awk -v p="$prev_end" -v d="$DUR" 'BEGIN { exit !(p < d - 0.05) }'; then
-        render_range "$prev_end" "$DUR" "$SPEAKER_X"
+        render_range "$prev_end" "$DUR" "${last_x:-$SPEAKER_X}"
     fi
 else
     render_range 0 "$DUR" "$SPEAKER_X"
