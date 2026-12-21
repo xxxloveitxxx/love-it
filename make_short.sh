@@ -46,6 +46,12 @@ set -euo pipefail
 #                     rules on any error
 #   GRAPHICS_MAX=6    cap on graphics items; GRAPHICS_SAFE=reels|tiktok|none
 #                     reserves the platform's UI chrome
+#   EXPLAIN=1         cut away to motion graphics for a few seconds at a time:
+#                     the frame goes black or blurred, the talker shrinks into
+#                     a corner and animated lists or bars state the point he is
+#                     making. Needs an LLM key (EXPLAIN_LLM_KEY) to pick spans.
+#   EXPLAIN_BG=black  black or blur; EXPLAIN_PIP=rect|none keeps or drops the
+#                     talker in the corner; EXPLAIN_OUT=explain.json is the plan
 #   CAPTION_PRESET=pop  big uppercase captions with the spoken word highlighted
 #   NO_CAPTIONS=1     skip burned-in captions (source already has them)
 
@@ -86,6 +92,17 @@ GRAPHICS_LLM="${GRAPHICS_LLM:-0}"
 GRAPHICS_LLM_MODEL="${GRAPHICS_LLM_MODEL:-gpt-4o-mini}"
 GRAPHICS_LLM_BASE_URL="${GRAPHICS_LLM_BASE_URL:-https://api.openai.com/v1}"
 GRAPHICS_LLM_KEY="${GRAPHICS_LLM_KEY:-${OPENAI_API_KEY:-}}"
+
+EXPLAIN="${EXPLAIN:-0}"
+EXPLAIN_OUT="${EXPLAIN_OUT:-explain.json}"
+EXPLAIN_PLAN="${EXPLAIN_PLAN:-}"
+EXPLAIN_BG="${EXPLAIN_BG:-black}"
+EXPLAIN_PIP="${EXPLAIN_PIP:-rect}"
+EXPLAIN_LLM="${EXPLAIN_LLM:-1}"
+EXPLAIN_LLM_MODEL="${EXPLAIN_LLM_MODEL:-gpt-4o-mini}"
+EXPLAIN_LLM_BASE_URL="${EXPLAIN_LLM_BASE_URL:-https://api.openai.com/v1}"
+EXPLAIN_LLM_KEY="${EXPLAIN_LLM_KEY:-${OPENAI_API_KEY:-}}"
+EXPLAIN_SPANS="${EXPLAIN_SPANS:-3}"
 
 START="${START:-1441}"
 END="${END:-1505}"
@@ -216,6 +233,19 @@ if [[ "$GRAPHICS" == "1" ]]; then
     [[ "$GRAPHICS_MAX" =~ ^[0-9]+$ ]] && (( GRAPHICS_MAX > 0 )) \
         || die "GRAPHICS_MAX must be a positive integer"
 fi
+
+case "$EXPLAIN" in
+    0|1) ;;
+    *) die "EXPLAIN must be 0 or 1" ;;
+esac
+case "$EXPLAIN_BG" in
+    black|blur) ;;
+    *) die "EXPLAIN_BG must be black or blur" ;;
+esac
+case "$EXPLAIN_PIP" in
+    rect|none) ;;
+    *) die "EXPLAIN_PIP must be rect or none" ;;
+esac
 
 MODE="${1:-}"
 case "$MODE" in
@@ -996,6 +1026,87 @@ echo "=== Concat + audio ==="
     -af "$(audio_filter)" \
     -c:v copy -c:a aac -b:a "$AUDIO_BITRATE" -ar 44100 -ac 2 \
     -movflags +faststart -shortest "$OUT"
+
+if [[ "$EXPLAIN" == "1" ]]; then
+    echo "=== Explainer ==="
+    explain_plan_file="$EXPLAIN_PLAN"
+    if [[ -z "$explain_plan_file" ]]; then
+        explain_plan_file="$EXPLAIN_OUT"
+        words_for_explain="$WORDS_JSON"
+        if [[ -z "$words_for_explain" || ! -f "$words_for_explain" ]]; then
+            echo '[]' > "$TMP/explain_words.json"
+            words_for_explain="$TMP/explain_words.json"
+        fi
+        DUR="$DUR" EXPLAIN_LLM="$EXPLAIN_LLM" \
+        EXPLAIN_LLM_MODEL="$EXPLAIN_LLM_MODEL" \
+        EXPLAIN_LLM_BASE_URL="$EXPLAIN_LLM_BASE_URL" \
+        EXPLAIN_LLM_KEY="$EXPLAIN_LLM_KEY" EXPLAIN_SPANS="$EXPLAIN_SPANS" \
+            python3 "$SCRIPT_DIR/scripts/explain_plan.py" "$words_for_explain" "$explain_plan_file"
+    fi
+    [[ -f "$explain_plan_file" ]] || die "explain plan not found: $explain_plan_file"
+
+    mapfile -t explain_spans < <(python3 -c 'import json,sys
+for s in json.load(open(sys.argv[1]))["spans"]:
+    print(s["start"], s["end"])' "$explain_plan_file")
+
+    if (( ${#explain_spans[@]} == 0 )); then
+        echo "no explainer spans; leaving the short as it is"
+    else
+        python3 -c 'import PIL' 2>/dev/null || die "EXPLAIN=1 needs Pillow"
+        python3 "$SCRIPT_DIR/scripts/explain_render.py" "$explain_plan_file" "$TMP/explain"
+
+        enable=""
+        for span in "${explain_spans[@]}"; do
+            read -r s e <<< "$span"
+            [[ -n "$enable" ]] && enable+="+"
+            enable+="between(t,$s,$e)"
+        done
+
+        pip_side=$(( OUT_W * 62 / 100 ))
+        pip_x=$(( (OUT_W - pip_side) / 2 ))
+        pip_y=$(( OUT_H * 5 / 100 ))
+        pip_w=$(( OUT_W * 30 / 100 ))
+
+        fc="[0:v]split=3[base][pipsrc][bgsrc];"
+        if [[ "$EXPLAIN_BG" == "blur" ]]; then
+            fc+="[bgsrc]boxblur=20:3,eq=brightness=-0.12:saturation=0.5[bg];"
+        else
+            fc+="[bgsrc]drawbox=x=0:y=0:w=iw:h=ih:color=black@1.0:t=fill[bg];"
+        fi
+        fc+="[base][bg]overlay=0:0:enable='${enable}'[v1];"
+        if [[ "$EXPLAIN_PIP" == "rect" ]]; then
+            fc+="[pipsrc]crop=${pip_side}:${pip_side}:${pip_x}:${pip_y},scale=${pip_w}:${pip_w},"
+            fc+="drawbox=x=0:y=0:w=iw:h=ih:color=0xFFD400@0.9:t=6[pip];"
+            fc+="[v1][pip]overlay=40:110:enable='${enable}'[v2];"
+        else
+            fc+="[v1]null[v2];"
+        fi
+
+        prev="v2"
+        i=0
+        for span in "${explain_spans[@]}"; do
+            read -r s e <<< "$span"
+            fc+="[$(( i + 1 )):v]setpts=PTS+${s}/TB[o${i}];"
+            fc+="[${prev}][o${i}]overlay=0:0:enable='between(t,${s},${e})':eof_action=pass[v$(( i + 3 ))];"
+            prev="v$(( i + 3 ))"
+            i=$(( i + 1 ))
+        done
+        fc="${fc%;}"
+
+        explain_inputs=()
+        for (( k = 0; k < ${#explain_spans[@]}; k++ )); do
+            explain_inputs+=(-i "$TMP/explain/explain_${k}.mov")
+        done
+
+        "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
+            -i "$OUT" "${explain_inputs[@]}" \
+            -filter_complex "$fc" -map "[$prev]" -map 0:a? \
+            -c:v libx264 -preset "$PRESET" -crf "$CRF" -pix_fmt yuv420p \
+            -c:a copy -movflags +faststart "$TMP/explained.mp4"
+        mv "$TMP/explained.mp4" "$OUT"
+        echo "explainer: ${#explain_spans[@]} takeover(s) composited"
+    fi
+fi
 
 echo "=== Done: $OUT ==="
 ls -lh "$OUT"

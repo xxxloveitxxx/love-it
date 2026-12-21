@@ -20,6 +20,8 @@ name: Make podcast short
 #   GRAPHICS          burn stat cards, callouts and a progress bar (1)
 #   GRAPHICS_LLM      let an LLM pick the moments instead of the rules (0;
 #                     needs an OPENAI_API_KEY secret)
+#   EXPLAIN           cut away to motion graphics that explain the point (0;
+#                     needs an OPENAI_API_KEY secret)
 #
 # Output: 1080x1920 @ 30fps, -14 LUFS, word-level captions burned in, uploaded
 # as the "short" artifact.
@@ -53,6 +55,9 @@ env:
   GRAPHICS_SAFE: reels
   GRAPHICS_MAX: "6"
   GRAPHICS_LLM: "0"
+  EXPLAIN: "1"
+  EXPLAIN_BG: black
+  EXPLAIN_PIP: rect
 
 jobs:
   render:
@@ -83,7 +88,7 @@ jobs:
             python3 -m pip install --user --quiet "$@" ||
               python3 -m pip install --user --quiet --break-system-packages "$@"
           }
-          install "opencv-python-headless<5" numpy faster-whisper
+          install "opencv-python-headless<5" numpy faster-whisper pillow
           python3 -c 'import os; from faster_whisper import WhisperModel; WhisperModel(os.environ["WHISPER_MODEL"], device="cpu", compute_type="int8"); print("whisper ready")'
 
       - name: Resolve source
@@ -189,6 +194,7 @@ jobs:
       - name: Render
         env:
           GRAPHICS_LLM_KEY: ${{ secrets.OPENAI_API_KEY }}
+          EXPLAIN_LLM_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
           set -euo pipefail
           words=""
@@ -235,5 +241,6 @@ jobs:
             captions.words.json
             shots.auto.txt
             graphics.json
+            explain.json
           if-no-files-found: ignore
           retention-days: 7
