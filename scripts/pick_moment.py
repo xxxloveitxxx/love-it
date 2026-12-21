@@ -50,6 +50,9 @@ TOL = float(f("PICK_TOL", "0.2"))
 # "doesn't have quite as much effect to suppress".
 SLACK = float(f("PICK_SLACK", "8"))
 SHORTLIST = int(f("PICK_SHORTLIST", "8"))
+# Silence a speaker leaves after a sentence; less than this and the "sentence"
+# was probably whisper guessing at punctuation mid-thought.
+END_PAUSE = float(f("PICK_END_PAUSE", "0.25"))
 URL = f("PICK_LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
 MODEL = f("PICK_LLM_MODEL", "gpt-4o-mini")
 KEY = f("PICK_LLM_KEY", "")
@@ -130,6 +133,13 @@ def sentences(words: list[dict], pause: float = 0.55) -> list[dict]:
             "terminal": terminal(part[-1]["w"]),
             "first": norm(part[0]["w"]),
         })
+    # Whisper puts a full stop where it hears one, and "or new." is what that
+    # sounds like when "or noon" runs on into the next sentence. A sentence
+    # that the speaker does not pause after is usually not the end of a
+    # thought, so remember the pause for the window search.
+    for k, sent in enumerate(out):
+        sent["gap_after"] = (out[k + 1]["start"] - sent["end"]
+                             if k + 1 < len(out) else 9.9)
     return out
 
 
@@ -189,6 +199,9 @@ def score_window(sents: list[dict], i: int, j: int, target: float) -> dict:
         score += 0.8
 
     # Ends on a finished thought.
+    if window[-1].get("gap_after", 9.9) < END_PAUSE:
+        score -= 1.2
+        notes.append("runs on")
     if not window[-1]["terminal"]:
         score -= 1.5
         notes.append("ends mid-sentence")
@@ -209,6 +222,16 @@ def score_window(sents: list[dict], i: int, j: int, target: float) -> dict:
             "notes": notes, "text": text}
 
 
+def _closer(cand: dict, best: dict, target: float) -> bool:
+    """Prefer a window that ends on a pause, but not at the cost of length."""
+    def key(c: dict) -> tuple:
+        off = abs(c["duration"] - target) / target
+        paused = c["notes"].count("runs on") == 0 and off <= 0.15
+        return (paused, -off)
+
+    return key(cand) > key(best)
+
+
 def candidates(sents: list[dict], target: float) -> list[dict]:
     lo, hi = target * (1 - TOL), target * (1 + TOL) + SLACK
     out = []
@@ -225,7 +248,7 @@ def candidates(sents: list[dict], target: float) -> list[dict]:
             # full stop, and a clip that stops mid-thought reads as a mistake.
             if dur >= lo and last["terminal"]:
                 cand = score_window(sents, i, j, target)
-                if best is None or abs(cand["duration"] - target) < abs(best["duration"] - target):
+                if best is None or _closer(cand, best, target):
                     best = cand
         if best:
             out.append(best)

@@ -368,6 +368,7 @@ jobs:
             captions.srt
             captions.words.json
             pick.json
+            full.words.json
             shots.auto.txt
             graphics.json
             explain.json
