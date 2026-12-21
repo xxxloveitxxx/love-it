@@ -10,6 +10,12 @@ set -euo pipefail
 #   START=1441 END=1505 SPEAKER_X=right ./make_short.sh
 #   SHOTS=shots.txt ./make_short.sh
 #
+# START/END are the window of SRC to render. The GitHub workflow does not guess
+# them: it transcribes the whole source, runs scripts/pick_moment.py to choose
+# the best sentence-aligned moment, and passes the result in. To do the same by
+# hand, transcribe the source and run:
+#   python3 scripts/pick_moment.py words.full.json 60 pick.json
+#
 # Shot map lines (times relative to the clip, x = left|center|right|both|pixels):
 #   0.00 6.20 left
 #   6.20 12.40 both

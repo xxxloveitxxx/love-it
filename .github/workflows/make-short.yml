@@ -8,8 +8,13 @@ name: Make podcast short
 # Everything else is automatic. To change the defaults, edit the `env:` block
 # below - no need to touch the dispatch form:
 #
-#   CLIP_START_SEC    where the short starts in the source (0)
+#   CLIP_START_SEC    where the search starts when SELECT=1, else the fixed start (0)
 #   CLIP_SECONDS      how long the short is (60, or the whole file if shorter)
+#   SELECT            transcribe the whole source, then cut the short from the
+#                     best moment in it instead of the first CLIP_SECONDS (1)
+#   WHISPER_SELECT_MODEL  model for that selection pass: tiny is fastest, base
+#                     balances, small matches the caption model (base)
+#   PICK_LLM          let an LLM choose between the shortlisted moments (1)
 #   OUT_NAME          artifact file name (short.mp4)
 #   WHISPER_MODEL     tiny | base | small | medium (small)
 #   WHISPER_LANGUAGE  language code, or auto (auto)
@@ -47,7 +52,9 @@ env:
   CLIP_START_SEC: "0"
   CLIP_SECONDS: "60"
   OUT_NAME: short.mp4
+  SELECT: "1"
   WHISPER_MODEL: small
+  WHISPER_SELECT_MODEL: base
   WHISPER_LANGUAGE: auto
   SPEAKER_X: center
   CAPTION_PRESET: pop
@@ -64,6 +71,9 @@ env:
   EXPLAIN_PIP: rect
   EXPLAIN_LLM_BASE_URL: https://integrate.api.nvidia.com/v1
   EXPLAIN_LLM_MODEL: qwen/qwen4-35b-a3b
+  PICK_LLM: "1"
+  PICK_LLM_BASE_URL: https://integrate.api.nvidia.com/v1
+  PICK_LLM_MODEL: qwen/qwen4-35b-a3b
 
 jobs:
   render:
@@ -85,7 +95,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
-          key: faster-whisper-${{ env.WHISPER_MODEL }}
+          key: faster-whisper-${{ env.WHISPER_MODEL }}-${{ env.WHISPER_SELECT_MODEL }}
 
       - name: Install Python deps
         run: |
@@ -117,20 +127,16 @@ jobs:
               awk '{ printf "%d", $1 }'
           }
 
+          # Resolve the WHOLE source: the moment is chosen later from the
+          # transcript, so nothing is cut yet. A URL only yields its audio here;
+          # the video is fetched once the window is known.
           if [[ -n "$SOURCE_PATH" ]]; then
             [[ -f "$SOURCE_PATH" ]] || { echo "source_path not found: $SOURCE_PATH" >&2; exit 1; }
-            total=$(duration "$SOURCE_PATH")
-            dur=$(( total - start ))
-            if (( dur > want )); then dur="$want"; fi
-            if (( dur <= 0 )); then
-              echo "clip is empty: start=${start}s of a ${total}s file" >&2
-              exit 1
-            fi
-            src="$SOURCE_PATH"
-            clip_start="$start"
+            full="$SOURCE_PATH"
+            kind=path
           elif [[ -n "$SOURCE_URL" ]]; then
-            end=$(( start + want ))
             if [[ "$SOURCE_URL" == *youtube.com* || "$SOURCE_URL" == *youtu.be* ]]; then
+              kind=youtube
               python3 -m pip install --user --quiet yt-dlp ||
                 python3 -m pip install --user --quiet --break-system-packages yt-dlp
               echo "$HOME/.local/bin" >> "$GITHUB_PATH"
@@ -146,39 +152,125 @@ jobs:
                   echo "deno download failed; continuing without it" >&2
                 fi
               fi
-              cookie_args=()
               if [[ -n "${YT_COOKIES:-}" ]]; then
                 # Keep cookies out of the workspace so they never land in an artifact.
                 printf '%s' "$YT_COOKIES" > "${RUNNER_TEMP:-/tmp}/cookies.txt"
-                cookie_args=(--cookies "${RUNNER_TEMP:-/tmp}/cookies.txt")
               fi
-              rm -f source.*
-              python3 -m yt_dlp --download-sections "*${start}-${end}" \
-                --force-keyframes-at-cuts \
-                -f "bv*+ba/b" --merge-output-format mp4 \
-                -o "source.%(ext)s" ${cookie_args[@]+"${cookie_args[@]}"} "$SOURCE_URL"
-              src=$(find . -maxdepth 1 -type f -name 'source.*' | head -1)
-              [[ -n "$src" ]] || { echo "yt-dlp produced no source file" >&2; exit 1; }
+              rm -f full.*
+              python3 -m yt_dlp -f "ba[ext=m4a]/ba/b" -o "full.%(ext)s" \
+                ${YT_COOKIES:+--cookies "${RUNNER_TEMP:-/tmp}/cookies.txt"} "$SOURCE_URL"
+              full=$(find . -maxdepth 1 -type f -name 'full.*' ! -name '*.wav' | head -1)
+              [[ -n "$full" ]] || { echo "yt-dlp produced no audio" >&2; exit 1; }
             else
+              kind=url
               content_type=$(curl -sIL -o /dev/null -w '%{content_type}' "$SOURCE_URL" | tr '[:upper:]' '[:lower:]')
               if [[ "$content_type" == text/html* ]]; then
                 echo "source_url returned HTML, not a video. Use a direct MP4/WebM URL." >&2
                 exit 1
               fi
-              ffmpeg -y -nostdin -loglevel error -ss "$start" -i "$SOURCE_URL" -t "$want" \
-                -c:v libx264 -preset veryfast -crf 18 \
-                -c:a aac -b:a 192k -movflags +faststart source.mp4
-              src=source.mp4
-            fi
-            clip_start=0
-            dur=$(duration "$src")
-            if (( dur > want )); then dur="$want"; fi
-            if (( dur <= 0 )); then
-              echo "downloaded clip is empty" >&2
-              exit 1
+              full=full.wav
+              ffmpeg -y -nostdin -loglevel error -i "$SOURCE_URL" -vn -ac 1 -ar 16000 \
+                -c:a pcm_s16le "$full"
             fi
           else
             echo "Nothing to render: set source_url or source_path." >&2
+            exit 1
+          fi
+
+          total=$(duration "$full")
+          (( total > 0 )) || { echo "could not read the source duration" >&2; exit 1; }
+
+          {
+            echo "SRC_FULL=$full"
+            echo "SRC_KIND=$kind"
+            echo "SRC_TOTAL=$total"
+            # Defaults for when selection is off, or finds nothing.
+            echo "PICK_START=$start"
+            echo "PICK_DUR=$want"
+          } >> "$GITHUB_ENV"
+          echo "source: $full (${kind}), ${total}s"
+
+      - name: Transcribe source
+        if: env.SELECT == '1'
+        run: |
+          set -euo pipefail
+          # One cheap pass over the whole file: this only decides where the
+          # short starts, so accuracy matters less than coverage.
+          if ffmpeg -y -nostdin -loglevel error -i "$SRC_FULL" -vn -ac 1 -ar 16000 \
+               -c:a pcm_s16le full.wav &&
+             WHISPER_MODEL="$WHISPER_SELECT_MODEL" \
+               python3 scripts/transcribe.py full.wav full.srt; then
+            python3 -c 'import json; print("transcribed %d words" % len(json.load(open("full.words.json"))))'
+          else
+            # A silent or unreadable source still has to render, just without
+            # the benefit of a chosen moment.
+            echo "could not transcribe the source; keeping the requested window" >&2
+            echo '[]' > full.words.json
+          fi
+
+      - name: Pick moment
+        if: env.SELECT == '1'
+        env:
+          PICK_LLM_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.OPENAI_API_KEY }}
+        run: |
+          set -euo pipefail
+          if ! python3 -c 'import json,sys; sys.exit(0 if json.load(open("full.words.json")) else 1)' 2>/dev/null; then
+            echo "no transcript from the source, keeping the requested window" >&2
+            exit 0
+          fi
+          PICK_FROM="$CLIP_START_SEC" \
+            python3 scripts/pick_moment.py full.words.json "$CLIP_SECONDS" pick.json
+          # Round the start to the nearest second so the picked sentence is not
+          # preceded by the tail of the one before it; keep the picked end.
+          read -r start dur < <(python3 -c 'import json; p=json.load(open("pick.json")); s=int(round(p["start"])); print(s, max(1, int(round(p["end"])) - s))')
+          {
+            echo "PICK_START=$start"
+            echo "PICK_DUR=$dur"
+          } >> "$GITHUB_ENV"
+          echo "chosen: ${start}s + ${dur}s"
+
+      - name: Fetch window
+        env:
+          SOURCE_URL: ${{ inputs.source_url || secrets.SOURCE_URL }}
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          set -euo pipefail
+          start="$PICK_START"
+          want="$PICK_DUR"
+
+          duration() {
+            ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" |
+              awk '{ printf "%d", $1 }'
+          }
+
+          if [[ "$SRC_KIND" == "path" ]]; then
+            src="$SRC_FULL"
+            clip_start="$start"
+            dur=$(( SRC_TOTAL - clip_start ))
+            if (( dur > want )); then dur="$want"; fi
+          else
+            end=$(( start + want ))
+            if [[ "$SRC_KIND" == "youtube" ]]; then
+              rm -f source.*
+              python3 -m yt_dlp --download-sections "*${start}-${end}" \
+                --force-keyframes-at-cuts \
+                -f "bv*+ba/b" --merge-output-format mp4 \
+                -o "source.%(ext)s" \
+                ${YT_COOKIES:+--cookies "${RUNNER_TEMP:-/tmp}/cookies.txt"} "$SOURCE_URL"
+            else
+              ffmpeg -y -nostdin -loglevel error -ss "$start" -i "$SOURCE_URL" -t "$want" \
+                -c:v libx264 -preset veryfast -crf 18 \
+                -c:a aac -b:a 192k -movflags +faststart source.mp4
+            fi
+            src=$(find . -maxdepth 1 -type f -name 'source.*' | head -1)
+            [[ -n "$src" ]] || { echo "no source file for the chosen window" >&2; exit 1; }
+            clip_start=0
+            dur=$(duration "$src")
+            if (( dur > want )); then dur="$want"; fi
+          fi
+
+          if (( dur <= 0 )); then
+            echo "chosen window is empty: start=${start}s of ${SRC_TOTAL}s" >&2
             exit 1
           fi
 
@@ -188,7 +280,7 @@ jobs:
             echo "CLIP_END=$(( clip_start + dur ))"
             echo "DUR=$dur"
           } >> "$GITHUB_ENV"
-          echo "source: $src, ${dur}s from ${clip_start}s"
+          echo "window: $src, ${dur}s from ${clip_start}s"
 
       - name: Transcribe
         run: |
@@ -245,6 +337,7 @@ jobs:
           path: |
             captions.srt
             captions.words.json
+            pick.json
             shots.auto.txt
             graphics.json
             explain.json
