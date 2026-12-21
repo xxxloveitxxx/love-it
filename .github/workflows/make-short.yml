@@ -55,6 +55,9 @@ env:
   SELECT: "1"
   WHISPER_MODEL: small
   WHISPER_SELECT_MODEL: base
+  # 1 is about twice as fast as 5 and this pass only has to be readable;
+  # 3.5 hours of audio is ~15 minutes at base/1 on a 4 core runner.
+  WHISPER_SELECT_BEAM: "1"
   WHISPER_LANGUAGE: auto
   SPEAKER_X: center
   CAPTION_PRESET: pop
@@ -196,10 +199,21 @@ jobs:
           set -euo pipefail
           # One cheap pass over the whole file: this only decides where the
           # short starts, so accuracy matters less than coverage.
-          if ffmpeg -y -nostdin -loglevel error -i "$SRC_FULL" -vn -ac 1 -ar 16000 \
-               -c:a pcm_s16le full.wav &&
+          # A URL source is already a 16 kHz mono wav from the resolve step;
+          # re-encoding it into itself fails, and re-encoding a 3 hour file
+          # again is wasted minutes.
+          if [[ "$SRC_FULL" == *.wav ]]; then
+            wav="$SRC_FULL"
+          elif ffmpeg -y -nostdin -loglevel error -i "$SRC_FULL" -vn -ac 1 -ar 16000 \
+                 -c:a pcm_s16le select.wav; then
+            wav=select.wav
+          else
+            wav=""
+          fi
+          if [[ -n "$wav" ]] &&
              WHISPER_MODEL="$WHISPER_SELECT_MODEL" \
-               python3 scripts/transcribe.py full.wav full.srt; then
+             WHISPER_BEAM="$WHISPER_SELECT_BEAM" \
+               python3 scripts/transcribe.py "$wav" full.srt; then
             python3 -c 'import json; print("transcribed %d words" % len(json.load(open("full.words.json"))))'
           else
             # A silent or unreadable source still has to render, just without

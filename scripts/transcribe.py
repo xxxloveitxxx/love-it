@@ -9,6 +9,8 @@ Writes two files:
                        (for the word-by-word "pop" captions)
 
 Env: WHISPER_MODEL (default small), WHISPER_LANGUAGE (default en, or auto),
+     WHISPER_BEAM (default 5; 1 is roughly twice as fast and is what the
+     whole-source selection pass uses, since it only needs to be readable),
      CUE_MAX_CHARS (default 40), CUE_MAX_GAP (default 0.45 seconds)
 """
 import json
@@ -107,6 +109,7 @@ def main() -> None:
     words_out = os.path.splitext(output)[0] + ".words.json"
     model_name = os.environ.get("WHISPER_MODEL", "small")
     language = os.environ.get("WHISPER_LANGUAGE", "en").strip()
+    beam = int(os.environ.get("WHISPER_BEAM", "5"))
     max_chars = int(os.environ.get("CUE_MAX_CHARS", "40"))
     max_gap = float(os.environ.get("CUE_MAX_GAP", "0.45"))
 
@@ -120,7 +123,7 @@ def main() -> None:
     segments, info = model.transcribe(
         audio_data,
         language=None if language in ("", "auto") else language,
-        beam_size=5,
+        beam_size=beam,
         word_timestamps=True,
         # VAD stops Whisper from inventing text over music/silence.
         vad_filter=True,

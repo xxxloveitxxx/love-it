@@ -16,8 +16,13 @@ out.txt.path  one line per numeric shot: "start end <crop x expression>",
 Env: SRC START DUR BOX_X BOX_Y BOX_W BOX_H CROP_W [SAMPLE_FPS] [FACE_MARGIN]
      [WORK_W] [SMOOTH]
 
+A two-shot cannot fit a 9:16 crop. Rather than give up and show the whole
+frame - a wide letterbox with blurred fill, no face anywhere - follow one of
+the two: the largest face when the shot starts, held for the rest of it.
+Close faces that do fit are centred together. Cuts re-frame from scratch.
+
 OpenCV's bundled Haar cascades only (no model download). They are weak on
-small faces, so detection runs at WORK_W (960 by default) rather than the
+small faces, so detection runs at WORK_W (1280 by default) rather than the
 usual 640, and the path is interpolated across frames where nobody was
 found, then smoothed - a cut to b-roll and back does not jerk the crop.
 
@@ -39,7 +44,7 @@ BX, BY, BW, BH = (int(os.environ[k]) for k in ("BOX_X", "BOX_Y", "BOX_W", "BOX_H
 CROP_W = int(os.environ["CROP_W"])
 SAMPLE_FPS = float(os.environ.get("SAMPLE_FPS", "4"))
 MARGIN = float(os.environ.get("FACE_MARGIN", "0.35"))  # head-room, fraction of face width
-WORK_W = int(os.environ.get("WORK_W", "960"))
+WORK_W = int(os.environ.get("WORK_W", "1280"))
 SMOOTH = float(os.environ.get("SMOOTH", "0.7"))  # seconds of moving average
 FFMPEG = os.environ.get("FFMPEG", "ffmpeg")
 
@@ -139,6 +144,35 @@ def piecewise(times, xs, t0):
     return expr
 
 
+def pick_subject(boxes, subject):
+    """Where the middle of the crop goes, and whether to trust it yet.
+
+    The subject is the face we are following; it is chosen once per shot (the
+    largest) and then kept. Haar misses faces on plenty of frames, so a face
+    that is no longer where we left it means "hold position", not "someone
+    else is talking" - chasing every miss is what makes the crop ping-pong
+    between two speakers. Cuts reset the subject, so a new shot re-frames.
+    """
+    if subject is None:
+        best = max(boxes, key=lambda b: b[2] * b[3])
+        centre = best[0] + best[2] / 2
+        return centre, centre, True
+
+    fw = float(np.mean([b[2] for b in boxes]))
+    tol = max(0.5 * fw, 0.10 * CROP_W)
+    near = min(boxes, key=lambda b: abs(b[0] + b[2] / 2 - subject))
+    subject_x = near[0] + near[2] / 2
+    if abs(subject_x - subject) > tol:
+        return subject, subject, False
+
+    lo = min(b[0] for b in boxes)
+    hi = max(b[0] + b[2] for b in boxes)
+    if (hi - lo) + 2 * MARGIN * fw <= CROP_W:
+        # Everyone in frame fits in the crop: sit between them.
+        return (lo + hi) / 2, subject_x, True
+    return subject_x, subject_x, True
+
+
 def main():
     cuts_path, out_path = sys.argv[1], sys.argv[2]
     shots = []
@@ -159,11 +193,19 @@ def main():
         ),
         "profile": cv2.CascadeClassifier(base + "haarcascade_profileface.xml"),
     }
-    min_size = max(24, int(WORK_W * 0.05))
+    min_size = max(24, int(WORK_W * 0.03))
 
     max_x = max(0, BW - CROP_W)
-    times, targets, wide = [], [], []
+    times, targets = [], []
+    subject = None
+    shot = 0
     for i, fr in enumerate(frames):
+        t = i / SAMPLE_FPS
+        # A cut re-frames from scratch: whoever is in the new shot is the
+        # subject, we do not drag the old position across it.
+        while shot + 1 < len(shots) and t >= shots[shot][1] - 1e-6:
+            shot += 1
+            subject = None
         gray = cv2.equalizeHist(cv2.cvtColor(fr, cv2.COLOR_BGR2GRAY))
         boxes = [(x / scale, y / scale, w / scale, h / scale)
                  for (x, y, w, h) in detect_faces(gray, cascades, min_size)]
@@ -172,23 +214,30 @@ def main():
             # across the frame: keep only faces close in size to the biggest.
             biggest = max(b[2] * b[3] for b in boxes)
             boxes = [b for b in boxes if b[2] * b[3] >= 0.4 * biggest]
-        times.append(i / SAMPLE_FPS)
+        times.append(t)
         if not boxes:
             targets.append(np.nan)
-            wide.append(False)
             continue
-        lo = min(b[0] for b in boxes)
-        hi = max(b[0] + b[2] for b in boxes)
-        fw = float(np.mean([b[2] for b in boxes]))
-        too_wide = (hi - lo) + 2 * MARGIN * fw > CROP_W
-        wide.append(bool(too_wide))
-        if too_wide:
+
+        centre, subject, found = pick_subject(boxes, subject)
+        if not found:
+            # The face we were following is not here: hold this position
+            # rather than snap to whoever else was detected.
             targets.append(np.nan)
-        else:
-            targets.append(min(max((lo + hi) / 2 - CROP_W / 2, 0), max_x))
+            continue
+        targets.append(min(max(centre - CROP_W / 2, 0), max_x))
 
     targets = np.array(targets, dtype=float)
-    wide = np.array(wide, dtype=bool)
+    # A single detection that is not repeated nearby a moment later is noise
+    # (a pattern in the background, a face-like shape on a shelf). Real faces
+    # stay put across samples, so require that support before believing one.
+    reach = max(1, int(round(SAMPLE_FPS * 0.75)))
+    for i in np.flatnonzero(~np.isnan(targets)):
+        lo, hi = max(0, i - reach), min(len(targets), i + reach + 1)
+        around = targets[lo:hi]
+        around = around[~np.isnan(around)]
+        if np.sum(np.abs(around - targets[i]) <= 0.25 * CROP_W) < 3:
+            targets[i] = np.nan
     known = ~np.isnan(targets)
 
     if not known.any():
@@ -217,8 +266,7 @@ def main():
     merged = []
     for (a, b) in shots:
         inside = samples(a, b)
-        wide_frac = float(np.mean(wide[inside])) if inside else 0.0
-        lab = "both" if wide_frac > 0.5 else str(int(filled[inside[0]]))
+        lab = str(int(filled[inside[0]]))
         if merged and merged[-1][2] == lab and abs(merged[-1][1] - a) < 0.05:
             merged[-1] = (merged[-1][0], b, lab)
         else:
