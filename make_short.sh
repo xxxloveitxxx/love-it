@@ -46,12 +46,17 @@ set -euo pipefail
 #                     rules on any error
 #   GRAPHICS_MAX=6    cap on graphics items; GRAPHICS_SAFE=reels|tiktok|none
 #                     reserves the platform's UI chrome
-#   EXPLAIN=1         cut away to motion graphics for a few seconds at a time:
-#                     the frame goes black or blurred, the talker shrinks into
-#                     a corner and animated lists or bars state the point he is
-#                     making. Needs an LLM key (EXPLAIN_LLM_KEY) to pick spans.
-#   EXPLAIN_BG=black  black or blur; EXPLAIN_PIP=rect|none keeps or drops the
-#                     talker in the corner; EXPLAIN_OUT=explain.json is the plan
+#   EXPLAIN=1         cut away to a drawn scene for a few seconds at a time: a
+#                     vessel filling up, one idea branching into its effects, a
+#                     chain of steps, bars for numbers. The frame goes black or
+#                     blurred, the talker shrinks into a corner and the scene
+#                     shows the point instead of restating it. Needs an LLM key.
+#   EXPLAIN_BG=black  black or blur behind the scene
+#   EXPLAIN_PIP=rect  keep the talker in the corner (rect) or drop him (none)
+#   EXPLAIN_SS=1.5    supersampling of the scene render, higher is cleaner and
+#                     slower
+#   EXPLAIN_OUT=explain.json  where the plan is written; EXPLAIN_PLAN replays a
+#                     saved one
 #   CAPTION_PRESET=pop  big uppercase captions with the spoken word highlighted
 #   NO_CAPTIONS=1     skip burned-in captions (source already has them)
 
@@ -1065,9 +1070,15 @@ for s in json.load(open(sys.argv[1]))["spans"]:
         pip_side=$(( OUT_W * 62 / 100 ))
         pip_x=$(( (OUT_W - pip_side) / 2 ))
         pip_y=$(( OUT_H * 5 / 100 ))
-        pip_w=$(( OUT_W * 30 / 100 ))
+        pip_w=$(( OUT_W * 26 / 100 ))
+        pip_dx=$(( OUT_W - pip_w - 40 ))
+        pip_dy=96
 
-        fc="[0:v]split=3[base][pipsrc][bgsrc];"
+        if [[ "$EXPLAIN_PIP" == "rect" ]]; then
+            fc="[0:v]split=3[base][pipsrc][bgsrc];"
+        else
+            fc="[0:v]split=2[base][bgsrc];"
+        fi
         if [[ "$EXPLAIN_BG" == "blur" ]]; then
             fc+="[bgsrc]boxblur=20:3,eq=brightness=-0.12:saturation=0.5[bg];"
         else
@@ -1076,13 +1087,10 @@ for s in json.load(open(sys.argv[1]))["spans"]:
         fc+="[base][bg]overlay=0:0:enable='${enable}'[v1];"
         if [[ "$EXPLAIN_PIP" == "rect" ]]; then
             fc+="[pipsrc]crop=${pip_side}:${pip_side}:${pip_x}:${pip_y},scale=${pip_w}:${pip_w},"
-            fc+="drawbox=x=0:y=0:w=iw:h=ih:color=0xFFD400@0.9:t=6[pip];"
-            fc+="[v1][pip]overlay=40:110:enable='${enable}'[v2];"
-        else
-            fc+="[v1]null[v2];"
+            fc+="drawbox=x=0:y=0:w=iw:h=ih:color=0xFFD400@0.95:t=8[pip];"
         fi
 
-        prev="v2"
+        prev="v1"
         i=0
         for span in "${explain_spans[@]}"; do
             read -r s e <<< "$span"
@@ -1091,6 +1099,10 @@ for s in json.load(open(sys.argv[1]))["spans"]:
             prev="v$(( i + 3 ))"
             i=$(( i + 1 ))
         done
+        if [[ "$EXPLAIN_PIP" == "rect" ]]; then
+            fc+="[${prev}][pip]overlay=${pip_dx}:${pip_dy}:enable='${enable}'[vpip];"
+            prev="vpip"
+        fi
         fc="${fc%;}"
 
         explain_inputs=()

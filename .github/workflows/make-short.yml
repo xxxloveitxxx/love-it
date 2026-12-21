@@ -19,7 +19,8 @@ name: Make podcast short
 #   MIN_PAUSE         pauses longer than this many seconds get cut (0.4)
 #   GRAPHICS          burn stat cards, callouts and a progress bar (1)
 #   GRAPHICS_LLM      let an LLM pick the moments instead of the rules (0)
-#   EXPLAIN           cut away to motion graphics that explain the point (1)
+#   EXPLAIN           cut away to drawn scenes that explain the point (1):
+#                     a vessel filling, an idea branching, a chain of steps
 #                     Both read NVIDIA_API_KEY (or OPENAI_API_KEY) and talk to
 #                     any OpenAI-compatible endpoint; see *_LLM_BASE_URL and
 #                     *_LLM_MODEL below to point them somewhere else.

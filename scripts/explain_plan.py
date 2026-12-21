@@ -1,18 +1,24 @@
 #!/usr/bin/env python3
-"""Plan explainer takeovers: spans where motion graphics carry the point.
+"""Plan the explainer scenes for a short.
 
 Usage: explain_plan.py words.json explain.json
 
-The speaker keeps talking; for a few seconds the frame becomes black or
-blurred, the talker shrinks into a corner, and animated graphics state what
-he is saying. Only sentences with enumerable or quantified content are worth
-a takeover, so the model is asked to return nothing when nothing qualifies.
+Reads the word timings the caption pass produced, asks an LLM to find the
+moments where a drawn scene explains the idea better than the speaker's face,
+and writes the scenes for explain_render.py to draw.
 
-Items are grounded: every item needs at least one content word that was
-actually spoken, and item times must sit inside their span, in order.
+A scene is a drawing, not a caption list: a vessel filling up, one idea
+branching into its effects, a chain of steps, or quantities side by side.
+The model picks the type and the content; this file keeps it honest - every
+label has to reuse words that were actually spoken, every number has to have
+been said, every element has to be timed inside its span, and scenes are
+dropped rather than repaired when they cannot be grounded.
 
-Env: DUR, EXPLAIN_LLM, EXPLAIN_LLM_MODEL, EXPLAIN_LLM_BASE_URL,
-     EXPLAIN_LLM_KEY, EXPLAIN_SPANS, EXPLAIN_MIN, EXPLAIN_MAX
+Without a key nothing is planned and the short renders as before.
+
+Env: DUR, EXPLAIN_SPANS, EXPLAIN_MIN, EXPLAIN_MAX, EXPLAIN_LLM,
+     EXPLAIN_LLM_MODEL, EXPLAIN_LLM_BASE_URL, EXPLAIN_LLM_KEY,
+     EXPLAIN_LLM_TIMEOUT
 """
 from __future__ import annotations
 
@@ -32,26 +38,61 @@ def f(name: str, default: str) -> str:
 
 
 DUR = float(f("DUR", "60"))
-USE_LLM = f("EXPLAIN_LLM", "1") == "1"
-MODEL = f("EXPLAIN_LLM_MODEL", "gpt-4o-mini")
 URL = f("EXPLAIN_LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+MODEL = f("EXPLAIN_LLM_MODEL", "gpt-4o-mini")
 KEY = f("EXPLAIN_LLM_KEY", "")
+TIMEOUT = float(f("EXPLAIN_LLM_TIMEOUT", "120"))
 MAX_SPANS = int(f("EXPLAIN_SPANS", "3"))
 MIN_SPAN = float(f("EXPLAIN_MIN", "3.5"))
 MAX_SPAN = float(f("EXPLAIN_MAX", "9.0"))
-TIMEOUT = float(f("EXPLAIN_LLM_TIMEOUT", "120"))
 
-TEMPLATES = ("steps", "bars", "bullets")
-MAX_TITLE = 48
-MAX_ITEM = 34
-MIN_ITEMS = 2
-MAX_ITEMS = 4
-STOP = {"the", "and", "that", "this", "with", "your", "you", "for", "are", "but",
-        "not", "have", "was", "they", "them", "from", "what", "when", "how"}
+TYPES = ("fill", "tree", "flow", "bars")
+SHAPES = ("tank", "battery", "gauge")
+ICONS = (
+    "brain moon sun battery bolt coffee clock heart flame drop bed phone eye "
+    "chart check cross person zzz weight stomach wave dumbbell apple money "
+    "pill star arrow"
+).split()
+MAX_TITLE = 42
+MAX_KICKER = 18
+MAX_TEXT = 34
+MAX_ELEMENTS = 4
+
+STOP = {
+    "the", "and", "that", "this", "with", "your", "you", "for", "are", "but",
+    "not", "have", "has", "was", "were", "will", "they", "them", "then",
+    "than", "from", "into", "over", "just", "like", "what", "when", "how",
+    "its", "it's", "his", "her", "our", "out", "all", "can", "get", "got",
+    "one", "two", "very", "much", "more", "most", "some", "any", "because",
+    "about", "there", "their", "which", "while", "would", "could", "should",
+}
+
+
+NUMBER_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+    "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+    "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
+    "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20,
+    "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70,
+    "eighty": 80, "ninety": 90, "hundred": 100, "half": 0.5,
+}
+
+
+def norm(word: str) -> str:
+    return re.sub(r"[^a-z0-9%]", "", str(word).lower())
+
+
+def content_words(text: str) -> list[str]:
+    out = []
+    for raw in str(text).split():
+        w = norm(raw)
+        if len(w) >= 4 and w not in STOP and not w.isdigit():
+            out.append(w)
+    return out
 
 
 def clean(text: str) -> str:
-    text = re.sub(r"[{}\\]", "", str(text))
+    text = re.sub(r"[{}\\\"]", "", str(text))
     text = re.sub(r"^\s*(\d+[.)]|[-*\u2022])\s*", "", text)
     return re.sub(r"\s+", " ", text).strip()
 
@@ -59,63 +100,94 @@ def clean(text: str) -> str:
 def load_words(path: str) -> list[dict]:
     try:
         with open(path, encoding="utf-8") as fh:
-            raw = json.load(fh)
-    except (OSError, ValueError):
+            data = json.load(fh)
+    except Exception as exc:  # noqa: BLE001
+        print(f"explain: cannot read words ({exc})", file=sys.stderr)
         return []
     out = []
-    for w in raw:
+    for item in data if isinstance(data, list) else []:
         try:
-            s, e = float(w["s"]), float(w["e"])
+            out.append({"w": str(item["w"]), "s": float(item["s"]), "e": float(item["e"])})
         except (KeyError, TypeError, ValueError):
             continue
-        text = clean(w.get("w", ""))
-        if text:
-            out.append({"w": text, "s": s, "e": e})
-    return sorted(out, key=lambda w: w["s"])
+    return out
 
 
-def transcript(words: list[dict]) -> str:
-    lines, cur, start = [], [], None
+def spoken(words: list[dict]) -> tuple[set[str], set[str], str]:
+    """Normalised vocabulary, spoken digits, and the transcript with times."""
+    vocab = {norm(w["w"]) for w in words}
+    digits = set()
     for w in words:
-        if start is None:
-            start = w["s"]
-        cur.append(w["w"])
-        if w["w"].endswith((".", "?", "!")) or len(cur) >= 12:
-            lines.append(f"{start:6.2f} {' '.join(cur)}")
-            cur, start = [], None
-    if cur:
-        lines.append(f"{start:6.2f} {' '.join(cur)}")
-    return "\n".join(lines)
+        token = norm(w["w"])
+        if token in NUMBER_WORDS:
+            digits.add(f"{NUMBER_WORDS[token]:g}")
+        elif re.fullmatch(r"\d+(\.\d+)?", token):
+            digits.add(f"{float(token):g}")
+    lines, row = [], []
+    for w in words:
+        row.append(f"{w['s']:.1f}:{w['w']}")
+        if len(row) >= 12:
+            lines.append(" ".join(row))
+            row = []
+    if row:
+        lines.append(" ".join(row))
+    return vocab, digits, "\n".join(lines)
+
+
+def prompt(words: list[dict], transcript: str) -> str:
+    return (
+        "You are a motion-graphics director for a vertical short. The speaker is "
+        "talking to camera; you decide where the video should stop showing his "
+        "face and instead DRAW the idea, so the viewer understands it.\n\n"
+        "A scene is a drawing, not a caption. Never write a bullet list of his "
+        "sentence - build the picture he is describing.\n\n"
+        "SCENE TYPES\n"
+        "fill  something builds up, fills, drains or runs out over time.\n"
+        '  {"type":"fill","kicker":"ADENOSINE","title":"Builds up while you are awake",'
+        '"shape":"tank","from":0,"to":9,"max":12,"unit":"h","label":"hours awake"}\n'
+        "  shape: tank (liquid rising), battery (segments), gauge (dial).\n"
+        "  If he gives no number, use from 0, to 100, max 100, unit \"\" and "
+        '"hide_value":true - the vessel still fills as he talks.\n'
+        "tree  one thing with several effects or consequences branching off it.\n"
+        '  {"type":"tree","kicker":"WHAT IT DOES","title":"Adenosine slows you down",'
+        '"center":"adenosine","center_icon":"brain","nodes":['
+        '{"at":12.0,"icon":"moon","text":"you feel sleepy"},'
+        '{"at":14.5,"icon":"battery","text":"body feels fatigued"}]}\n'
+        "flow  a sequence: first this, then that.\n"
+        '  {"type":"flow","kicker":"THE FIX","title":"How you clear it","steps":['
+        '{"at":20.0,"icon":"coffee","text":"caffeine blocks it"},'
+        '{"at":23.0,"icon":"bed","text":"sleep clears it"}]}\n'
+        "bars  quantities side by side.\n"
+        '  {"type":"bars","kicker":"RESULTS","title":"Retention","items":['
+        '{"at":30.0,"icon":"chart","text":"before","value":20,"max":60},'
+        '{"at":33.0,"icon":"chart","text":"after","value":60,"max":60}]}\n\n'
+        f"ICONS you may use: {' '.join(ICONS)}.\n\n"
+        "RULES\n"
+        f"- At most {MAX_SPANS} scenes. Each 3.5 to 9 seconds. Do not overlap.\n"
+        "- Choose the type from what he is SAYING. Listing three effects = tree. "
+        "Numbers going up = fill or bars. An order of events = flow.\n"
+        "- 'at' is the second an element is said, absolute seconds, inside the span "
+        "and in order.\n"
+        "- Leave about half a second of the speaker between two scenes.\n"
+        "- Every text must reuse HIS words, 2-5 words, as short as a label. Do not "
+        "add facts, causes or numbers he did not say.\n"
+        "- kicker is 1-2 words, title at most 42 characters, both from his meaning.\n"
+        f"- 'value'/'max' must be numbers he actually says.\n\n"
+        "Reply with JSON only: {\"spans\":[{\"start\":0.0,\"end\":0.0,"
+        "\"scene\":{...}}]}. An empty list is fine when nothing deserves a scene.\n\n"
+        f"TRANSCRIPT (seconds:word)\n{transcript}\n"
+    )
 
 
 def ask(words: list[dict]) -> list[dict] | None:
+    _, _, transcript = spoken(words)
     body = json.dumps({
         "model": MODEL,
         "temperature": 0,
         "response_format": {"type": "json_object"},
         "messages": [
-            {"role": "system", "content": (
-                "You direct explainer inserts for vertical shorts. When the speaker "
-                "explains something enumerable or quantified, the frame is taken over "
-                "by animated graphics for a few seconds while he keeps talking. "
-                "Reply with JSON only."
-            )},
-            {"role": "user", "content": (
-                f"Transcript (start time, text). Clip is {DUR:.1f}s.\n\n{transcript(words)}\n\n"
-                f"Pick at most {MAX_SPANS} spans of {MIN_SPAN}-{MAX_SPAN}s where a graphic "
-                "would explain the point better than the face. Only pick spans with a "
-                "list, a sequence of steps, or numbers. If nothing qualifies, return "
-                '{"spans":[]}.\n'
-                'Reply as {"spans":[{"start":0.0,"end":0.0,"title":"short title",'
-                '"template":"steps|bars|bullets","items":[{"text":"short label",'
-                '"at":0.0,"value":0.0}]}]}.\n'
-                f"2-{MAX_ITEMS} items per span, each label at most {MAX_ITEM} characters. "
-                "Do not number the items and do not repeat the title as an item. "
-                "'at' is the second the item is said and must be inside the span, in "
-                "order. 'value' is only for template=bars and must be a number that was "
-                "spoken. Do not invent facts, numbers or items that are not in the "
-                "transcript."
-            )},
+            {"role": "system", "content": "You reply with JSON only, no prose."},
+            {"role": "user", "content": prompt(words, transcript)},
         ],
     }).encode()
     req = urllib.request.Request(
@@ -125,109 +197,160 @@ def ask(words: list[dict]) -> list[dict] | None:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
             payload = json.load(resp)
         content = payload["choices"][0]["message"]["content"]
-        content = re.sub(r"^```(?:json)?|```$", "", content.strip(), flags=re.M)
-        spans = json.loads(content).get("spans")
-        if not isinstance(spans, list):
-            raise ValueError("no spans list")
-        return spans
-    except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError) as exc:
+        content = re.sub(r"^```(?:json)?|```$", "", content.strip(), flags=re.M).strip()
+        if not content.startswith("{"):
+            content = content[content.find("{"):]
+        data = json.loads(content)
+        spans = data.get("spans") if isinstance(data, dict) else data
+        return spans if isinstance(spans, list) else None
+    except urllib.error.HTTPError as exc:
+        print(f"explain: LLM planning failed ({exc})", file=sys.stderr)
+        return None
+    except Exception as exc:  # noqa: BLE001
         print(f"explain: LLM planning failed ({exc})", file=sys.stderr)
         return None
 
 
-def grounded(label: str, words: list[dict]) -> bool:
-    """Every label must reuse something the speaker actually said."""
-    spoken = {re.sub(r"[^a-z0-9%$]", "", w["w"].lower()) for w in words}
-    tokens = [re.sub(r"[^a-z0-9%$]", "", t.lower()) for t in label.split()]
-    content = [t for t in tokens if len(t) >= 4 and t not in STOP]
-    if not content:
-        return True
-    return any(t in spoken for t in content)
+def grounded(text: str, vocab: set[str]) -> bool:
+    """At least one real word of the label has to have been spoken."""
+    hits = [w for w in content_words(text) if w in vocab]
+    return bool(hits)
 
 
-def sanitize(spans: list[dict], words: list[dict]) -> list[dict]:
-    out: list[dict] = []
-    for sp in spans:
-        if not isinstance(sp, dict):
+def num(value, default=0.0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def sanitize(spans: list, words: list[dict]) -> list[dict]:
+    vocab, digits, _ = spoken(words)
+    if not words:
+        return []
+    tail = max(w["e"] for w in words)
+
+    out = []
+    for raw in spans if isinstance(spans, list) else []:
+        if not isinstance(raw, dict):
             continue
-        try:
-            start, end = float(sp["start"]), float(sp["end"])
-        except (KeyError, TypeError, ValueError):
+        scene = raw.get("scene") if isinstance(raw.get("scene"), dict) else raw
+        kind = str(scene.get("type", "")).lower()
+        if kind not in TYPES:
             continue
-        start = min(max(start, 0.0), DUR)
-        end = min(max(end, start), DUR)
-        if end - start < MIN_SPAN:
-            end = min(DUR, start + MIN_SPAN)
+        start = max(0.5, min(num(raw.get("start")), tail))
+        end = min(tail, max(start + MIN_SPAN, num(raw.get("end"), start + MIN_SPAN)))
         if end - start > MAX_SPAN:
             end = start + MAX_SPAN
         if end - start < MIN_SPAN:
             continue
-        title = clean(sp.get("title", ""))[:MAX_TITLE]
-        template = sp.get("template")
-        if template not in TEMPLATES or not title:
-            continue
-        items = []
-        for it in sp.get("items", []):
-            if not isinstance(it, dict):
-                continue
-            text = clean(it.get("text", ""))[:MAX_ITEM]
-            if not text or not grounded(text, words):
-                continue
-            try:
-                at = float(it.get("at", start))
-            except (TypeError, ValueError):
-                at = start
-            at = min(max(at, start), end - 0.3)
-            item = {"text": text, "at": round(at, 2)}
-            if template == "bars":
-                try:
-                    item["value"] = round(max(0.0, float(it.get("value", 0))), 2)
-                except (TypeError, ValueError):
-                    continue
-            items.append(item)
-        if len(items) < MIN_ITEMS:
-            continue
-        items.sort(key=lambda i: i["at"])
-        out.append({"start": round(start, 2), "end": round(end, 2), "title": title,
-                    "template": template, "items": items[:MAX_ITEMS]})
 
-    # Spans must not overlap, and the first needs a beat of normal video.
+        title = clean(scene.get("title", ""))[:MAX_TITLE].strip()
+        kicker = clean(scene.get("kicker", "")).upper()[:MAX_KICKER].strip()
+        out_scene = {"type": kind, "title": title, "kicker": kicker}
+
+        if kind == "fill":
+            shape = str(scene.get("shape", "tank")).lower()
+            out_scene["shape"] = shape if shape in SHAPES else "tank"
+            hide = bool(scene.get("hide_value"))
+            hi = num(scene.get("to"), 100.0)
+            top = num(scene.get("max"), 0.0) or max(hi, 1.0)
+            label = clean(scene.get("label", ""))[:MAX_TEXT].strip()
+            if not hide and f"{hi:g}" not in digits and f"{top:g}" not in digits:
+                hide = True
+            out_scene.update({
+                "from": num(scene.get("from"), 0.0),
+                "to": hi if not hide else 100.0,
+                "max": top if not hide else 100.0,
+                "unit": clean(scene.get("unit", ""))[:6],
+                "label": label if grounded(label, vocab) or not label else "",
+                "hide_value": hide,
+            })
+        else:
+            key = {"tree": "nodes", "flow": "steps", "bars": "items"}[kind]
+            rows = []
+            for item in (scene.get(key) or [])[:MAX_ELEMENTS]:
+                if not isinstance(item, dict):
+                    continue
+                text = clean(item.get("text", ""))[:MAX_TEXT].strip()
+                if not text or not grounded(text, vocab):
+                    continue
+                at = min(max(num(item.get("at"), start), start), end - 0.3)
+                row = {"at": round(at, 2), "text": text,
+                       "icon": str(item.get("icon", "")).lower()}
+                if row["icon"] not in ICONS:
+                    row["icon"] = {"tree": "star", "flow": "arrow", "bars": "chart"}[kind]
+                if kind == "bars":
+                    val = num(item.get("value"), -1)
+                    if f"{val:g}" not in digits:
+                        continue
+                    row["value"] = val
+                    row["max"] = num(item.get("max"), val) or val
+                rows.append(row)
+            rows.sort(key=lambda r: r["at"])
+            for prev, cur in zip(rows, rows[1:]):
+                if cur["at"] <= prev["at"]:
+                    cur["at"] = round(prev["at"] + 0.4, 2)
+            if len(rows) < 2:
+                continue
+            out_scene[key] = rows
+            if kind == "tree":
+                center = clean(scene.get("center", ""))[:MAX_TEXT].strip()
+                out_scene["center"] = center if grounded(center, vocab) else ""
+                cicon = str(scene.get("center_icon", "")).lower()
+                out_scene["center_icon"] = cicon if cicon in ICONS else "brain"
+
+        if not out_scene["title"] and not out_scene["kicker"]:
+            continue
+        out.append({"start": round(start, 2), "end": round(end, 2), "scene": out_scene})
+
     out.sort(key=lambda s: s["start"])
     kept: list[dict] = []
-    for sp in out:
-        if sp["start"] < 0.5:
-            sp["start"] = 0.5
-        if sp["end"] - sp["start"] < MIN_SPAN:
-            continue
-        sp["items"] = [dict(i, at=round(min(max(i["at"], sp["start"]), sp["end"] - 0.3), 2))
-                       for i in sp["items"]]
-        if kept and sp["start"] < kept[-1]["end"] + 0.4:
-            continue
-        kept.append(sp)
+    for span in out:
+        if kept:
+            earliest = round(kept[-1]["end"] + 0.4, 2)
+            if span["start"] < earliest:
+                span["start"] = earliest
+                if span["end"] - span["start"] < MIN_SPAN:
+                    continue
+                for key in ("nodes", "steps", "items"):
+                    for row in span["scene"].get(key, []):
+                        row["at"] = round(min(max(row["at"], span["start"]),
+                                              span["end"] - 0.3), 2)
+        kept.append(span)
     return kept[:MAX_SPANS]
 
 
 def main() -> None:
-    src, dst = sys.argv[1], sys.argv[2]
-    words = load_words(src)
+    if len(sys.argv) < 3:
+        raise SystemExit("usage: explain_plan.py words.json explain.json")
+    words = load_words(sys.argv[1])
+    dst = sys.argv[2]
+
     spans: list[dict] = []
-    if words and USE_LLM and KEY:
-        got = ask(words)
-        if got:
-            spans = sanitize(got, words)
-            print(f"explain: LLM proposed {len(got)} spans, kept {len(spans)}",
+    if KEY and words:
+        raw = ask(words)
+        spans = sanitize(raw or [], words)
+        if raw is not None:
+            print(f"explain: LLM proposed {len(raw)} scenes, kept {len(spans)}",
                   file=sys.stderr)
     elif not KEY:
-        print("explain: no EXPLAIN_LLM_KEY; skipping explainer spans", file=sys.stderr)
+        print("explain: skipping scenes, no EXPLAIN_LLM_KEY", file=sys.stderr)
 
-    plan = {"version": 1, "duration": round(DUR, 3), "spans": spans}
+    plan = {"version": 2, "duration": round(DUR, 2), "spans": spans}
     with open(dst, "w", encoding="utf-8") as fh:
         json.dump(plan, fh, indent=1)
-    for sp in spans:
-        print(f"  {sp['start']:6.2f}-{sp['end']:6.2f} {sp['template']:8s} {sp['title']}",
-              file=sys.stderr)
-        for it in sp["items"]:
-            print(f"      {it['at']:6.2f} {it['text']}", file=sys.stderr)
+
+    for span in spans:
+        scene = span["scene"]
+        print(f"  {span['start']:6.2f}-{span['end']:6.2f} {scene['type']:5s} "
+              f"{scene.get('kicker', '')}: {scene.get('title', '')}", file=sys.stderr)
+        for key in ("nodes", "steps", "items"):
+            for row in scene.get(key, []):
+                extra = f" = {row['value']:g}" if "value" in row else ""
+                print(f"        {row['at']:6.2f} [{row['icon']:8s}] {row['text']}{extra}",
+                      file=sys.stderr)
+
 
 if __name__ == "__main__":
     main()
