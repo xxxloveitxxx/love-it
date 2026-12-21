@@ -244,7 +244,9 @@ def sanitize(items: list[dict], rects: dict[str, list[int]]) -> list[dict]:
             end = min(DUR, start + MIN_DUR)
         if end - start > MAX_DUR:
             end = start + MAX_DUR
-        if end - start < MIN_DUR / 2:
+        # A card that only fits because the clip ends is a flash, not a beat.
+        floor = 2.0 if it["type"] in ("stat", "callout", "title") else MIN_DUR / 2
+        if end - start < floor:
             continue
         text = clean(str(it.get("text", "")))[:MAX_TEXT if it["type"] != "title" else 64]
         if it["type"] in ("stat", "callout", "title") and not text:
