@@ -47,6 +47,7 @@ USE_LLM = f("GRAPHICS_LLM", "0") == "1"
 LLM_MODEL = f("GRAPHICS_LLM_MODEL", "gpt-4o-mini")
 LLM_URL = f("GRAPHICS_LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
 LLM_KEY = f("GRAPHICS_LLM_KEY", "")
+LLM_TIMEOUT = float(f("GRAPHICS_LLM_TIMEOUT", "120"))
 
 ACCENT = "#FFD400"
 CALLOUT_BG = "#101010"
@@ -187,7 +188,7 @@ def ask_llm(words: list[dict], slot_names: list[str]) -> list[dict] | None:
                  "Authorization": f"Bearer {LLM_KEY}"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=LLM_TIMEOUT) as resp:
             payload = json.load(resp)
         content = payload["choices"][0]["message"]["content"]
         content = re.sub(r"^```(?:json)?|```$", "", content.strip(), flags=re.M)

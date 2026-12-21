@@ -39,6 +39,7 @@ KEY = f("EXPLAIN_LLM_KEY", "")
 MAX_SPANS = int(f("EXPLAIN_SPANS", "3"))
 MIN_SPAN = float(f("EXPLAIN_MIN", "3.5"))
 MAX_SPAN = float(f("EXPLAIN_MAX", "9.0"))
+TIMEOUT = float(f("EXPLAIN_LLM_TIMEOUT", "120"))
 
 TEMPLATES = ("steps", "bars", "bullets")
 MAX_TITLE = 48
@@ -51,6 +52,7 @@ STOP = {"the", "and", "that", "this", "with", "your", "you", "for", "are", "but"
 
 def clean(text: str) -> str:
     text = re.sub(r"[{}\\]", "", str(text))
+    text = re.sub(r"^\s*(\d+[.)]|[-*\u2022])\s*", "", text)
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -108,6 +110,7 @@ def ask(words: list[dict]) -> list[dict] | None:
                 '"template":"steps|bars|bullets","items":[{"text":"short label",'
                 '"at":0.0,"value":0.0}]}]}.\n'
                 f"2-{MAX_ITEMS} items per span, each label at most {MAX_ITEM} characters. "
+                "Do not number the items and do not repeat the title as an item. "
                 "'at' is the second the item is said and must be inside the span, in "
                 "order. 'value' is only for template=bars and must be a number that was "
                 "spoken. Do not invent facts, numbers or items that are not in the "
@@ -119,7 +122,7 @@ def ask(words: list[dict]) -> list[dict] | None:
         f"{URL}/chat/completions", data=body, method="POST",
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {KEY}"})
     try:
-        with urllib.request.urlopen(req, timeout=45) as resp:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
             payload = json.load(resp)
         content = payload["choices"][0]["message"]["content"]
         content = re.sub(r"^```(?:json)?|```$", "", content.strip(), flags=re.M)
@@ -193,7 +196,11 @@ def sanitize(spans: list[dict], words: list[dict]) -> list[dict]:
     kept: list[dict] = []
     for sp in out:
         if sp["start"] < 0.5:
+            sp["start"] = 0.5
+        if sp["end"] - sp["start"] < MIN_SPAN:
             continue
+        sp["items"] = [dict(i, at=round(min(max(i["at"], sp["start"]), sp["end"] - 0.3), 2))
+                       for i in sp["items"]]
         if kept and sp["start"] < kept[-1]["end"] + 0.4:
             continue
         kept.append(sp)
