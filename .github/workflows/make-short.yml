@@ -1,221 +1,79 @@
 name: Make podcast short
 
+# Run this with one thing: a video URL (or YouTube link) or a local path.
+#
+#   source_url   direct MP4/WebM URL, or a YouTube link
+#   source_path  local file on a self-hosted runner (switches runners)
+#
+# Everything else is automatic. To change the defaults, edit the `env:` block
+# below - no need to touch the dispatch form:
+#
+#   CLIP_START_SEC    where the short starts in the source (0)
+#   CLIP_SECONDS      how long the short is (60, or the whole file if shorter)
+#   OUT_NAME          artifact file name (short.mp4)
+#   WHISPER_MODEL     tiny | base | small | medium (small)
+#   WHISPER_LANGUAGE  language code, or auto (auto)
+#   SPEAKER_X         fallback crop when no face is found (center)
+#   CAPTION_PRESET    custom | clean | bold-yellow | tiktok | minimal | pop (pop)
+#
+# Output: 1080x1920 @ 30fps, -14 LUFS, word-level captions burned in, uploaded
+# as the "short" artifact.
+
 on:
   workflow_dispatch:
     inputs:
-      runner:
-        description: Runner
-        type: choice
-        options:
-          - ubuntu-latest
-          - self-hosted
-        default: ubuntu-latest
       source_url:
-        description: Direct MP4/WebM URL (S3/R2/YouTube). File-sharing pages are not supported.
+        description: "Direct MP4/WebM URL or YouTube link (empty = SOURCE_URL secret)"
         required: false
         type: string
       source_path:
-        description: Local source path (self-hosted only). Leave empty on ubuntu-latest.
+        description: "Local video path on a self-hosted runner (ignores source_url)"
         required: false
-        type: string
-      start:
-        description: Start time (HH:MM:SS or seconds)
-        required: true
-        default: "24:01"
-        type: string
-      end:
-        description: End time (HH:MM:SS or seconds)
-        required: true
-        default: "25:05"
-        type: string
-      srt_path:
-        description: SRT path in the repo, or an absolute path on a self-hosted runner
-        required: false
-        default: shorts/short_morning_person.srt
-        type: string
-      srt_url:
-        description: Optional SRT URL; overrides srt_path
-        required: false
-        type: string
-      srt_offset:
-        description: "auto, 0 for clip-relative SRT, or seconds for an absolute SRT"
-        required: false
-        default: auto
-        type: string
-      shots_path:
-        description: Shot map path. Empty = auto-frame on faces (when speaker_x is center)
-        required: false
-        type: string
-      speaker_x:
-        description: "Crop: center (auto-frames on faces), left, right, both, or pixel x"
-        required: false
-        default: center
-        type: string
-      out_name:
-        description: Output file name
-        required: false
-        default: short.mp4
-        type: string
-      caption_preset:
-        description: "Base caption look (pop = word-by-word highlight, needs faster-whisper)"
-        type: choice
-        options:
-          - custom
-          - clean
-          - bold-yellow
-          - tiktok
-          - minimal
-          - pop
-        default: pop
-      caption_size:
-        description: "Optional base font size override"
-        required: false
-        type: string
-      caption_color:
-        description: "Optional base ASS color, e.g. &H00FFFFFF"
-        required: false
-        type: string
-      motion:
-        description: "Motion for the whole short"
-        type: choice
-        options:
-          - none
-          - zoom-in
-          - zoom-out
-          - pan-left
-          - pan-right
-        default: none
-      motion_strength:
-        description: "Whole-short motion amount, e.g. 0.06"
-        required: false
-        default: "0.06"
-        type: string
-      emphasis_start:
-        description: "Emphasis start in seconds, relative to the short (e.g. 8)"
-        required: false
-        type: string
-      emphasis_end:
-        description: "Emphasis end in seconds, relative to the short (e.g. 12)"
-        required: false
-        type: string
-      emphasis_motion:
-        description: "Motion during the emphasis window"
-        type: choice
-        options:
-          - none
-          - zoom-in
-          - zoom-out
-          - pan-left
-          - pan-right
-        default: zoom-in
-      emphasis_strength:
-        description: "Emphasis motion amount, e.g. 0.12"
-        required: false
-        default: "0.12"
-        type: string
-      emphasis_color:
-        description: "ASS caption color during emphasis, e.g. &H0000FFFF"
-        required: false
-        default: "&H0000FFFF"
-        type: string
-      emphasis_size:
-        description: "Caption font size during emphasis"
-        required: false
-        default: "72"
-        type: string
-      transcribe:
-        description: "faster-whisper installs Whisper on the runner; none uses srt_path/srt_url"
-        type: choice
-        options:
-          - faster-whisper
-          - none
-        default: faster-whisper
-      whisper_model:
-        description: "faster-whisper model; small is a good CPU balance"
-        type: choice
-        options:
-          - tiny
-          - base
-          - small
-          - medium
-        default: small
-      whisper_language:
-        description: "Language code, or auto"
-        required: false
-        default: en
         type: string
 
 permissions:
   contents: read
 
+env:
+  CLIP_START_SEC: "0"
+  CLIP_SECONDS: "60"
+  OUT_NAME: short.mp4
+  WHISPER_MODEL: small
+  WHISPER_LANGUAGE: auto
+  SPEAKER_X: center
+  CAPTION_PRESET: pop
+
 jobs:
   render:
-    runs-on: ${{ github.event.inputs.runner || 'ubuntu-latest' }}
+    # A local path only exists on the self-hosted machine, so pick it for you.
+    runs-on: ${{ inputs.source_path && 'self-hosted' || 'ubuntu-latest' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install tools
-        env:
-          SOURCE_URL: ${{ inputs.source_url || secrets.SOURCE_URL }}
+      - name: Install ffmpeg
         run: |
           set -euo pipefail
           if ! command -v ffmpeg >/dev/null 2>&1; then
             sudo apt-get update
             sudo apt-get install -y ffmpeg
           fi
-          if [[ "$SOURCE_URL" == *youtube.com* || "$SOURCE_URL" == *youtu.be* ]]; then
-            python3 -m pip install --user --quiet yt-dlp || \
-              python3 -m pip install --user --quiet --break-system-packages yt-dlp
-            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-            if ! command -v deno >/dev/null 2>&1; then
-              if curl -fsSL -o /tmp/deno.zip https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip; then
-                if python3 -c 'import os, zipfile; d=os.path.expanduser("~/.deno"); os.makedirs(d, exist_ok=True); zipfile.ZipFile("/tmp/deno.zip").extractall(d); os.chmod(os.path.join(d, "deno"), 0o755)'; then
-                  echo "$HOME/.deno" >> "$GITHUB_PATH"
-                else
-                  echo "Deno extraction failed; continuing without it" >&2
-                fi
-              else
-                echo "Deno download failed; continuing without it" >&2
-              fi
-            fi
-          fi
 
-      - name: Install auto-framing deps
+      - name: Cache Whisper model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: faster-whisper-${{ env.WHISPER_MODEL }}
+
+      - name: Install Python deps
         run: |
-          # OpenCV 5 no longer ships the Haar face cascades, so stay on 4.x.
-          python3 -m pip install --user --quiet "opencv-python-headless<5" numpy || \
-            python3 -m pip install --user --quiet --break-system-packages "opencv-python-headless<5" numpy || \
-            echo "OpenCV install failed; auto-framing will fall back to speaker_x" >&2
-
-      - name: Parse times
-        env:
-          START_IN: ${{ inputs.start }}
-          END_IN: ${{ inputs.end }}
-        run: |
-          python3 - <<'PY' >> "$GITHUB_ENV"
-          import os
-          import re
-
-          def seconds(value):
-              value = value.strip().split(".")[0]
-              if re.fullmatch(r"\d+", value):
-                  return int(value)
-              parts = [int(p) for p in value.split(":")]
-              if len(parts) == 2:
-                  return parts[0] * 60 + parts[1]
-              if len(parts) == 3:
-                  return parts[0] * 3600 + parts[1] * 60 + parts[2]
-              raise SystemExit(f"bad time: {value}")
-
-          start = seconds(os.environ["START_IN"])
-          end = seconds(os.environ["END_IN"])
-          if end <= start:
-              raise SystemExit("end must be after start")
-          print(f"START_SEC={start}")
-          print(f"END_SEC={end}")
-          print(f"DUR={end - start}")
-          PY
+          set -euo pipefail
+          install() {
+            python3 -m pip install --user --quiet "$@" ||
+              python3 -m pip install --user --quiet --break-system-packages "$@"
+          }
+          install "opencv-python-headless<5" numpy faster-whisper
+          python3 -c 'import os; from faster_whisper import WhisperModel; WhisperModel(os.environ["WHISPER_MODEL"], device="cpu", compute_type="int8"); print("whisper ready")'
 
       - name: Resolve source
         env:
@@ -224,160 +82,129 @@ jobs:
           YT_COOKIES: ${{ secrets.YT_COOKIES }}
         run: |
           set -euo pipefail
-          if [[ -n "$SOURCE_PATH" && -f "$SOURCE_PATH" ]]; then
-            echo "Using local source: $SOURCE_PATH"
-            echo "SRC_PATH=$SOURCE_PATH" >> "$GITHUB_ENV"
-            echo "CLIP_START=$START_SEC" >> "$GITHUB_ENV"
-            echo "CLIP_END=$END_SEC" >> "$GITHUB_ENV"
-            echo "SRT_OFFSET_AUTO=auto" >> "$GITHUB_ENV"
-          elif [[ -n "$SOURCE_URL" ]]; then
-            if [[ "$SOURCE_URL" == *filekiwi.io* || "$SOURCE_URL" == *file.kiwi* ]]; then
-              echo "filekiwi share links are HTML pages with client-side encryption; ffmpeg cannot read them." >&2
-              echo "Download the file in a browser and use a direct MP4 URL, or use source_path on a self-hosted runner." >&2
-              exit 1
-            fi
-            if [[ "$SOURCE_URL" == *youtube.com* || "$SOURCE_URL" == *youtu.be* ]]; then
-              cookie_args=()
-              if [[ -n "${YT_COOKIES:-}" ]]; then
-                printf '%s' "$YT_COOKIES" > cookies.txt
-                cookie_args=(--cookies cookies.txt)
-              fi
-              python3 -m yt_dlp --download-sections "*${START_SEC}-${END_SEC}" \
-                --force-keyframes-at-cuts \
-                -f "bv*+ba/b" --merge-output-format mp4 \
-                -o "source.%(ext)s" "${cookie_args[@]}" "$SOURCE_URL"
-              src=source.mp4
-              if [[ ! -f "$src" ]]; then
-                src=$(find . -maxdepth 1 -type f -name 'source.*' | head -1)
-              fi
-              [[ -n "$src" ]] || { echo "yt-dlp produced no source file" >&2; exit 1; }
-              echo "SRC_PATH=$src" >> "$GITHUB_ENV"
-            else
-              content_type=$(curl -sIL -o /dev/null -w '%{content_type}' "$SOURCE_URL" | tr '[:upper:]' '[:lower:]')
-              if [[ "$content_type" == text/html* ]]; then
-                echo "SOURCE_URL returned HTML, not a video. Use a direct MP4/WebM URL or source_path." >&2
-                exit 1
-              fi
-              ffmpeg -y -ss "$START_SEC" -i "$SOURCE_URL" -t "$DUR" \
-                -c:v libx264 -preset veryfast -crf 18 \
-                -c:a aac -b:a 192k -movflags +faststart source.mp4
-              echo "SRC_PATH=source.mp4" >> "$GITHUB_ENV"
-            fi
-            echo "CLIP_START=0" >> "$GITHUB_ENV"
-            echo "CLIP_END=$DUR" >> "$GITHUB_ENV"
-            echo "SRT_OFFSET_AUTO=$START_SEC" >> "$GITHUB_ENV"
-          else
-            echo "No usable source_path and no source_url." >&2
+          start="$CLIP_START_SEC"
+          want="$CLIP_SECONDS"
+          if ! [[ "$start" =~ ^[0-9]+$ && "$want" =~ ^[1-9][0-9]*$ ]]; then
+            echo "CLIP_START_SEC and CLIP_SECONDS must be positive integers" >&2
             exit 1
           fi
 
-      - name: Cache Whisper model
-        if: inputs.transcribe == 'faster-whisper'
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/huggingface
-          key: faster-whisper-${{ inputs.whisper_model }}
+          # Whole seconds in a media file.
+          duration() {
+            ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" |
+              awk '{ printf "%d", $1 }'
+          }
 
-      - name: Install Whisper
-        if: inputs.transcribe == 'faster-whisper'
-        env:
-          WHISPER_MODEL: ${{ inputs.whisper_model }}
-        run: |
-          set -euo pipefail
-          python3 -m pip install --user --quiet faster-whisper || \
-            python3 -m pip install --user --quiet --break-system-packages faster-whisper
-          python3 -c 'import os; from faster_whisper import WhisperModel; WhisperModel(os.environ["WHISPER_MODEL"], device="cpu", compute_type="int8"); print("model ready")'
-
-      - name: Captions
-        env:
-          TRANSCRIBE: ${{ inputs.transcribe }}
-          WHISPER_MODEL: ${{ inputs.whisper_model }}
-          WHISPER_LANGUAGE: ${{ inputs.whisper_language }}
-          SRT_URL: ${{ inputs.srt_url || secrets.SRT_URL }}
-          SRT_PATH: ${{ inputs.srt_path }}
-        run: |
-          set -euo pipefail
-          if [[ "$TRANSCRIBE" == "faster-whisper" ]]; then
-            ffmpeg -y -ss "$CLIP_START" -i "$SRC_PATH" -t "$DUR" \
-              -vn -ac 1 -ar 16000 -c:a pcm_s16le audio.wav
-            WHISPER_MODEL="$WHISPER_MODEL" WHISPER_LANGUAGE="$WHISPER_LANGUAGE" \
-              python3 scripts/transcribe.py audio.wav captions.srt
-            echo "SRT_OFFSET_AUTO=0" >> "$GITHUB_ENV"
-          else
-            if [[ -n "$SRT_URL" ]]; then
-              curl -fsSL "$SRT_URL" -o captions.srt
-            else
-              [[ -f "$SRT_PATH" ]] || { echo "SRT not found: $SRT_PATH" >&2; exit 1; }
-              cp "$SRT_PATH" captions.srt
+          if [[ -n "$SOURCE_PATH" ]]; then
+            [[ -f "$SOURCE_PATH" ]] || { echo "source_path not found: $SOURCE_PATH" >&2; exit 1; }
+            total=$(duration "$SOURCE_PATH")
+            dur=$(( total - start ))
+            if (( dur > want )); then dur="$want"; fi
+            if (( dur <= 0 )); then
+              echo "clip is empty: start=${start}s of a ${total}s file" >&2
+              exit 1
             fi
+            src="$SOURCE_PATH"
+            clip_start="$start"
+          elif [[ -n "$SOURCE_URL" ]]; then
+            end=$(( start + want ))
+            if [[ "$SOURCE_URL" == *youtube.com* || "$SOURCE_URL" == *youtu.be* ]]; then
+              python3 -m pip install --user --quiet yt-dlp ||
+                python3 -m pip install --user --quiet --break-system-packages yt-dlp
+              echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+              # yt-dlp needs a JS runtime for YouTube's signature challenges.
+              if ! command -v deno >/dev/null 2>&1; then
+                if curl -fsSL -o /tmp/deno.zip https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip; then
+                  if python3 -c 'import os, zipfile; d=os.path.expanduser("~/.deno"); os.makedirs(d, exist_ok=True); zipfile.ZipFile("/tmp/deno.zip").extractall(d); os.chmod(os.path.join(d, "deno"), 0o755)'; then
+                    echo "$HOME/.deno" >> "$GITHUB_PATH"
+                  else
+                    echo "deno extraction failed; continuing without it" >&2
+                  fi
+                else
+                  echo "deno download failed; continuing without it" >&2
+                fi
+              fi
+              cookie_args=()
+              if [[ -n "${YT_COOKIES:-}" ]]; then
+                # Keep cookies out of the workspace so they never land in an artifact.
+                printf '%s' "$YT_COOKIES" > "${RUNNER_TEMP:-/tmp}/cookies.txt"
+                cookie_args=(--cookies "${RUNNER_TEMP:-/tmp}/cookies.txt")
+              fi
+              rm -f source.*
+              python3 -m yt_dlp --download-sections "*${start}-${end}" \
+                --force-keyframes-at-cuts \
+                -f "bv*+ba/b" --merge-output-format mp4 \
+                -o "source.%(ext)s" ${cookie_args[@]+"${cookie_args[@]}"} "$SOURCE_URL"
+              src=$(find . -maxdepth 1 -type f -name 'source.*' | head -1)
+              [[ -n "$src" ]] || { echo "yt-dlp produced no source file" >&2; exit 1; }
+            else
+              content_type=$(curl -sIL -o /dev/null -w '%{content_type}' "$SOURCE_URL" | tr '[:upper:]' '[:lower:]')
+              if [[ "$content_type" == text/html* ]]; then
+                echo "source_url returned HTML, not a video. Use a direct MP4/WebM URL." >&2
+                exit 1
+              fi
+              ffmpeg -y -nostdin -loglevel error -ss "$start" -i "$SOURCE_URL" -t "$want" \
+                -c:v libx264 -preset veryfast -crf 18 \
+                -c:a aac -b:a 192k -movflags +faststart source.mp4
+              src=source.mp4
+            fi
+            clip_start=0
+            dur=$(duration "$src")
+            if (( dur > want )); then dur="$want"; fi
+            if (( dur <= 0 )); then
+              echo "downloaded clip is empty" >&2
+              exit 1
+            fi
+          else
+            echo "Nothing to render: set source_url or source_path." >&2
+            exit 1
           fi
+
+          {
+            echo "SRC_PATH=$src"
+            echo "CLIP_START=$clip_start"
+            echo "CLIP_END=$(( clip_start + dur ))"
+            echo "DUR=$dur"
+          } >> "$GITHUB_ENV"
+          echo "source: $src, ${dur}s from ${clip_start}s"
+
+      - name: Transcribe
+        run: |
+          set -euo pipefail
+          ffmpeg -y -nostdin -loglevel error -ss "$CLIP_START" -i "$SRC_PATH" -t "$DUR" \
+            -vn -ac 1 -ar 16000 -c:a pcm_s16le audio.wav
+          python3 scripts/transcribe.py audio.wav captions.srt
 
       - name: Render
-        id: render
-        env:
-          TRANSCRIBE: ${{ inputs.transcribe }}
-          CAPTION_PRESET: ${{ inputs.caption_preset }}
-          CAPTION_SIZE: ${{ inputs.caption_size }}
-          CAPTION_COLOR: ${{ inputs.caption_color }}
-          MOTION: ${{ inputs.motion }}
-          MOTION_STRENGTH: ${{ inputs.motion_strength }}
-          EMPHASIS_START: ${{ inputs.emphasis_start }}
-          EMPHASIS_END: ${{ inputs.emphasis_end }}
-          EMPHASIS_MOTION: ${{ inputs.emphasis_motion }}
-          EMPHASIS_STRENGTH: ${{ inputs.emphasis_strength }}
-          EMPHASIS_COLOR: ${{ inputs.emphasis_color }}
-          EMPHASIS_SIZE: ${{ inputs.emphasis_size }}
-          SRT_OFFSET_IN: ${{ inputs.srt_offset }}
-          SHOTS_PATH: ${{ inputs.shots_path }}
-          CAPTION_PRESET_IN: ${{ inputs.caption_preset }}
-          SPEAKER_X: ${{ inputs.speaker_x }}
-          OUT_NAME: ${{ inputs.out_name }}
         run: |
           set -euo pipefail
-          OUT_NAME="${OUT_NAME:-short.mp4}"
-          offset="$SRT_OFFSET_IN"
-          if [[ "$TRANSCRIBE" == "faster-whisper" ]]; then
-            offset=0
-          elif [[ "$offset" == "auto" ]]; then
-            offset="$SRT_OFFSET_AUTO"
-          fi
-          shots=""
-          auto=0
-          if [[ -n "$SHOTS_PATH" && -f "$SHOTS_PATH" ]]; then
-            shots="$SHOTS_PATH"
-            echo "Using shot map: $shots"
-          elif [[ "$SPEAKER_X" == "center" ]]; then
-            auto=1
-            echo "No shot map; auto-framing on faces"
-          else
-            echo "No shot map; using SPEAKER_X=$SPEAKER_X"
-          fi
           words=""
-          if [[ "$CAPTION_PRESET_IN" == "pop" && "$TRANSCRIBE" == "faster-whisper" && -f captions.words.json ]]; then
+          no_caps=1
+          if python3 -c 'import json, sys; sys.exit(0 if json.load(open("captions.words.json")) else 1)' 2>/dev/null; then
             words=captions.words.json
-            echo "Using word-level captions"
+            no_caps=0
           fi
           chmod +x make_short.sh
           SRC="$SRC_PATH" \
           SRT=captions.srt \
           START="$CLIP_START" \
           END="$CLIP_END" \
-          SRT_OFFSET="$offset" \
-          SHOTS="$shots" \
-          AUTO_SHOTS="$auto" \
+          SRT_OFFSET=0 \
+          AUTO_SHOTS=1 \
           AUTO_SHOTS_OUT=shots.auto.txt \
           WORDS_JSON="$words" \
+          NO_CAPTIONS="$no_caps" \
+          CAPTION_PRESET="$CAPTION_PRESET" \
           SPEAKER_X="$SPEAKER_X" \
           OUT="$OUT_NAME" \
           ASS="${RUNNER_TEMP:-/tmp}/captions.ass" \
           ./make_short.sh
-          echo "out_path=$OUT_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Upload short
         uses: actions/upload-artifact@v4
         with:
           name: short
-          path: ${{ steps.render.outputs.out_path }}
+          path: ${{ env.OUT_NAME }}
           if-no-files-found: error
           retention-days: 7
 
