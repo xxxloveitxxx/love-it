@@ -274,12 +274,22 @@ def shortlist(cands: list[dict], want: int) -> list[dict]:
     return kept
 
 
+TAIL_WORDS = {
+    "a", "an", "the", "is", "are", "was", "were", "be", "been", "being", "to",
+    "of", "and", "or", "but", "that", "this", "it", "in", "on", "at", "for",
+    "with", "as", "so", "than", "then", "when", "if", "by", "from", "your",
+}
+
+
 def headline(text: str, limit: int = 60) -> str:
-    """Fit a headline into the graphic without cutting the last word in half."""
+    """Fit a headline into the graphic without cutting a word or dangling one."""
     text = " ".join(str(text or "").split())
     if len(text) <= limit:
         return text
-    return text[:limit].rsplit(" ", 1)[0].rstrip(" ,.;:-")
+    words = text[:limit].rsplit(" ", 1)[0].split()
+    while len(words) > 3 and words[-1].lower().strip(",.;:-") in TAIL_WORDS:
+        words.pop()
+    return " ".join(words).rstrip(" ,.;:-")
 
 
 def ask_llm(cands: list[dict], target: float) -> dict | None:
@@ -299,7 +309,8 @@ def ask_llm(cands: list[dict], target: float) -> dict | None:
         + '\nReply with JSON only: {"index": 1, "title": "headline", '
         '"reason": "one sentence"}. The title is the headline that sits on the '
         "first frame, so make it say what the viewer gets or what they are "
-        "doing wrong, in plain words - not a teaser and not a topic label."
+        "doing wrong, in eight words at most, plain - not a teaser and not a "
+        "topic label."
     )
     body = json.dumps({
         "model": MODEL,
