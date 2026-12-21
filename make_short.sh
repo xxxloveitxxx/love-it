@@ -38,6 +38,14 @@ set -euo pipefail
 #   MIN_PAUSE=0.4     pauses longer than this are trimmed to TRIM_PAD on each
 #                     side; MIN_CUT=0.08 skips cuts too short to be worth it
 #   FILLERS=um,uh,... words to drop (also removed from the captions)
+#   GRAPHICS=1        plan and burn on-screen graphics: stat cards for numbers,
+#                     callouts for exclamations, an optional progress bar. The
+#                     plan is written to GRAPHICS_OUT so you can hand-edit it.
+#   GRAPHICS_LLM=1    let an OpenAI-compatible model pick the moments instead
+#                     of the rules (needs GRAPHICS_LLM_KEY); falls back to the
+#                     rules on any error
+#   GRAPHICS_MAX=6    cap on graphics items; GRAPHICS_SAFE=reels|tiktok|none
+#                     reserves the platform's UI chrome
 #   CAPTION_PRESET=pop  big uppercase captions with the spoken word highlighted
 #   NO_CAPTIONS=1     skip burned-in captions (source already has them)
 
@@ -67,6 +75,17 @@ MIN_PAUSE="${MIN_PAUSE:-0.4}"
 TRIM_PAD="${TRIM_PAD:-0.05}"
 MIN_CUT="${MIN_CUT:-0.08}"
 FILLERS="${FILLERS:-um,umm,uh,uhh,uhm,erm,er,hmm,hm,mm,mmm,mhm}"
+
+GRAPHICS="${GRAPHICS:-0}"
+GRAPHICS_OUT="${GRAPHICS_OUT:-graphics.json}"
+GRAPHICS_PLAN="${GRAPHICS_PLAN:-}"
+GRAPHICS_MAX="${GRAPHICS_MAX:-6}"
+GRAPHICS_SAFE="${GRAPHICS_SAFE:-reels}"
+GRAPHICS_PROGRESS="${GRAPHICS_PROGRESS:-1}"
+GRAPHICS_LLM="${GRAPHICS_LLM:-0}"
+GRAPHICS_LLM_MODEL="${GRAPHICS_LLM_MODEL:-gpt-4o-mini}"
+GRAPHICS_LLM_BASE_URL="${GRAPHICS_LLM_BASE_URL:-https://api.openai.com/v1}"
+GRAPHICS_LLM_KEY="${GRAPHICS_LLM_KEY:-${OPENAI_API_KEY:-}}"
 
 START="${START:-1441}"
 END="${END:-1505}"
@@ -183,6 +202,19 @@ esac
 if [[ "$TRIM_SILENCE" == "1" ]]; then
     awk -v p="$MIN_PAUSE" -v d="$TRIM_PAD" -v c="$MIN_CUT" 'BEGIN { exit !(p > 0 && d >= 0 && c >= 0) }' \
         || die "MIN_PAUSE must be > 0; TRIM_PAD and MIN_CUT must be >= 0"
+fi
+
+case "$GRAPHICS" in
+    0|1) ;;
+    *) die "GRAPHICS must be 0 or 1" ;;
+esac
+case "$GRAPHICS_SAFE" in
+    reels|tiktok|none) ;;
+    *) die "GRAPHICS_SAFE must be reels, tiktok or none" ;;
+esac
+if [[ "$GRAPHICS" == "1" ]]; then
+    [[ "$GRAPHICS_MAX" =~ ^[0-9]+$ ]] && (( GRAPHICS_MAX > 0 )) \
+        || die "GRAPHICS_MAX must be a positive integer"
 fi
 
 MODE="${1:-}"
@@ -737,6 +769,32 @@ if [[ "$NO_CAPTIONS" != "1" ]]; then
     grep -q '^Dialogue:' "$ASS" || die "no caption cues fall inside ${START}-${END}"
 fi
 cp "$ASS" "$TMP/captions.ass"
+
+if [[ "$GRAPHICS" == "1" ]]; then
+    echo "=== Graphics ==="
+    command -v python3 >/dev/null 2>&1 || die "GRAPHICS=1 needs python3"
+    graphics_plan="$GRAPHICS_PLAN"
+    if [[ -z "$graphics_plan" ]]; then
+        graphics_plan="$GRAPHICS_OUT"
+        words_for_graphics="$WORDS_JSON"
+        if [[ -z "$words_for_graphics" || ! -f "$words_for_graphics" ]]; then
+            echo '[]' > "$TMP/graphics_words.json"
+            words_for_graphics="$TMP/graphics_words.json"
+            echo "no word timings; graphics limited to the progress bar" >&2
+        fi
+        DUR="$DUR" OUT_W="$OUT_W" OUT_H="$OUT_H" MARGIN_V="$MARGIN_V" \
+        GRAPHICS_MAX="$GRAPHICS_MAX" GRAPHICS_SAFE="$GRAPHICS_SAFE" \
+        GRAPHICS_PROGRESS="$GRAPHICS_PROGRESS" GRAPHICS_LLM="$GRAPHICS_LLM" \
+        GRAPHICS_LLM_MODEL="$GRAPHICS_LLM_MODEL" \
+        GRAPHICS_LLM_BASE_URL="$GRAPHICS_LLM_BASE_URL" \
+        GRAPHICS_LLM_KEY="$GRAPHICS_LLM_KEY" \
+            python3 "$SCRIPT_DIR/scripts/graphics_plan.py" "$words_for_graphics" "$graphics_plan"
+    fi
+    [[ -f "$graphics_plan" ]] || die "graphics plan not found: $graphics_plan"
+    python3 "$SCRIPT_DIR/scripts/graphics_to_ass.py" \
+        "$TMP/captions.ass" "$graphics_plan" "$TMP/captions.graphics.ass"
+    mv "$TMP/captions.graphics.ass" "$TMP/captions.ass"
+fi
 
 echo "=== Render ==="
 echo "source: ${SRC} (${SRC_W}x${SRC_H})"

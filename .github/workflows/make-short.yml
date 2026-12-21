@@ -17,6 +17,9 @@ name: Make podcast short
 #   CAPTION_PRESET    custom | clean | bold-yellow | tiktok | minimal | pop (pop)
 #   TRIM_SILENCE      cut dead air and fillers before rendering (1)
 #   MIN_PAUSE         pauses longer than this many seconds get cut (0.4)
+#   GRAPHICS          burn stat cards, callouts and a progress bar (1)
+#   GRAPHICS_LLM      let an LLM pick the moments instead of the rules (0;
+#                     needs an OPENAI_API_KEY secret)
 #
 # Output: 1080x1920 @ 30fps, -14 LUFS, word-level captions burned in, uploaded
 # as the "short" artifact.
@@ -46,6 +49,10 @@ env:
   CAPTION_PRESET: pop
   TRIM_SILENCE: "1"
   MIN_PAUSE: "0.4"
+  GRAPHICS: "1"
+  GRAPHICS_SAFE: reels
+  GRAPHICS_MAX: "6"
+  GRAPHICS_LLM: "0"
 
 jobs:
   render:
@@ -180,6 +187,8 @@ jobs:
           python3 scripts/transcribe.py audio.wav captions.srt
 
       - name: Render
+        env:
+          GRAPHICS_LLM_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
           set -euo pipefail
           words=""
@@ -225,5 +234,6 @@ jobs:
             captions.srt
             captions.words.json
             shots.auto.txt
+            graphics.json
           if-no-files-found: ignore
           retention-days: 7
