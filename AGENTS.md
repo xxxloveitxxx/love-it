@@ -1,0 +1,41 @@
+# love-it
+
+Podcast → 1080×1920 vertical short. `make_short.sh` is the whole renderer;
+`.github/workflows/make-short.yml` is the only caller that matters, and it
+exposes just `source_url` / `source_path` — everything else defaults.
+
+## Pipeline
+
+Resolve source → Transcribe source (whole file, only to choose a moment) →
+Pick moment → Fetch window → Transcribe window → Render → Upload.
+
+`PICK_START` / `PICK_DUR` in `$GITHUB_ENV` are the handoff between steps; the
+workflow writes fallback defaults there in case selection fails.
+
+## Running it locally
+
+```bash
+SRC=input.mp4 START=0 DUR=60 WORDS_JSON=words.json AUTO_SHOTS=1 \
+GRAPHICS=1 EXPLAIN=1 bash make_short.sh
+```
+
+`scripts/transcribe.py in.wav out.srt` writes `out.words.json` next to the srt.
+`WHISPER_MODEL`, `WHISPER_BEAM`, `WHISPER_LANGUAGE` are the knobs. Timing on a
+4-core box: tiny/5 ≈ 20× realtime, tiny/1 ≈ 33×, base/1 ≈ 13×.
+
+`scripts/auto_shots.py cuts.txt out.txt` needs `SRC START DUR BOX_X BOX_Y
+BOX_W BOX_H CROP_W` and reads `YUNET_MODEL` / `./yunet.onnx` for face
+detection (falls back to Haar, which is much worse).
+
+## Gotchas that cost a run each
+
+- ffmpeg refuses an input and output that are the same file. A URL source
+  already leaves `full.wav` behind, so the whole-file transcribe pass must
+  reuse it rather than re-encode it.
+- `-vf crop=x='<expr>'` runs through the expression parser, which gives up
+  around a hundred nested `if()`. Keep generated paths under ~70 segments.
+- The workflow steps are plain bash; `/tmp/dump_steps.py`-style extraction
+  (parse the YAML, write each `run:` to a file) lets you drive them by hand
+  with `GITHUB_ENV` pointed at a temp file instead of waiting for CI.
+- Run is green ≠ selection worked. Check `SRC_TOTAL` / `PICK_START` in the
+  log, and `pick.json` in the artifact, before believing the output.
