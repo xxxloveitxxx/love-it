@@ -274,6 +274,14 @@ def shortlist(cands: list[dict], want: int) -> list[dict]:
     return kept
 
 
+def headline(text: str, limit: int = 60) -> str:
+    """Fit a headline into the graphic without cutting the last word in half."""
+    text = " ".join(str(text or "").split())
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(" ,.;:-")
+
+
 def ask_llm(cands: list[dict], target: float) -> dict | None:
     lines = []
     for i, c in enumerate(cands, 1):
@@ -314,7 +322,7 @@ def ask_llm(cands: list[dict], target: float) -> dict | None:
         idx = int(data.get("index", 0))
         if not 1 <= idx <= len(cands):
             return None
-        return {"candidate": cands[idx - 1], "title": str(data.get("title", ""))[:60],
+        return {"candidate": cands[idx - 1], "title": headline(data.get("title", "")),
                 "reason": str(data.get("reason", ""))[:200]}
     except urllib.error.HTTPError as exc:
         print(f"pick: LLM choice failed ({exc})", file=sys.stderr)
