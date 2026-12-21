@@ -481,11 +481,13 @@ def scene_fill(img, scene, t, dur):
         clip_round(img, liquid, box, 44)
         pen.line(wave, hex_rgba("#FFF1A8", 255), 10)
         pen.rect(box, outline=hex_rgba(INK, 235), width=14, radius=44)
-        for k in range(1, 4):
-            y = box[3] - (box[3] - box[1]) * k / 4
+        step = max(1, round(top / 4))
+        tick = step
+        while tick < top:
+            y = box[3] - (box[3] - box[1]) * (tick / top)
             pen.line([(box[2] + 20, y), (box[2] + 40, y)], hex_rgba(MUTED, 170), 6)
-            pen.text((box[2] + 52, y), f"{top * k / 4:.0f}", 28,
-                     hex_rgba(MUTED, 210), anchor="lm")
+            pen.text((box[2] + 52, y), f"{tick:g}", 28, hex_rgba(MUTED, 210), anchor="lm")
+            tick += step
     elif shape == "battery":
         box = [cx - 180, 740, cx + 180, 1480]
         pen.rect([box[0] - 26, box[1] - 26, box[2] + 26, box[3] + 26],
@@ -523,12 +525,22 @@ def scene_fill(img, scene, t, dur):
     ny = 1080 if shape != "gauge" else 990
     if not scene.get("hide_value"):
         num = f"{value:.0f}" if top >= 5 or abs(value) >= 10 else f"{value:.1f}"
-        nw = pen.measure(num, 190)[0]
-        uw = pen.measure(unit, 64)[0] if unit else 0
+        # "2.0 days" at 190px is wider than the tank it sits in, and the overflow
+        # lands on the tick labels; shrink until it fits.
+        size, usize = 190, 64
+        avail = (box[2] - box[0]) - 24
+        while True:
+            nw = pen.measure(num, size)[0]
+            uw = pen.measure(unit, usize)[0] if unit else 0
+            if nw + (uw + 12 if unit else 0) <= avail or size <= 90:
+                break
+            size -= 10
+            usize = max(40, usize - 6)
         start = cx - (nw + (uw + 12 if unit else 0)) / 2
-        pen.text((start, ny), num, 190, INK, anchor="lm")
+        pen.text((start, ny), num, size, INK, anchor="lm")
         if unit:
-            pen.text((start + nw + 12, ny + 26), unit, 64, hex_rgba(INK, 210), anchor="lm")
+            pen.text((start + nw + 12, ny + size * 0.14), unit, usize,
+                     hex_rgba(INK, 255), anchor="lm")
     else:
         icon(pen, scene.get("icon") or "drop", cx, ny, 150, INK, 12)
 
