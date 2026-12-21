@@ -16,7 +16,7 @@ import json
 import re
 import sys
 
-TYPES = ("stat", "callout", "arrow", "progress")
+TYPES = ("stat", "callout", "arrow", "progress", "title")
 
 
 def ass_time(sec: float) -> str:
@@ -40,6 +40,20 @@ def text_size(text: str, w: int, h: int, fill: float) -> int:
     """Rough fit: bold sans glyphs average ~0.55em wide."""
     n = max(1, len(text))
     return max(18, int(min(h * fill, (w * 0.88) / (0.55 * n))))
+
+
+def wrap(text: str, max_chars: int) -> list[str]:
+    lines, cur = [], ""
+    for word in text.split():
+        trial = f"{cur} {word}".strip()
+        if cur and len(trial) > max_chars:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = trial
+    if cur:
+        lines.append(cur)
+    return lines or [""]
 
 
 def motion(kind: str, x: int, y: int, w: int, h: int) -> str:
@@ -117,9 +131,27 @@ def events(plan: dict) -> list[str]:
                  shape)
             continue
 
+        if kind == "title":
+            # A dark band with the hook on it, above the speaker's head.
+            emit(start, end,
+                 f"\\an7\\pos({x},{y})\\p1\\bord0\\shad0\\1c&H000000&\\1a&H50&{move}",
+                 rect(0, 0, w, h))
+            pad = max(24, w // 20)
+            size = 64
+            while size > 34:
+                lines = wrap(it.get("text", ""), int((w - 2 * pad) / (0.55 * size)))
+                if len(lines) <= 2:
+                    break
+                size -= 4
+            emit(start, end,
+                 f"\\an5\\pos({x + w // 2},{y + h // 2})\\fs{size}\\b1\\bord0\\shad0"
+                 f"\\1c&HFFFFFF&\\q2{move}",
+                 "\\N".join(lines))
+            continue
+
         if kind == "stat":
             fill = ass_color(it.get("color", "#FFD400"))
-            size = text_size(it.get("text", ""), w, h, 0.62)
+            size = text_size(it.get("text", ""), w, h, 0.72)
             emit(start, end,
                  f"\\an7\\pos({x},{y})\\p1\\bord0\\shad0\\1c{fill}{move}",
                  rect(0, 0, w, h))
@@ -140,7 +172,7 @@ def events(plan: dict) -> list[str]:
             emit(start, end,
                  f"\\an7\\pos({x},{y})\\p1\\bord0\\shad0\\1c{accent}{move}",
                  rect(0, 0, max(8, h // 8), h))
-            size = text_size(it.get("text", ""), w - 2 * pad, h, 0.46)
+            size = text_size(it.get("text", ""), w - 2 * pad, h, 0.56)
             emit(start, end,
                  f"\\an4\\pos({x + pad + max(8, h // 8)},{y + h // 2})\\fs{size}\\b1"
                  f"\\bord0\\shad0\\1c{text_color}{move}",

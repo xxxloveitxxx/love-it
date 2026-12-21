@@ -9,7 +9,7 @@ name: Make podcast short
 # below - no need to touch the dispatch form:
 #
 #   CLIP_START_SEC    where the search starts when SELECT=1, else the fixed start (0)
-#   CLIP_SECONDS      how long the short is (60, or the whole file if shorter)
+#   CLIP_SECONDS      how long the short is (40, or the whole file if shorter)
 #   SELECT            transcribe the whole source, then cut the short from the
 #                     best moment in it instead of the first CLIP_SECONDS (1)
 #   WHISPER_SELECT_MODEL  model for that selection pass: tiny is fastest, base
@@ -50,7 +50,7 @@ permissions:
 
 env:
   CLIP_START_SEC: "0"
-  CLIP_SECONDS: "60"
+  CLIP_SECONDS: "40"
   OUT_NAME: short.mp4
   SELECT: "1"
   WHISPER_MODEL: small
@@ -242,8 +242,9 @@ jobs:
           PICK_FROM="$CLIP_START_SEC" \
             python3 scripts/pick_moment.py full.words.json "$CLIP_SECONDS" pick.json
           # Round the start to the nearest second so the picked sentence is not
-          # preceded by the tail of the one before it; keep the picked end.
-          read -r start dur < <(python3 -c 'import json; p=json.load(open("pick.json")); s=int(round(p["start"])); print(s, max(1, int(round(p["end"])) - s))')
+          # preceded by the tail of the one before it, and keep the picked end
+          # to the tenth: rounding it down is what cuts the last word in half.
+          read -r start dur < <(python3 -c 'import json; p=json.load(open("pick.json")); s=int(round(p["start"])); print(s, max(1, round(p["end"] - s, 2)))')
           {
             echo "PICK_START=$start"
             echo "PICK_DUR=$dur"
@@ -261,16 +262,20 @@ jobs:
 
           duration() {
             ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" |
-              awk '{ printf "%d", $1 }'
+              awk '{ printf "%.3f", $1 }'
           }
+
+          # PICK_DUR carries the fraction of a second the picked sentence ends
+          # on, so compare in awk rather than in bash arithmetic.
+          gt() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a > b) }'; }
 
           if [[ "$SRC_KIND" == "path" ]]; then
             src="$SRC_FULL"
             clip_start="$start"
             dur=$(( SRC_TOTAL - clip_start ))
-            if (( dur > want )); then dur="$want"; fi
+            if gt "$dur" "$want"; then dur="$want"; fi
           else
-            end=$(( start + want ))
+            end=$(awk -v s="$start" -v w="$want" 'BEGIN { printf "%d", s + w }')
             if [[ "$SRC_KIND" == "youtube" ]]; then
               rm -f source.*
               python3 -m yt_dlp --download-sections "*${start}-${end}" \
@@ -287,10 +292,10 @@ jobs:
             [[ -n "$src" ]] || { echo "no source file for the chosen window" >&2; exit 1; }
             clip_start=0
             dur=$(duration "$src")
-            if (( dur > want )); then dur="$want"; fi
+            if gt "$dur" "$want"; then dur="$want"; fi
           fi
 
-          if (( dur <= 0 )); then
+          if ! gt "$dur" 0; then
             echo "chosen window is empty: start=${start}s of ${SRC_TOTAL}s" >&2
             exit 1
           fi
@@ -298,7 +303,7 @@ jobs:
           {
             echo "SRC_PATH=$src"
             echo "CLIP_START=$clip_start"
-            echo "CLIP_END=$(( clip_start + dur ))"
+            echo "CLIP_END=$(awk -v s="$clip_start" -v d="$dur" 'BEGIN { printf "%.2f", s + d }')"
             echo "DUR=$dur"
           } >> "$GITHUB_ENV"
           echo "window: $src, ${dur}s from ${clip_start}s"
@@ -325,6 +330,9 @@ jobs:
           # Trimming needs word timings; a silent clip has none.
           trim="$TRIM_SILENCE"
           if [[ -z "$words" ]]; then trim=0; fi
+          # The picker names the hook; the renderer puts it on screen for the
+          # first few seconds instead of a number card over the speaker's face.
+          headline=$(python3 -c 'import json; print(json.load(open("pick.json"))["title"])' 2>/dev/null || true)
           chmod +x make_short.sh
           SRC="$SRC_PATH" \
           SRT=captions.srt \
@@ -334,6 +342,7 @@ jobs:
           AUTO_SHOTS=1 \
           AUTO_SHOTS_OUT=shots.auto.txt \
           WORDS_JSON="$words" \
+          GRAPHICS_TITLE="$headline" \
           NO_CAPTIONS="$no_caps" \
           TRIM_SILENCE="$trim" \
           CAPTION_PRESET="$CAPTION_PRESET" \

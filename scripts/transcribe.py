@@ -46,8 +46,16 @@ def collect_words(segments) -> list[dict]:
     words: list[dict] = []
     for segment in segments:
         for w in segment.words or []:
-            text = w.word.strip()
+            raw = w.word
+            text = raw.strip()
             if not text:
+                continue
+            # Whisper splits "9:30 p.m." into " 9", ".30", " p", ".m.?": a
+            # token with no leading space is the tail of the word before it.
+            # Left alone the captions read "9 .30 p .m.".
+            if words and not raw.startswith(" "):
+                words[-1]["w"] += text
+                words[-1]["e"] = float(w.end)
                 continue
             words.append({"w": text, "s": float(w.start), "e": float(w.end)})
     for i, w in enumerate(words):

@@ -48,12 +48,17 @@ LLM_MODEL = f("GRAPHICS_LLM_MODEL", "gpt-4o-mini")
 LLM_URL = f("GRAPHICS_LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
 LLM_KEY = f("GRAPHICS_LLM_KEY", "")
 LLM_TIMEOUT = float(f("GRAPHICS_LLM_TIMEOUT", "120"))
+# The hook, drawn once at the top for the first seconds. Slots below the safe
+# area cover a talking head; a headline in the band above it does not.
+TITLE = f("GRAPHICS_TITLE", "").strip()[:64]
+TITLE_HOLD = float(f("GRAPHICS_TITLE_HOLD", "5"))
+MIN_HOLD = float(f("GRAPHICS_MIN_HOLD", "4"))
 
 ACCENT = "#FFD400"
 CALLOUT_BG = "#101010"
 CALLOUT_ACCENT = "#FF3B30"
 
-TYPES = ("stat", "callout", "arrow", "progress")
+TYPES = ("stat", "callout", "arrow", "progress", "title")
 MIN_DUR = 0.6
 MAX_DUR = 6.0
 MAX_TEXT = 40
@@ -78,7 +83,9 @@ def slots() -> dict[str, list[int]]:
     caption_top = OUT_H - MARGIN_V - 220
     lower_h = h
     lower_y = min(caption_top - 20 - lower_h, y1 - lower_h)
+    head_h = int(OUT_H * 0.105)
     return {
+        "headline": [x0, int(OUT_H * 0.045), x1 - x0, head_h],
         "top-left": [x0, y0, w, h],
         "top-center": [(OUT_W - w) // 2, y0, w, h],
         "top-right": [x1 - w, y0, w, h],
@@ -111,30 +118,47 @@ def load_words(path: str) -> list[dict]:
 def rules(words: list[dict]) -> list[dict]:
     items: list[dict] = []
     units = {"%", "x", "k", "billion", "million", "thousand", "percent", "dollars", "usd"}
-    sides = ["top-left", "top-right"]
+    # Not the top corners: a vertical crop of a talking head puts the head
+    # there, and a yellow card across the speaker's forehead is what the
+    # reviews keep picking on. The lower third is the part of the frame that
+    # is reliably just shirt and microphone.
+    sides = ["lower-third"]
+
+    # The headline owns the top band while it is up: a number card there is
+    # what puts a yellow box over the speaker's face in the first seconds.
+    title_end = 0.0
+    if TITLE:
+        title_end = round(min(DUR, TITLE_HOLD), 2)
+        items.append({
+            "type": "title", "start": 0.0, "end": title_end, "slot": "headline",
+            "text": clean(TITLE), "color": "#FFFFFF", "motion": "fade",
+        })
 
     for i, w in enumerate(words):
+        if w["s"] < title_end:
+            continue
         if not re.search(r"\d", w["w"]):
             continue
         text = w["w"].rstrip(".,;:")
         if i + 1 < len(words) and words[i + 1]["w"].lower().strip(".,;:") in units:
             if words[i + 1]["s"] - w["e"] < 0.3:
                 text = f"{text} {words[i + 1]['w'].rstrip('.,;:')}"
+        start = max(0.0, w["s"] - 0.15)
         items.append({
-            "type": "stat", "start": round(max(0.0, w["s"] - 0.15), 2),
-            "end": round(min(DUR, w["e"] + 2.0), 2),
-            "slot": sides[len(items) % 2], "text": text,
+            "type": "stat", "start": round(start, 2),
+            "end": round(min(DUR, max(w["e"] + 2.0, start + MIN_HOLD)), 2),
+            "slot": sides[len(items) % len(sides)], "text": text,
             "color": ACCENT, "motion": "pop",
         })
 
     for i, w in enumerate(words):
-        if not w["w"].endswith("!"):
+        if not w["w"].endswith("!") or w["s"] < title_end:
             continue
         lo = max(0, i - 2)
         text = " ".join(x["w"].rstrip("!.,;:") for x in words[lo:i + 1])
         items.append({
             "type": "callout", "start": round(w["s"], 2),
-            "end": round(min(DUR, w["e"] + 1.6), 2),
+            "end": round(min(DUR, max(w["e"] + 1.6, w["s"] + MIN_HOLD)), 2),
             "slot": "lower-third", "text": text,
             "color": "#FFFFFF", "accent": CALLOUT_ACCENT, "motion": "slide-left",
         })
@@ -222,8 +246,8 @@ def sanitize(items: list[dict], rects: dict[str, list[int]]) -> list[dict]:
             end = start + MAX_DUR
         if end - start < MIN_DUR / 2:
             continue
-        text = clean(str(it.get("text", "")))[:MAX_TEXT]
-        if it["type"] in ("stat", "callout") and not text:
+        text = clean(str(it.get("text", "")))[:MAX_TEXT if it["type"] != "title" else 64]
+        if it["type"] in ("stat", "callout", "title") and not text:
             continue
         item = {"type": it["type"], "start": round(start, 2), "end": round(end, 2),
                 "slot": slot, "text": text}
@@ -241,19 +265,29 @@ def sanitize(items: list[dict], rects: dict[str, list[int]]) -> list[dict]:
             item["motion"] = "pop"
         if it["type"] == "progress":
             item["start"], item["end"] = 0.0, round(DUR, 2)
+        if it["type"] == "title":
+            item["slot"] = "headline"
         kept.append(item)
 
-    # One item per slot at a time; the earlier one wins.
+    # One item per slot at a time; the earlier one wins. While the headline
+    # is up nothing else shares the top of the frame.
     kept.sort(key=lambda i: (i["start"], -i["end"]))
+    title_end = max((i["end"] for i in kept if i["type"] == "title"), default=0.0)
     out: list[dict] = []
     busy: dict[str, float] = {}
+    busy_until = 0.0
     for it in kept:
         if it["type"] == "progress":
             out.append(it)
             continue
-        if busy.get(it["slot"], -1) > it["start"]:
+        if it["type"] != "title" and it["start"] < title_end:
+            continue
+        # One card at a time: two yellow boxes at once is the clutter the
+        # reviewers keep calling out.
+        if it["start"] < busy_until - 0.01 or busy.get(it["slot"], -1) > it["start"]:
             continue
         busy[it["slot"]] = it["end"]
+        busy_until = max(busy_until, it["end"])
         out.append(it)
 
     out.sort(key=lambda i: (i["start"], i["slot"]))

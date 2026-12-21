@@ -45,6 +45,10 @@ def f(name: str, default: str) -> str:
 
 PICK_FROM = float(f("PICK_FROM", "0"))
 TOL = float(f("PICK_TOL", "0.2"))
+# How far past the target a window may run to finish the sentence it is in.
+# Cutting at 60.0 because the clock says so is what leaves a clip hanging on
+# "doesn't have quite as much effect to suppress".
+SLACK = float(f("PICK_SLACK", "8"))
 SHORTLIST = int(f("PICK_SHORTLIST", "8"))
 URL = f("PICK_LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
 MODEL = f("PICK_LLM_MODEL", "gpt-4o-mini")
@@ -53,6 +57,10 @@ TIMEOUT = float(f("PICK_LLM_TIMEOUT", "120"))
 USE_LLM = f("PICK_LLM", "1" if KEY else "0") == "1" and bool(KEY)
 
 TERMINAL = (".", "?", "!", "…")
+# A full stop is not always a full stop: "after 9.30 p.m. till noon" ends a
+# sentence on the abbreviation if you believe the dot.
+ABBREVIATIONS = {"a.m.", "p.m.", "mr.", "mrs.", "ms.", "dr.", "prof.", "vs.",
+                 "etc.", "st.", "jr.", "sr.", "no.", "u.s.", "e.g.", "i.e."}
 FILLERS = {"um", "uh", "erm", "like", "basically", "literally", "actually",
            "right", "okay", "so", "yeah"}
 CONTINUATIONS = {"and", "but", "so", "because", "which", "that", "then", "also",
@@ -66,6 +74,13 @@ QUESTION_START = {"how", "why", "what", "who", "when", "where", "do", "does",
 NUMBER_WORDS = {"one", "two", "three", "four", "five", "six", "seven", "eight",
                 "nine", "ten", "twenty", "thirty", "forty", "fifty", "sixty",
                 "hundred", "thousand", "million", "half", "twice", "double"}
+
+
+def terminal(word: str) -> bool:
+    w = str(word).strip().lower()
+    if w in ABBREVIATIONS:
+        return False
+    return w.endswith(("?", "!", "…")) or (w.endswith(".") and len(w) > 2)
 
 
 def norm(word: str) -> str:
@@ -112,7 +127,7 @@ def sentences(words: list[dict], pause: float = 0.55) -> list[dict]:
         out.append({
             "start": part[0]["s"], "end": part[-1]["e"], "text": text,
             "words": part, "n": len(part),
-            "terminal": part[-1]["w"].endswith(TERMINAL),
+            "terminal": terminal(part[-1]["w"]),
             "first": norm(part[0]["w"]),
         })
     return out
@@ -195,17 +210,20 @@ def score_window(sents: list[dict], i: int, j: int, target: float) -> dict:
 
 
 def candidates(sents: list[dict], target: float) -> list[dict]:
-    lo, hi = target * (1 - TOL), target * (1 + TOL)
+    lo, hi = target * (1 - TOL), target * (1 + TOL) + SLACK
     out = []
     for i, s in enumerate(sents):
         if s["start"] < PICK_FROM:
             continue
         best = None
         for j in range(i + 1, len(sents) + 1):
-            dur = sents[j - 1]["end"] - s["start"]
+            last = sents[j - 1]
+            dur = last["end"] - s["start"]
             if dur > hi:
                 break
-            if dur >= lo:
+            # Only end on a sentence that actually finished: a pause is not a
+            # full stop, and a clip that stops mid-thought reads as a mistake.
+            if dur >= lo and last["terminal"]:
                 cand = score_window(sents, i, j, target)
                 if best is None or abs(cand["duration"] - target) < abs(best["duration"] - target):
                     best = cand
@@ -304,13 +322,22 @@ def main() -> None:
     sents = sentences(words)
     cands = candidates(sents, target)
     if not cands:
-        # Nothing fits the window exactly: take the closest run of sentences.
+        # Nothing fits the window exactly: take the closest run of sentences,
+        # still preferring one that ends where a sentence ends.
         best = None
         for i in range(len(sents)):
             for j in range(i + 1, len(sents) + 1):
+                if not sents[j - 1]["terminal"]:
+                    continue
                 dur = sents[j - 1]["end"] - sents[i]["start"]
                 if best is None or abs(dur - target) < abs(best["duration"] - target):
                     best = score_window(sents, i, j, target)
+        if best is None:
+            for i in range(len(sents)):
+                for j in range(i + 1, len(sents) + 1):
+                    dur = sents[j - 1]["end"] - sents[i]["start"]
+                    if best is None or abs(dur - target) < abs(best["duration"] - target):
+                        best = score_window(sents, i, j, target)
         cands = [best] if best else []
     if not cands:
         raise SystemExit("pick: could not build a window")

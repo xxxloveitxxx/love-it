@@ -44,7 +44,9 @@ KEY = f("EXPLAIN_LLM_KEY", "")
 TIMEOUT = float(f("EXPLAIN_LLM_TIMEOUT", "120"))
 MAX_SPANS = int(f("EXPLAIN_SPANS", "3"))
 MIN_SPAN = float(f("EXPLAIN_MIN", "3.5"))
-MAX_SPAN = float(f("EXPLAIN_MAX", "9.0"))
+# Six seconds is about as long as a still drawing holds attention; three
+# nine second slides is half of a forty second short with no face in it.
+MAX_SPAN = float(f("EXPLAIN_MAX", "6.0"))
 
 TYPES = ("fill", "tree", "flow", "bars")
 SHAPES = ("tank", "battery", "gauge")

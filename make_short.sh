@@ -57,6 +57,9 @@ set -euo pipefail
 #                     rules on any error
 #   GRAPHICS_MAX=6    cap on graphics items; GRAPHICS_SAFE=reels|tiktok|none
 #                     reserves the platform's UI chrome
+#   GRAPHICS_TITLE=   the hook to show at the top for the first seconds, above
+#                     the speaker's head; nothing else is drawn up there while
+#                     it is on screen
 #   EXPLAIN=1         cut away to a drawn scene for a few seconds at a time: a
 #                     vessel filling up, one idea branching into its effects, a
 #                     chain of steps, bars for numbers. The frame goes black or
@@ -103,6 +106,7 @@ GRAPHICS="${GRAPHICS:-0}"
 GRAPHICS_OUT="${GRAPHICS_OUT:-graphics.json}"
 GRAPHICS_PLAN="${GRAPHICS_PLAN:-}"
 GRAPHICS_MAX="${GRAPHICS_MAX:-6}"
+GRAPHICS_TITLE="${GRAPHICS_TITLE:-}"
 GRAPHICS_SAFE="${GRAPHICS_SAFE:-reels}"
 GRAPHICS_PROGRESS="${GRAPHICS_PROGRESS:-1}"
 GRAPHICS_LLM="${GRAPHICS_LLM:-0}"
@@ -120,6 +124,8 @@ EXPLAIN_LLM_MODEL="${EXPLAIN_LLM_MODEL:-gpt-4o-mini}"
 EXPLAIN_LLM_BASE_URL="${EXPLAIN_LLM_BASE_URL:-https://api.openai.com/v1}"
 EXPLAIN_LLM_KEY="${EXPLAIN_LLM_KEY:-${OPENAI_API_KEY:-}}"
 EXPLAIN_SPANS="${EXPLAIN_SPANS:-3}"
+EXPLAIN_MIN="${EXPLAIN_MIN:-3.5}"
+EXPLAIN_MAX="${EXPLAIN_MAX:-6.0}"
 
 START="${START:-1441}"
 END="${END:-1505}"
@@ -816,6 +822,7 @@ if [[ "$NO_CAPTIONS" != "1" ]]; then
     grep -q '^Dialogue:' "$ASS" || die "no caption cues fall inside ${START}-${END}"
 fi
 cp "$ASS" "$TMP/captions.ass"
+cp "$ASS" "$TMP/captions.plain.ass"
 
 if [[ "$GRAPHICS" == "1" ]]; then
     echo "=== Graphics ==="
@@ -835,6 +842,7 @@ if [[ "$GRAPHICS" == "1" ]]; then
         GRAPHICS_LLM_MODEL="$GRAPHICS_LLM_MODEL" \
         GRAPHICS_LLM_BASE_URL="$GRAPHICS_LLM_BASE_URL" \
         GRAPHICS_LLM_KEY="$GRAPHICS_LLM_KEY" \
+        GRAPHICS_TITLE="$GRAPHICS_TITLE" \
             python3 "$SCRIPT_DIR/scripts/graphics_plan.py" "$words_for_graphics" "$graphics_plan"
     fi
     [[ -f "$graphics_plan" ]] || die "graphics plan not found: $graphics_plan"
@@ -1072,6 +1080,7 @@ if [[ "$EXPLAIN" == "1" ]]; then
         EXPLAIN_LLM_MODEL="$EXPLAIN_LLM_MODEL" \
         EXPLAIN_LLM_BASE_URL="$EXPLAIN_LLM_BASE_URL" \
         EXPLAIN_LLM_KEY="$EXPLAIN_LLM_KEY" EXPLAIN_SPANS="$EXPLAIN_SPANS" \
+        EXPLAIN_MIN="$EXPLAIN_MIN" EXPLAIN_MAX="$EXPLAIN_MAX" \
             python3 "$SCRIPT_DIR/scripts/explain_plan.py" "$words_for_explain" "$explain_plan_file"
     fi
     [[ -f "$explain_plan_file" ]] || die "explain plan not found: $explain_plan_file"
@@ -1128,6 +1137,36 @@ for s in json.load(open(sys.argv[1]))["spans"]:
         if [[ "$EXPLAIN_PIP" == "rect" ]]; then
             fc+="[${prev}][pip]overlay=${pip_dx}:${pip_dy}:enable='${enable}'[vpip];"
             prev="vpip"
+        fi
+        # The takeovers are opaque, so the captions burnt into the base video
+        # disappear for as long as they last - which is most of a short that
+        # has three of them. Burn the cues that fall inside a takeover on top.
+        python3 - "$TMP/captions.plain.ass" "$TMP/explain_captions.ass" \
+            "${explain_spans[@]}" <<'PY' || true
+import sys
+
+def secs(stamp):
+    h, m, rest = stamp.strip().split(":")
+    return int(h) * 3600 + int(m) * 60 + float(rest)
+
+spans = []
+for raw in sys.argv[3:]:
+    a, b = raw.split()
+    spans.append((float(a), float(b)))
+
+src, dst = sys.argv[1], sys.argv[2]
+out = []
+for line in open(src, encoding="utf-8", errors="replace"):
+    if line.startswith("Dialogue:"):
+        start = secs(line.split(",", 3)[1])
+        if not any(a - 0.01 <= start <= b for a, b in spans):
+            continue
+    out.append(line)
+open(dst, "w", encoding="utf-8").write("".join(out))
+PY
+        if grep -q '^Dialogue:' "$TMP/explain_captions.ass" 2>/dev/null; then
+            fc+="[${prev}]ass=filename=${TMP}/explain_captions.ass[vcap];"
+            prev="vcap"
         fi
         fc="${fc%;}"
 
