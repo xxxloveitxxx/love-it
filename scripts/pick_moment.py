@@ -265,8 +265,10 @@ def ask_llm(cands: list[dict], target: float) -> dict | None:
         "a complete idea by the end. Prefer concrete and self-contained over "
         "vague or dependent on earlier context.\n\n"
         + "\n".join(lines)
-        + '\nReply with JSON only: {"index": 1, "title": "six word hook", '
-        '"reason": "one sentence"}.'
+        + '\nReply with JSON only: {"index": 1, "title": "headline", '
+        '"reason": "one sentence"}. The title is the headline that sits on the '
+        "first frame, so make it say what the viewer gets or what they are "
+        "doing wrong, in plain words - not a teaser and not a topic label."
     )
     body = json.dumps({
         "model": MODEL,
