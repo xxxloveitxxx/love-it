@@ -15,6 +15,8 @@ name: Make podcast short
 #   WHISPER_LANGUAGE  language code, or auto (auto)
 #   SPEAKER_X         fallback crop when no face is found (center)
 #   CAPTION_PRESET    custom | clean | bold-yellow | tiktok | minimal | pop (pop)
+#   TRIM_SILENCE      cut dead air and fillers before rendering (1)
+#   MIN_PAUSE         pauses longer than this many seconds get cut (0.4)
 #
 # Output: 1080x1920 @ 30fps, -14 LUFS, word-level captions burned in, uploaded
 # as the "short" artifact.
@@ -42,6 +44,8 @@ env:
   WHISPER_LANGUAGE: auto
   SPEAKER_X: center
   CAPTION_PRESET: pop
+  TRIM_SILENCE: "1"
+  MIN_PAUSE: "0.4"
 
 jobs:
   render:
@@ -184,6 +188,9 @@ jobs:
             words=captions.words.json
             no_caps=0
           fi
+          # Trimming needs word timings; a silent clip has none.
+          trim="$TRIM_SILENCE"
+          if [[ -z "$words" ]]; then trim=0; fi
           chmod +x make_short.sh
           SRC="$SRC_PATH" \
           SRT=captions.srt \
@@ -194,6 +201,7 @@ jobs:
           AUTO_SHOTS_OUT=shots.auto.txt \
           WORDS_JSON="$words" \
           NO_CAPTIONS="$no_caps" \
+          TRIM_SILENCE="$trim" \
           CAPTION_PRESET="$CAPTION_PRESET" \
           SPEAKER_X="$SPEAKER_X" \
           OUT="$OUT_NAME" \

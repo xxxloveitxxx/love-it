@@ -32,6 +32,12 @@ set -euo pipefail
 #   LOUDNORM=1        two-pass loudness normalisation to LOUDNORM_I (-14 LUFS)
 #   WORDS_JSON=f.json word-by-word captions from per-word timings
 #                     (scripts/transcribe.py writes captions.words.json)
+#   TRIM_SILENCE=1    cut pauses longer than MIN_PAUSE and drop fillers, using
+#                     WORDS_JSON timings. Needs python3. Captions, audio and
+#                     the shot map are all remapped, so they stay in sync.
+#   MIN_PAUSE=0.4     pauses longer than this are trimmed to TRIM_PAD on each
+#                     side; MIN_CUT=0.08 skips cuts too short to be worth it
+#   FILLERS=um,uh,... words to drop (also removed from the captions)
 #   CAPTION_PRESET=pop  big uppercase captions with the spoken word highlighted
 #   NO_CAPTIONS=1     skip burned-in captions (source already has them)
 
@@ -55,6 +61,12 @@ LOUDNORM_I="${LOUDNORM_I:--14}"
 WORDS_JSON="${WORDS_JSON:-}"
 HILITE="${HILITE:-&H0000FFFF}"
 NO_CAPTIONS="${NO_CAPTIONS:-0}"
+
+TRIM_SILENCE="${TRIM_SILENCE:-0}"
+MIN_PAUSE="${MIN_PAUSE:-0.4}"
+TRIM_PAD="${TRIM_PAD:-0.05}"
+MIN_CUT="${MIN_CUT:-0.08}"
+FILLERS="${FILLERS:-um,umm,uh,uhh,uhm,erm,er,hmm,hm,mm,mmm,mhm}"
 
 START="${START:-1441}"
 END="${END:-1505}"
@@ -164,19 +176,27 @@ if [[ "$MOTION" != "none" ]]; then
     awk -v s="$MOTION_STRENGTH" 'BEGIN { exit !(s > 0 && s < 0.5) }' || die "MOTION_STRENGTH must be between 0 and 0.5"
 fi
 
+case "$TRIM_SILENCE" in
+    0|1) ;;
+    *) die "TRIM_SILENCE must be 0 or 1" ;;
+esac
+if [[ "$TRIM_SILENCE" == "1" ]]; then
+    awk -v p="$MIN_PAUSE" -v d="$TRIM_PAD" -v c="$MIN_CUT" 'BEGIN { exit !(p > 0 && d >= 0 && c >= 0) }' \
+        || die "MIN_PAUSE must be > 0; TRIM_PAD and MIN_CUT must be >= 0"
+fi
+
 MODE="${1:-}"
 case "$MODE" in
     ""|"--detect"|"--thumbs") ;;
-    "-h"|"--help") sed -n '4,38p' "$0"; exit 0 ;;
+    "-h"|"--help") awk 'NR > 3 && /^#/ { sub(/^# ?/, ""); print; next } NR > 3 { exit }' "$0"; exit 0 ;;
     *) die "unknown argument: $MODE" ;;
 esac
 
 [[ -f "$SRC" ]] || die "source not found: $SRC"
-if ! [[ "$START" =~ ^[0-9]+$ && "$END" =~ ^[0-9]+$ ]]; then
-    die "START and END must be integer seconds"
-fi
-DUR=$((END - START))
-(( DUR > 0 )) || die "END must be greater than START"
+is_seconds() { [[ "$1" =~ ^[0-9]+([.][0-9]+)?$ ]]; }
+is_seconds "$START" && is_seconds "$END" || die "START and END must be seconds"
+DUR=$(awk -v a="$START" -v b="$END" 'BEGIN { printf "%.3f", b - a }')
+awk -v d="$DUR" 'BEGIN { exit !(d > 0) }' || die "END must be greater than START"
 
 if [[ -n "$EMPHASIS_START" || -n "$EMPHASIS_END" ]]; then
     [[ -n "$EMPHASIS_START" && -n "$EMPHASIS_END" ]] || die "set both EMPHASIS_START and EMPHASIS_END"
@@ -258,7 +278,8 @@ fi
 BOX_X=0; BOX_Y=0; BOX_W="$SRC_W"; BOX_H="$SRC_H"
 detect_box() {
     [[ "$AUTOCROP" == "1" ]] || return 0
-    local sample=$(( DUR < 40 ? DUR : 40 )) line cw ch cx cy
+    local sample line cw ch cx cy
+    sample=$(awk -v d="$DUR" 'BEGIN { printf "%.3f", (d < 40 ? d : 40) }')
     line=$("$FFMPEG" -nostdin -hide_banner -ss "$START" -t "$sample" -i "$SRC" \
         -vf "fps=2,cropdetect=limit=${BAR_LIMIT}:round=2:reset=1" -an -f null - 2>&1 \
         | grep -o 'crop=[0-9]*:[0-9]*:[0-9]*:[0-9]*' | sort | uniq -c | sort -rn | head -1 | awk '{ print $2 }' || true)
@@ -359,6 +380,83 @@ clamp_x() {
 }
 
 mkdir -p "$(dirname "$OUT")" "$(dirname "$ASS")"
+
+if [[ "$TRIM_SILENCE" == "1" ]]; then
+    [[ -n "$WORDS_JSON" ]] || die "TRIM_SILENCE=1 needs WORDS_JSON (scripts/transcribe.py writes captions.words.json)"
+    [[ -f "$WORDS_JSON" ]] || die "words file not found: $WORDS_JSON"
+    command -v python3 >/dev/null 2>&1 || die "python3 not found"
+    echo "=== Trim ==="
+
+    # Cut on the source's own frame grid, not the output one.
+    trim_fps="$FPS"
+    rate=$("$FFPROBE" -v error -select_streams v:0 -show_entries stream=r_frame_rate \
+        -of csv=p=0 "$SRC" 2>/dev/null | head -1 || true)
+    if [[ -n "$rate" ]]; then
+        trim_fps=$(awk -v r="$rate" 'BEGIN { split(r, a, "/"); v = a[2] ? a[1] / a[2] : a[1] + 0; print (v > 0 ? v : 30) }')
+    fi
+
+    trim_shots_in=""; trim_shots_out=""
+    if [[ -n "$SHOTS" ]]; then
+        trim_shots_in="$SHOTS"
+        trim_shots_out="$TMP/shots.trimmed.txt"
+    fi
+
+    DUR="$DUR" FPS="$trim_fps" MIN_PAUSE="$MIN_PAUSE" TRIM_PAD="$TRIM_PAD" MIN_CUT="$MIN_CUT" \
+    FILLERS="$FILLERS" SHOTS_IN="$trim_shots_in" SHOTS_OUT="$trim_shots_out" \
+    EMPHASIS_START="${EMPHASIS_START:-0}" EMPHASIS_END="${EMPHASIS_END:-0}" \
+        python3 "$SCRIPT_DIR/scripts/trim_silence.py" "$WORDS_JSON" "$TMP/trim.json"
+
+    trim_keeps=$(python3 -c 'import json,sys; print("\n".join("%.3f %.3f" % (a, b) for a, b in json.load(open(sys.argv[1]))["keeps"]))' "$TMP/trim.json")
+    new_dur=$(python3 -c 'import json,sys; print("%.3f" % json.load(open(sys.argv[1]))["duration"])' "$TMP/trim.json")
+
+    has_audio=0
+    if "$FFPROBE" -v error -select_streams a:0 -show_entries stream=index -of csv=p=0 "$SRC" 2>/dev/null | grep -q '[0-9]'; then
+        has_audio=1
+    fi
+
+    n=0; trim_filters=""; trim_concat=""
+    while read -r ka kb; do
+        [[ -n "$ka" && -n "$kb" ]] || continue
+        n=$(( n + 1 ))
+        trim_filters+="[0:v]trim=start=${ka}:end=${kb},setpts=PTS-STARTPTS[v${n}];"
+        trim_concat+="[v${n}]"
+        if [[ "$has_audio" == "1" ]]; then
+            trim_filters+="[0:a]atrim=start=${ka}:end=${kb},asetpts=PTS-STARTPTS[a${n}];"
+            trim_concat+="[a${n}]"
+        fi
+    done <<< "$trim_keeps"
+    (( n > 0 )) || die "trim produced no ranges"
+
+    # Video and audio are cut by the same filter graph, so they cannot drift.
+    if [[ "$has_audio" == "1" ]]; then
+        trim_filters+="${trim_concat}concat=n=${n}:v=1:a=1[vout][aout]"
+        trim_maps=(-map "[vout]" -map "[aout]" -c:a pcm_s16le)
+    else
+        trim_filters+="${trim_concat}concat=n=${n}:v=1:a=0[vout]"
+        trim_maps=(-map "[vout]" -an)
+    fi
+    "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
+        -ss "$START" -t "$DUR" -i "$SRC" \
+        -filter_complex "$trim_filters" "${trim_maps[@]}" \
+        -c:v libx264 -preset "$PRESET" -crf 18 -pix_fmt yuv420p \
+        -threads "$THREADS" -avoid_negative_ts make_zero "$TMP/trimmed.mkv"
+
+    SRC="$TMP/trimmed.mkv"
+    START=0
+    END="$new_dur"
+    DUR="$new_dur"
+    WORDS_JSON="$TMP/trim.words.json"
+    if [[ -n "$trim_shots_out" ]]; then
+        SHOTS="$trim_shots_out"
+    fi
+    if [[ "$EMPHASIS_ACTIVE" == "1" ]]; then
+        read -r EMPHASIS_START EMPHASIS_END < <(python3 -c 'import json,sys; e=json.load(open(sys.argv[1]))["emphasis"] or [0, 0]; print("%.3f %.3f" % (e[0], e[1]))' "$TMP/trim.json")
+        if ! awk -v s="$EMPHASIS_START" -v e="$EMPHASIS_END" 'BEGIN { exit !(e > s) }'; then
+            EMPHASIS_ACTIVE=0
+        fi
+    fi
+    printf 'trimmed clip: %ss, %s ranges, audio=%s\n' "$DUR" "$n" "$has_audio" >&2
+fi
 
 if [[ -z "$SHOTS" && "$AUTO_SHOTS" == "1" ]]; then
     echo "=== Auto shots ==="
