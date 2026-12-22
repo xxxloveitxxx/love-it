@@ -653,8 +653,6 @@ fi
 # (so the zoom closes on the face, not the middle of the frame). Both come
 # from the face band auto_shots.py writes; 0 means "not known".
 FACE_TOP=0
-FACE_CX=0
-FACE_CY=0
 FACE_CX_OUT=0
 FACE_CY_OUT=0
 face_file="${AUTO_SHOTS_OUT}.faces.json"
@@ -707,10 +705,7 @@ def shot_x(t):
 
 head = [s for s in shots if float(s["a"]) < hold]
 if head:
-    top = min(float(s["top"]) for s in head)
-    cy = sum(float(s["cy"]) for s in head) / len(head)
-    cx = sum(float(s["cx"]) for s in head) / len(head)
-    print(to_out_y(top), to_out_y(cx), to_out_y(cy))
+    print(to_out_y(min(float(s["top"]) for s in head)))
 
 if es is not None:
     row = next((s for s in shots if float(s["a"]) - 1e-6 <= es < float(s["b"])), None)
@@ -721,8 +716,8 @@ if es is not None:
 PY
 )
     if [[ -n "$face_out" ]]; then
-        read -r FACE_TOP FACE_CX FACE_CY <<< "$(sed -n '1p' <<< "$face_out")"
-        printf 'face band (headline guard): top=%spx cx=%s cy=%s\n' "$FACE_TOP" "$FACE_CX" "$FACE_CY" >&2
+        read -r FACE_TOP <<< "$(sed -n '1p' <<< "$face_out")"
+        printf 'face band (headline guard): top=%spx\n' "$FACE_TOP" >&2
         if [[ -n "$(sed -n '2p' <<< "$face_out")" ]]; then
             read -r FACE_CX_OUT FACE_CY_OUT <<< "$(sed -n '2p' <<< "$face_out")"
             printf 'face centre (punch-in): %s,%s\n' "$FACE_CX_OUT" "$FACE_CY_OUT" >&2
