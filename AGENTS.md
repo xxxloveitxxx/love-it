@@ -38,6 +38,12 @@ that goes yellow, and picks the money line for the punch-in. Both
 `words_to_ass.py` and `graphics_plan.py` import it, so a card cannot read
 differently from the caption under it.
 
+`graphics_plan.py` proofreads every card against the transcript and rewrites
+one that carries a word nobody said, using the words actually spoken over
+that card, then logs `graphics: [transcript fallback] <old> -> <new>`. The
+build never stops for a paraphrase. `pick_moment.py` falls back the same way
+when its model is unavailable, so a rules pick still ships a hook.
+
 `scripts/auto_shots.py cuts.txt out.txt` needs `SRC START DUR BOX_X BOX_Y
 BOX_W BOX_H CROP_W` and reads `YUNET_MODEL` / `./yunet.onnx` for face
 detection (falls back to Haar, which is much worse).
