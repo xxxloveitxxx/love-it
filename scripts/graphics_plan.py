@@ -170,9 +170,14 @@ def rules(words: list[dict]) -> list[dict]:
         if not re.search(r"\d", w["w"]):
             continue
         text = w["w"].rstrip(".,;:")
-        if i + 1 < len(words) and words[i + 1]["w"].lower().strip(".,;:") in units:
-            if words[i + 1]["s"] - w["e"] < 0.3:
-                text = f"{text} {words[i + 1]['w'].rstrip('.,;:')}"
+        if i + 1 < len(words) and words[i + 1]["s"] - w["e"] < 0.3:
+            nxt = words[i + 1]["w"].strip()
+            if nxt.lower().strip(".,;:") in units:
+                text = f"{text} {nxt.rstrip('.,;:')}"
+            elif re.fullmatch(r"[ap]\.?m\.?", nxt, re.I):
+                # "9:30" alone is a different card from "9:30 p.m.", and the
+                # caption under it says the latter.
+                text = f"{text} {nxt}"
         start = max(0.0, w["s"] - 0.15)
         items.append({
             "type": "stat", "start": round(start, 2),
