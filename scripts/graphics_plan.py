@@ -323,12 +323,12 @@ def proofread(items: list[dict], words: list[dict]) -> None:
 
     for it, bad in unsupported:
         original = str(it.get("text", ""))
-        # A headline is read over its hold, so give the fallback the room to
-        # reach the end of the thought instead of stopping at the first beat.
-        upto = float(it.get("end", 0) or 0)
+        budget, upto = max(20, len(original)), float(it.get("end", 0) or 0)
         if it.get("type") == "title":
-            upto = max(upto, 12.0)
-        said = spoken_line(words, max(20, len(original)), upto)
+            # The card wraps and shrinks to fit two lines, so let the fallback
+            # reach the end of the spoken sentence instead of stopping early.
+            budget, upto = max(budget, 60), max(upto, 12.0)
+        said = spoken_line(words, budget, upto)
         if not said or said.lower() == original.lower():
             continue
         print(f'graphics: [transcript fallback] {it.get("type", "card")} '
