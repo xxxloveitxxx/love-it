@@ -342,6 +342,12 @@ def ask_llm(cands: list[dict], target: float) -> dict | None:
     return None
 
 
+def spoken_title(text: str) -> str:
+    """The hook when nobody named one: the opening sentence, as spoken."""
+    sentence = re.split(r"(?<=[.?!])\s+", " ".join(str(text or "").split()), 1)[0]
+    return headline(sentence.rstrip(" ,;:-"), 60)
+
+
 def ask_title(text: str) -> str:
     """The hook for a clip that is the whole source.
 
@@ -435,6 +441,10 @@ def main() -> None:
         if picked:
             chosen = picked["candidate"]
             title, reason, by = picked["title"], picked["reason"], "llm"
+    if not title:
+        title = spoken_title(chosen["text"])
+        if title:
+            reason = "opening sentence, as spoken"
 
     result = {
         "start": round(chosen["start"], 2),
