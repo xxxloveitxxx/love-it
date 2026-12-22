@@ -261,13 +261,36 @@ def _near_common(word: str) -> str:
     return ""
 
 
+def spoken_line(words: list[dict], limit: int, upto: float) -> str:
+    """The words the audio actually says, fitted to `limit` without cutting one.
+
+    Stops at the first sentence end so the card lands on a whole thought, and
+    at the character budget otherwise.
+    """
+    picked: list[str] = []
+    for w in words:
+        if float(w.get("s", 0) or 0) >= upto:
+            break
+        token = str(w.get("w", "")).strip()
+        if not token:
+            continue
+        if picked and len(" ".join(picked + [token])) > limit:
+            break
+        picked.append(token)
+        if token.endswith((".", "?", "!", "\u2026")):
+            break
+    return clean(" ".join(picked))
+
+
 def proofread(items: list[dict], words: list[dict]) -> None:
-    """Flag graphic copy a human should check against the audio.
+    """Keep graphic copy honest about what the audio says.
 
     Two things go wrong. The planner can put a word on a card that nobody
     said, and transcription can drop a letter ("squash" -> "quash") so the
-    card reads as something else. Both are reported on stderr and nothing is
-    changed: a short card is worth one glance, not a silent rewrite.
+    card reads as something else. Both are reported on stderr, and a card
+    carrying a word the transcript never says is rewritten to the words that
+    are actually spoken there: a pipeline that stops for every paraphrase is
+    worse than one that falls back to the transcript and says so.
     """
     heard: dict[str, int] = {}
     for w in words:
@@ -276,21 +299,43 @@ def proofread(items: list[dict], words: list[dict]) -> None:
 
     invented: list[str] = []
     rare: list[str] = []
+    unsupported: list[tuple[dict, list[str]]] = []
     for it in items:
+        bad: list[str] = []
         for word in re.findall(r"[A-Za-z][A-Za-z'\u2019-]+", str(it.get("text", ""))):
             b = ct.bare(word)
             if len(b) < 4 or b in COMMON or b in invented or b in rare:
                 continue
             if b not in heard:
                 invented.append(word)
+                bad.append(word)
             elif heard[b] == 1:
                 rare.append(word)
+        if bad:
+            unsupported.append((it, bad))
+
     if invented:
         print(f'graphics: check {", ".join(invented)} - not in the transcript; '
               f'confirm the card matches the audio', file=sys.stderr)
     if rare:
         print(f'graphics: unusual word(s) in the copy: {", ".join(rare)} - '
               f'heard once; confirm the spelling against the audio', file=sys.stderr)
+
+    for it, bad in unsupported:
+        original = str(it.get("text", ""))
+        # A headline is read over its hold, so give the fallback the room to
+        # reach the end of the thought instead of stopping at the first beat.
+        upto = float(it.get("end", 0) or 0)
+        if it.get("type") == "title":
+            upto = max(upto, 12.0)
+        said = spoken_line(words, max(20, len(original)), upto)
+        if not said or said.lower() == original.lower():
+            continue
+        print(f'graphics: [transcript fallback] {it.get("type", "card")} '
+              f'"{original}" -> "{said}" ({", ".join(bad)} not spoken)',
+              file=sys.stderr)
+        it["text"] = said
+        it["transcript_fallback"] = True
 
 
 def prompt(words: list[dict], slot_names: list[str]) -> list[dict]:
