@@ -24,6 +24,14 @@ name: Make podcast short
 #   MIN_PAUSE         pauses longer than this many seconds get cut (0.4)
 #   GRAPHICS          burn stat cards, callouts and a progress bar (1)
 #   GRAPHICS_LLM      let an LLM pick the moments instead of the rules (0)
+#   HEADLINE          keep the hook off the speaker's face: auto places it
+#                     above the head, or in the lower third when the crop is
+#                     too tight for that; on always uses the top band; off
+#                     drops it (auto)
+#   EMPHASIS          punch in (1.00 -> 1.08 over 0.4s, hold, ease back) on
+#                     the line that carries the claim (1)
+#   MUSIC             a bed under the voice: off | low | normal (low)
+#   SFX               a whoosh as each explainer takeover starts (on)
 #   EXPLAIN           cut away to drawn scenes that explain the point (1):
 #                     a vessel filling, an idea branching, a chain of steps
 #                     Both read NVIDIA_API_KEY (or OPENAI_API_KEY) and talk to
@@ -69,6 +77,11 @@ env:
   GRAPHICS_LLM: "0"
   GRAPHICS_LLM_BASE_URL: https://integrate.api.nvidia.com/v1
   GRAPHICS_LLM_MODEL: qwen/qwen4-35b-a3b
+  HEADLINE: auto
+  EMPHASIS: "1"
+  EMPHASIS_PUNCH: "0.08"
+  MUSIC: low
+  SFX: "on"
   EXPLAIN: "1"
   EXPLAIN_BG: black
   EXPLAIN_PIP: rect

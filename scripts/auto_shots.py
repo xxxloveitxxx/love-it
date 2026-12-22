@@ -33,6 +33,7 @@ When no face is found anywhere in the clip the whole clip is framed "both":
 the full picture over a blurred fill. A blind centre crop is what makes an
 auto-framed short look like it zoomed into a chest, so it is never used.
 """
+import json
 import os
 import subprocess
 import sys
@@ -219,6 +220,30 @@ def pick_subject(boxes, subject):
     return subject_x, subject_x, True
 
 
+def write_faces(out_path, shots, times, ftop, fbot, fcx):
+    """Per-shot face band, in picture pixels, for the headline guard."""
+    rows = []
+    for (a, b, *_rest) in shots:
+        idx = [i for i, t in enumerate(times) if a - 1e-6 <= t < b]
+        tops = [ftop[i] for i in idx if not np.isnan(ftop[i])]
+        bots = [fbot[i] for i in idx if not np.isnan(fbot[i])]
+        cxs = [fcx[i] for i in idx if not np.isnan(fcx[i])]
+        if not tops:
+            continue
+        rows.append({
+            "a": round(float(a), 2), "b": round(float(b), 2),
+            "top": int(round(min(tops))), "bottom": int(round(max(bots))),
+            "cx": int(round(float(np.median(cxs)))),
+            "cy": int(round((min(tops) + max(bots)) / 2)),
+        })
+    payload = {"crop_w": CROP_W, "crop_h": BH, "shots": rows}
+    try:
+        with open(out_path + ".faces.json", "w") as fh:
+            json.dump(payload, fh, indent=1)
+    except OSError:
+        pass
+
+
 def main():
     cuts_path, out_path = sys.argv[1], sys.argv[2]
     shots = []
@@ -250,6 +275,9 @@ def main():
 
     max_x = max(0, BW - CROP_W)
     times, targets = [], []
+    # The face band (top/bottom/centre) in picture pixels, for whatever needs
+    # to keep graphics off the face. Detection is untouched; this is geometry.
+    ftop, fbot, fcx = [], [], []
     subject = None
     shot = 0
     for i, fr in enumerate(frames):
@@ -273,7 +301,14 @@ def main():
         times.append(t)
         if not boxes:
             targets.append(np.nan)
+            ftop.append(np.nan)
+            fbot.append(np.nan)
+            fcx.append(np.nan)
             continue
+
+        ftop.append(min(b[1] for b in boxes))
+        fbot.append(max(b[1] + b[3] for b in boxes))
+        fcx.append(float(np.mean([b[0] + b[2] / 2 for b in boxes])))
 
         centre, subject, found = pick_subject(boxes, subject)
         if not found:
@@ -303,6 +338,7 @@ def main():
             for a, b, lab in lines:
                 fh.write(f"{a:.2f} {b:.2f} {lab}\n")
         open(out_path + ".path", "w").close()
+        write_faces(out_path, shots, times, ftop, fbot, fcx)
         print(f"auto shots: no faces found in {len(frames)} sampled frames, "
               f"framing the whole picture", file=sys.stderr)
         return
@@ -340,6 +376,8 @@ def main():
             if expr:
                 # x is repeated so an edited shot map wins over a stale path.
                 fh.write(f"{a:.2f} {b:.2f} {lab} {expr}\n")
+
+    write_faces(out_path, merged, times, ftop, fbot, fcx)
 
     found = int(known.sum())
     print(f"auto shots: {len(merged)} shots, faces in {found}/{len(frames)} sampled "

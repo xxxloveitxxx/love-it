@@ -60,6 +60,24 @@ set -euo pipefail
 #   GRAPHICS_TITLE=   the hook to show at the top for the first seconds, above
 #                     the speaker's head; nothing else is drawn up there while
 #                     it is on screen
+#   HEADLINE=auto     where that hook goes: auto keeps it off the face (above
+#                     the head when there is room, lower third when the crop
+#                     is too tight), on always uses the top band, off drops it.
+#                     Needs AUTO_SHOTS for the face geometry; without it the
+#                     top band is used.
+#   EMPHASIS=1        (off by default) punch in on the line that carries the
+#                     claim: 1.00 -> 1.08 over 0.4s, hold, ease back, centred
+#                     on the face. EMPHASIS_START/END still override the pick;
+#                     EMPHASIS_PUNCH sets the amount.
+#   MUSIC=low         (off by default) a bed under the voice, ducked by it:
+#                     off | low | normal. MUSIC_FILE plays a real track instead
+#                     of the generated placeholder pad.
+#   SFX=on            (off by default) a whoosh as each explainer takeover
+#                     starts. Both are mixed in their own pass, so the voice
+#                     pass and the captions are untouched.
+#   WORDS_PER_PHRASE=6  caption grouping: a phrase stays together up to this
+#                     many words or WORD_MAX_CHARS (24) characters, and breaks
+#                     early on punctuation or a PHRASE_PAUSE (0.35s) gap
 #   EXPLAIN=1         cut away to a drawn scene for a few seconds at a time: a
 #                     vessel filling up, one idea branching into its effects, a
 #                     chain of steps, bars for numbers. The frame goes black or
@@ -107,6 +125,12 @@ GRAPHICS_OUT="${GRAPHICS_OUT:-graphics.json}"
 GRAPHICS_PLAN="${GRAPHICS_PLAN:-}"
 GRAPHICS_MAX="${GRAPHICS_MAX:-6}"
 GRAPHICS_TITLE="${GRAPHICS_TITLE:-}"
+GRAPHICS_TITLE_HOLD="${GRAPHICS_TITLE_HOLD:-5}"
+# auto keeps the hook off the speaker's face (above the head when there is
+# room, lower third when there is not); on always uses the top band; off
+# drops it. Face geometry comes from the auto-shot pass.
+HEADLINE="${HEADLINE:-auto}"
+FACE_MARGIN_PX="${FACE_MARGIN_PX:-28}"
 GRAPHICS_SAFE="${GRAPHICS_SAFE:-reels}"
 GRAPHICS_PROGRESS="${GRAPHICS_PROGRESS:-1}"
 GRAPHICS_LLM="${GRAPHICS_LLM:-0}"
@@ -167,9 +191,33 @@ CAPTION_SHADOW="${CAPTION_SHADOW:-}"
 CAPTION_UPPERCASE="${CAPTION_UPPERCASE:-}"
 CAPTION_ALIGNMENT="${CAPTION_ALIGNMENT:-}"
 CAPTION_MARGIN_V="${CAPTION_MARGIN_V:-}"
+# Caption grouping. A phrase stays on screen together: it ends at
+# punctuation, at a pause longer than PHRASE_PAUSE, or when it hits
+# WORDS_PER_PHRASE / WORD_MAX_CHARS (the character budget is soft, so a
+# phrase is never split one letter over the limit).
+WORDS_PER_PHRASE="${WORDS_PER_PHRASE:-6}"
+WORD_MAX_CHARS="${WORD_MAX_CHARS:-24}"
+PHRASE_PAUSE="${PHRASE_PAUSE:-0.35}"
+POP_SCALE="${POP_SCALE:-100}"
+
+# A bed under the voice and a whoosh on each takeover. Both are generated
+# here, so nothing copyrighted ships with the repo: swap MUSIC_FILE for a
+# licensed track and the mixing stays the same. Off by default.
+MUSIC="${MUSIC:-off}"
+MUSIC_FILE="${MUSIC_FILE:-}"
+MUSIC_DUCK="${MUSIC_DUCK:-0.05}"
+SFX="${SFX:-off}"
+SFX_SPANS=()
+
 MOTION="${MOTION:-none}"
 MOTION_STRENGTH="${MOTION_STRENGTH:-0.06}"
 
+# EMPHASIS=1 punches in on the line that carries the claim, without you
+# naming it: 1.00 -> EMPHASIS_PUNCH over 0.4s, hold, ease back. Off by
+# default. Naming EMPHASIS_START/EMPHASIS_END by hand still wins, and keeps
+# the older hard zoom-in unless you set EMPHASIS_MOTION=punch yourself.
+EMPHASIS="${EMPHASIS:-0}"
+EMPHASIS_PUNCH="${EMPHASIS_PUNCH:-0.08}"
 EMPHASIS_START="${EMPHASIS_START:-}"
 EMPHASIS_END="${EMPHASIS_END:-}"
 EMPHASIS_MOTION="${EMPHASIS_MOTION:-zoom-in}"
@@ -257,6 +305,18 @@ if [[ "$GRAPHICS" == "1" ]]; then
         || die "GRAPHICS_MAX must be a positive integer"
 fi
 
+case "$MUSIC" in
+    off|low|normal) ;;
+    *) die "MUSIC must be off, low or normal" ;;
+esac
+if [[ -n "$MUSIC_FILE" && ! -f "$MUSIC_FILE" ]]; then
+    die "MUSIC_FILE not found: $MUSIC_FILE"
+fi
+case "$SFX" in
+    off|0|on|1) ;;
+    *) die "SFX must be on or off" ;;
+esac
+
 case "$EXPLAIN" in
     0|1) ;;
     *) die "EXPLAIN must be 0 or 1" ;;
@@ -283,6 +343,34 @@ is_seconds "$START" && is_seconds "$END" || die "START and END must be seconds"
 DUR=$(awk -v a="$START" -v b="$END" 'BEGIN { printf "%.3f", b - a }')
 awk -v d="$DUR" 'BEGIN { exit !(d > 0) }' || die "END must be greater than START"
 
+case "$EMPHASIS" in
+    0|1) ;;
+    *) die "EMPHASIS must be 0 or 1" ;;
+esac
+if [[ "$EMPHASIS" == "1" && -z "$EMPHASIS_START" && -z "$EMPHASIS_END" ]]; then
+    if [[ -n "$WORDS_JSON" && -f "$WORDS_JSON" ]]; then
+        money=$(DUR="$DUR" SCRIPT_DIR="$SCRIPT_DIR" python3 - "$WORDS_JSON" <<'PY' || true
+import json, os, sys
+sys.path.insert(0, os.path.join(os.environ["SCRIPT_DIR"], "scripts"))
+import caption_text as ct
+words = ct.normalize([dict(w) for w in json.load(open(sys.argv[1]))])
+start, end = ct.money_line(words, float(os.environ["DUR"]))
+print(f"{start:.2f}", f"{end:.2f}")
+PY
+)
+        if [[ -n "$money" ]]; then
+            read -r EMPHASIS_START EMPHASIS_END <<< "$money"
+            EMPHASIS_MOTION=punch
+            EMPHASIS_STRENGTH="$EMPHASIS_PUNCH"
+            printf 'emphasis: punching in on %ss-%ss\n' "$EMPHASIS_START" "$EMPHASIS_END" >&2
+        else
+            printf 'warning: EMPHASIS=1 but no word timings to pick a line from\n' >&2
+        fi
+    else
+        printf 'warning: EMPHASIS=1 needs WORDS_JSON to pick the money line\n' >&2
+    fi
+fi
+
 if [[ -n "$EMPHASIS_START" || -n "$EMPHASIS_END" ]]; then
     [[ -n "$EMPHASIS_START" && -n "$EMPHASIS_END" ]] || die "set both EMPHASIS_START and EMPHASIS_END"
     if ! [[ "$EMPHASIS_START" =~ ^[0-9]+([.][0-9]+)?$ && "$EMPHASIS_END" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
@@ -295,7 +383,7 @@ if [[ -n "$EMPHASIS_START" || -n "$EMPHASIS_END" ]]; then
 fi
 
 case "$EMPHASIS_MOTION" in
-    none|zoom-in|zoom-out|pan-left|pan-right) ;;
+    none|zoom-in|zoom-out|pan-left|pan-right|punch) ;;
     *) die "bad EMPHASIS_MOTION: $EMPHASIS_MOTION" ;;
 esac
 if [[ "$EMPHASIS_ACTIVE" == "1" && "$EMPHASIS_MOTION" != "none" ]]; then
@@ -560,6 +648,88 @@ if [[ -z "$SHOTS" && "$AUTO_SHOTS" == "1" ]]; then
     fi
 fi
 
+# Where the speaker's head is, in output pixels: over the first
+# GRAPHICS_TITLE_HOLD seconds (headline guard) and over the punch-in window
+# (so the zoom closes on the face, not the middle of the frame). Both come
+# from the face band auto_shots.py writes; 0 means "not known".
+FACE_TOP=0
+FACE_CX=0
+FACE_CY=0
+FACE_CX_OUT=0
+FACE_CY_OUT=0
+face_file="${AUTO_SHOTS_OUT}.faces.json"
+if [[ -f "$face_file" ]]; then
+    face_out=$(BOX_Y="$BOX_Y" CROP_Y="$CROP_Y" CROP_W="$CROP_W" CROP_H="$CROP_H" \
+        OUT_W="$OUT_W" OUT_H="$OUT_H" SCRIPT_DIR="$SCRIPT_DIR" \
+        python3 - "$face_file" "$GRAPHICS_TITLE_HOLD" "$AUTO_SHOTS_OUT" \
+        "${EMPHASIS_START:-}" "${EMPHASIS_END:-}" <<'PY' || true
+import json, os, sys
+
+face_file, hold, shots_file = sys.argv[1], float(sys.argv[2]), sys.argv[3]
+es = float(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4] else None
+ee = float(sys.argv[5]) if len(sys.argv) > 5 and sys.argv[5] else None
+try:
+    data = json.load(open(face_file))
+except Exception:
+    raise SystemExit(0)
+shots = data.get("shots") or []
+# Face boxes are picture-relative; the crop is source-relative.
+crop_y = float(os.environ["CROP_Y"]) - float(os.environ["BOX_Y"])
+crop_h = max(1.0, float(os.environ["CROP_H"]))
+crop_w = max(1.0, float(os.environ["CROP_W"]))
+out_h = int(os.environ["OUT_H"])
+out_w = int(os.environ["OUT_W"])
+
+
+def to_out_y(v):
+    return max(0, min(out_h, int(round((v - crop_y) * out_h / crop_h))))
+
+
+def shot_x(t):
+    try:
+        rows = [l.split() for l in open(shots_file) if l.strip() and not l.startswith("#")]
+    except OSError:
+        return None
+    for row in rows:
+        if len(row) < 3:
+            continue
+        try:
+            a, b = float(row[0]), float(row[1])
+        except ValueError:
+            continue
+        if a - 1e-6 <= t < b:
+            try:
+                return float(row[2])
+            except ValueError:
+                return None  # "both": no crop to map through
+    return None
+
+
+head = [s for s in shots if float(s["a"]) < hold]
+if head:
+    top = min(float(s["top"]) for s in head)
+    cy = sum(float(s["cy"]) for s in head) / len(head)
+    cx = sum(float(s["cx"]) for s in head) / len(head)
+    print(to_out_y(top), to_out_y(cx), to_out_y(cy))
+
+if es is not None:
+    row = next((s for s in shots if float(s["a"]) - 1e-6 <= es < float(s["b"])), None)
+    x = shot_x(es)
+    if row is not None and x is not None:
+        ecx = int(round((float(row["cx"]) - x) * out_w / crop_w))
+        print(max(0, min(out_w, ecx)), to_out_y(float(row["cy"])))
+PY
+)
+    if [[ -n "$face_out" ]]; then
+        read -r FACE_TOP FACE_CX FACE_CY <<< "$(sed -n '1p' <<< "$face_out")"
+        printf 'face band (headline guard): top=%spx cx=%s cy=%s\n' "$FACE_TOP" "$FACE_CX" "$FACE_CY" >&2
+        if [[ -n "$(sed -n '2p' <<< "$face_out")" ]]; then
+            read -r FACE_CX_OUT FACE_CY_OUT <<< "$(sed -n '2p' <<< "$face_out")"
+            printf 'face centre (punch-in): %s,%s\n' "$FACE_CX_OUT" "$FACE_CY_OUT" >&2
+        fi
+    fi
+fi
+
 words_ass() {
     command -v python3 >/dev/null 2>&1 || die "python3 not found"
     local emph_size=$(( EMPHASIS_SIZE > FONT_SIZE ? EMPHASIS_SIZE : FONT_SIZE * 115 / 100 ))
@@ -570,6 +740,8 @@ words_ass() {
     EMPHASIS_START="${EMPHASIS_START:-0}" EMPHASIS_END="${EMPHASIS_END:-0}" \
     EMPHASIS_COLOR="$EMPHASIS_COLOR" EMPHASIS_SIZE="$emph_size" \
     EMPHASIS_OUTLINE="$EMPHASIS_OUTLINE" EMPHASIS_BOLD="$EMPHASIS_BOLD" \
+    WORDS_PER_PHRASE="$WORDS_PER_PHRASE" WORD_MAX_CHARS="$WORD_MAX_CHARS" \
+    PHRASE_PAUSE="$PHRASE_PAUSE" POP_SCALE="$POP_SCALE" \
     python3 "$SCRIPT_DIR/scripts/words_to_ass.py" "$1" "$ASS"
 }
 
@@ -842,7 +1014,8 @@ if [[ "$GRAPHICS" == "1" ]]; then
         GRAPHICS_LLM_MODEL="$GRAPHICS_LLM_MODEL" \
         GRAPHICS_LLM_BASE_URL="$GRAPHICS_LLM_BASE_URL" \
         GRAPHICS_LLM_KEY="$GRAPHICS_LLM_KEY" \
-        GRAPHICS_TITLE="$GRAPHICS_TITLE" \
+        GRAPHICS_TITLE="$GRAPHICS_TITLE" GRAPHICS_TITLE_HOLD="$GRAPHICS_TITLE_HOLD" \
+        HEADLINE="$HEADLINE" FACE_TOP="$FACE_TOP" FACE_MARGIN_PX="$FACE_MARGIN_PX" \
             python3 "$SCRIPT_DIR/scripts/graphics_plan.py" "$words_for_graphics" "$graphics_plan"
     fi
     [[ -f "$graphics_plan" ]] || die "graphics plan not found: $graphics_plan"
@@ -859,10 +1032,10 @@ echo "output: ${OUT_W}x${OUT_H} @ ${FPS}fps"
 echo "shots:  ${SHOTS:-<single ${SPEAKER_X}>}"
 
 motion_filter() {
-    local d="$1" frames
+    local d="$1" mode="${2:-$MOTION}" frames
     frames=$(awk -v d="$d" -v fps="$FPS" 'BEGIN { printf "%d", (d * fps) + 0.5 }')
     (( frames > 0 )) || frames=1
-    case "$MOTION" in
+    case "$mode" in
         none) printf '' ;;
         zoom-in)
             printf ",zoompan=z='min(1+%s*on/%d,1+%s)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=%sx%s:fps=%s,setsar=1" \
@@ -880,6 +1053,28 @@ motion_filter() {
             printf ",zoompan=z='1+%s':x='(iw-iw/zoom)*on/%d':y='ih/2-(ih/zoom/2)':d=1:s=%sx%s:fps=%s,setsar=1" \
                 "$MOTION_STRENGTH" "$frames" "$OUT_W" "$OUT_H" "$FPS"
             ;;
+        punch)
+            # 1.00 -> 1+strength over 0.4s, hold, ease back, all in one
+            # expression: two smoothstep ramps and a min(). No nested if(),
+            # so ffmpeg's parser stays well clear of its limit. PUNCH_UP and
+            # PUNCH_DOWN are seconds into this segment, so the ramp lands on
+            # the sentence even when the shot cuts across it.
+            local ramp up down zx zy
+            ramp=$(awk -v f="$FPS" 'BEGIN { printf "%.3f", 0.4 * f }')
+            up=$(awk -v v="${PUNCH_UP:-0}" -v f="$FPS" 'BEGIN { printf "%.3f", v * f }')
+            down=$(awk -v v="${PUNCH_DOWN:-0}" -v f="$FPS" 'BEGIN { printf "%.3f", v * f }')
+            if [[ "${FACE_CX_OUT:-0}" -gt 0 ]]; then
+                zx="max(0,min(iw-iw/zoom,${FACE_CX_OUT}-(iw/zoom)/2))"
+                zy="max(0,min(ih-ih/zoom,${FACE_CY_OUT:-$(( OUT_H / 2 ))}-(ih/zoom)/2))"
+            else
+                zx="iw/2-(iw/zoom)/2"
+                zy="ih/2-(ih/zoom)/2"
+            fi
+            printf ",zoompan=z='1+%s*min((min(max((on-%s)/%s,0),1))*(min(max((on-%s)/%s,0),1))*(3-2*min(max((on-%s)/%s,0),1)),1-(min(max((on-%s)/%s,0),1))*(min(max((on-%s)/%s,0),1))*(3-2*min(max((on-%s)/%s,0),1)))':x='%s':y='%s':d=1:s=%sx%s:fps=%s,setsar=1" \
+                "$MOTION_STRENGTH" "$up" "$ramp" "$up" "$ramp" "$up" "$ramp" \
+                "$down" "$ramp" "$down" "$ramp" "$down" "$ramp" \
+                "$zx" "$zy" "$OUT_W" "$OUT_H" "$FPS"
+            ;;
     esac
 }
 
@@ -894,7 +1089,20 @@ render_segment() {
     printf '  shot %.2f-%.2fs x=%s\n' "$s" "$e" "$x" >&2
     d=$(awk -v a="$s" -v b="$e" 'BEGIN { printf "%.3f", b - a }')
     ss=$(awk -v a="$START" -v b="$s" 'BEGIN { printf "%.3f", a + b }')
-    motion=$(motion_filter "$d")
+    if [[ "$EMPHASIS_ACTIVE" == "1" && "$EMPHASIS_MOTION" == "punch" ]] &&
+       awk -v a="$s" -v b="$e" -v es="$EMPHASIS_START" -v ee="$EMPHASIS_END" \
+           'BEGIN { exit !(b > es && a < ee) }'; then
+        # Negative up-time means the shot already starts inside the window,
+        # so the zoom is held from its first frame instead of ramping again.
+        PUNCH_UP=$(awk -v a="$s" -v es="$EMPHASIS_START" 'BEGIN { u = es - a; print (u < 0 ? -0.4 : u) }')
+        PUNCH_DOWN=$(awk -v a="$s" -v ee="$EMPHASIS_END" 'BEGIN { d = ee - a; print (d < 0 ? 0 : d) }')
+        keep_strength="$MOTION_STRENGTH"
+        MOTION_STRENGTH="$EMPHASIS_STRENGTH"
+        motion=$(motion_filter "$d" punch)
+        MOTION_STRENGTH="$keep_strength"
+    else
+        motion=$(motion_filter "$d")
+    fi
     nframes=$(awk -v d="$d" -v fps="$FPS" 'BEGIN { n = int(d * fps + 0.5); print (n < 1 ? 1 : n) }')
     if [[ "$x" == "both" ]]; then
         vgraph="[0:v]crop=${BOX_W}:${BOX_H}:${BOX_X}:${BOX_Y},split=2[src1][src2];[src1]scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1[fg];[src2]scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=increase,crop=${OUT_W}:${OUT_H},boxblur=20:2,colorlevels=romax=0.5:gomax=0.5:bomax=0.5[bg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,setpts=PTS-STARTPTS,fps=${FPS},tpad=stop_mode=clone:stop=3${motion},setpts=PTS+${s}/TB,ass=filename=${TMP}/captions.ass,setpts=PTS-STARTPTS[v]"
@@ -903,7 +1111,7 @@ render_segment() {
         # A tracked path (from auto_shots) slides the crop with the face. It is
         # keyed by start time and x, so an edited shot map still wins.
         xexpr=""
-        if [[ "$EMPHASIS_ACTIVE" != "1" && -f "$AUTO_SHOTS_PATH" ]]; then
+        if [[ ( "$EMPHASIS_ACTIVE" != "1" || "$EMPHASIS_MOTION" == "punch" ) && -f "$AUTO_SHOTS_PATH" ]]; then
             xexpr=$(awk -v s="$s" -v x="$x" '$1 == s && $3 == x { $1 = ""; $2 = ""; $3 = ""; sub(/^[ \t]+/, ""); print; exit }' "$AUTO_SHOTS_PATH")
         fi
         if [[ -n "$xexpr" ]]; then
@@ -951,7 +1159,7 @@ render_range() {
     if awk -v a="$s" -v b="$e" 'BEGIN { exit !(b <= a) }'; then
         return
     fi
-    if [[ "$EMPHASIS_ACTIVE" != "1" ]]; then
+    if [[ "$EMPHASIS_ACTIVE" != "1" || "$EMPHASIS_MOTION" == "punch" ]]; then
         emit_segment "$s" "$e" "$x"
         return
     fi
@@ -1089,6 +1297,7 @@ if [[ "$EXPLAIN" == "1" ]]; then
 for s in json.load(open(sys.argv[1]))["spans"]:
     print(s["start"], s["end"])' "$explain_plan_file")
 
+    SFX_SPANS=("${explain_spans[@]}")
     if (( ${#explain_spans[@]} == 0 )); then
         echo "no explainer spans; leaving the short as it is"
     else
@@ -1182,6 +1391,73 @@ PY
             -c:a copy -movflags +faststart "$TMP/explained.mp4"
         mv "$TMP/explained.mp4" "$OUT"
         echo "explainer: ${#explain_spans[@]} takeover(s) composited"
+    fi
+fi
+
+if [[ "$MUSIC" != "off" || "$SFX" == "on" || "$SFX" == "1" ]]; then
+    echo "=== Music + SFX ==="
+    if ! "$FFPROBE" -v error -select_streams a:0 -show_entries stream=index \
+            -of csv=p=0 "$OUT" 2>/dev/null | grep -q .; then
+        echo "no audio in the render; skipping the bed" >&2
+    else
+        bed_level=0
+        case "$MUSIC" in
+            low) bed_level=0.10 ;;
+            normal) bed_level=0.18 ;;
+        esac
+        mix_inputs=(-i "$OUT")
+        mix_fc="[0:a]asplit=2[voice][sc];"
+        mix_map="voice"
+        n=1
+        if [[ "$MUSIC" != "off" ]]; then
+            bed="$MUSIC_FILE"
+            if [[ -z "$bed" ]]; then
+                # Placeholder pad: a slow A5 drone, filtered until it sits
+                # under a voice without competing with it.
+                bed="$TMP/bed.wav"
+                "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
+                    -f lavfi -i "aevalsrc='0.30*sin(2*PI*110*t)+0.22*sin(2*PI*164.81*t)+0.14*sin(2*PI*220*t)+0.10*sin(2*PI*329.63*t)':s=44100:d=8" \
+                    -af "tremolo=f=0.18:d=0.35,lowpass=f=1600,afade=t=in:d=1.5,afade=t=out:st=6.5:d=1.5" \
+                    "$bed"
+            fi
+            mix_inputs+=(-stream_loop -1 -i "$bed")
+            mix_fc+="[$n:a]volume=${bed_level},atrim=0:${DUR},afade=t=out:st=$(awk -v d="$DUR" 'BEGIN { printf "%.2f", (d > 1.2 ? d - 0.8 : 0) }'):d=0.8[bed];"
+            mix_fc+="[bed][sc]sidechaincompress=threshold=${MUSIC_DUCK}:ratio=6:attack=20:release=350[ducked];"
+            mix_fc+="[voice][ducked]amix=inputs=2:duration=first:normalize=0[bedmix];"
+            mix_map="bedmix"
+            n=$(( n + 1 ))
+        fi
+        if [[ ( "$SFX" == "on" || "$SFX" == "1" ) && ${#SFX_SPANS[@]} -gt 0 ]]; then
+            whoosh="$TMP/whoosh.wav"
+            # Placeholder whoosh: shaped noise, 0.45s, no tone to go stale.
+            "$FFMPEG" -y -nostdin -hide_banner -loglevel error -f lavfi \
+                -i "anoisesrc=d=0.5:c=pink:a=0.5:r=44100" \
+                -af "highpass=f=350,lowpass=f=4800,afade=t=in:d=0.16,afade=t=out:st=0.22:d=0.28,volume=0.6" \
+                "$whoosh"
+            mix_inputs+=(-i "$whoosh")
+            splits=""
+            for (( k = 0; k < ${#SFX_SPANS[@]}; k++ )); do
+                splits+="[w${k}]"
+            done
+            mix_fc+="[$n:a]asplit=${#SFX_SPANS[@]}${splits};"
+            labels=""
+            for (( k = 0; k < ${#SFX_SPANS[@]}; k++ )); do
+                read -r ws _we <<< "${SFX_SPANS[$k]}"
+                # Start the whoosh a hair before the cut so it lands on it.
+                ms=$(awk -v s="$ws" 'BEGIN { printf "%d", (s > 0.05 ? (s - 0.05) * 1000 : 0) }')
+                mix_fc+="[w${k}]adelay=${ms}|${ms}[sfx${k}];"
+                labels+="[sfx${k}]"
+            done
+            mix_fc+="[${mix_map}]${labels}amix=inputs=$(( ${#SFX_SPANS[@]} + 1 )):duration=first:normalize=0[sfxmix];"
+            mix_map="sfxmix"
+        fi
+        mix_fc="${mix_fc%;}"
+        "$FFMPEG" -y -nostdin -hide_banner -loglevel error "${mix_inputs[@]}" \
+            -filter_complex "$mix_fc" -map 0:v:0 -map "[${mix_map}]" \
+            -c:v copy -c:a aac -b:a "$AUDIO_BITRATE" -ar 44100 -ac 2 \
+            -movflags +faststart -shortest "$TMP/mixed.mp4"
+        mv "$TMP/mixed.mp4" "$OUT"
+        echo "audio: bed=${MUSIC}${MUSIC_FILE:+ ($MUSIC_FILE)} sfx=${SFX} (${#SFX_SPANS[@]} takeover(s))"
     fi
 fi
 

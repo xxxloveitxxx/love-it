@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 yunet.onnx
+graphics.json
+explain.json
+pick.json

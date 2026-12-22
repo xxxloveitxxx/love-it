@@ -28,6 +28,9 @@ import sys
 import urllib.error
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import caption_text as ct  # noqa: E402  (same directory, no package here)
+
 E = os.environ.get
 
 
@@ -53,6 +56,11 @@ LLM_TIMEOUT = float(f("GRAPHICS_LLM_TIMEOUT", "120"))
 TITLE = f("GRAPHICS_TITLE", "").strip()[:64]
 TITLE_HOLD = float(f("GRAPHICS_TITLE_HOLD", "5"))
 MIN_HOLD = float(f("GRAPHICS_MIN_HOLD", "4"))
+# Where the headline goes: auto keeps it off the speaker's face, on always
+# uses the top band, off drops it. Face geometry comes from auto_shots.py.
+HEADLINE = f("HEADLINE", "auto").strip().lower()
+FACE_TOP = int(f("FACE_TOP", "0") or 0)
+FACE_MARGIN = int(f("FACE_MARGIN_PX", "28"))
 
 ACCENT = "#FFD400"
 CALLOUT_BG = "#101010"
@@ -84,8 +92,10 @@ def slots() -> dict[str, list[int]]:
     lower_h = h
     lower_y = min(caption_top - 20 - lower_h, y1 - lower_h)
     head_h = int(OUT_H * 0.105)
+    top = int(OUT_H * 0.045)
+    head_y = headline_y(top, head_h, lower_y)
     return {
-        "headline": [x0, int(OUT_H * 0.045), x1 - x0, head_h],
+        "headline": [x0, head_y, x1 - x0, head_h],
         "top-left": [x0, y0, w, h],
         "top-center": [(OUT_W - w) // 2, y0, w, h],
         "top-right": [x1 - w, y0, w, h],
@@ -95,9 +105,26 @@ def slots() -> dict[str, list[int]]:
     }
 
 
+def headline_y(top: int, head_h: int, lower_y: int) -> int:
+    """Put the hook above the head, or drop it to the lower third.
+
+    The top band is fine while the face stays below it. When the crop is
+    tight enough that the head reaches the band, slide the hook up so its
+    bottom edge clears the face by FACE_MARGIN; when even that does not fit,
+    move it to the shirt and microphone instead of covering the face.
+    """
+    if HEADLINE != "auto" or not FACE_TOP:
+        return top
+    if FACE_TOP >= top + head_h + FACE_MARGIN:
+        return top
+    above = FACE_TOP - FACE_MARGIN - head_h
+    if above >= top:
+        return above
+    return lower_y
+
+
 def clean(text: str) -> str:
-    text = re.sub(r"[{}\\]", "", text)
-    return re.sub(r"\s+", " ", text).strip()
+    return ct.clean_text(text)
 
 
 def load_words(path: str) -> list[dict]:
@@ -109,10 +136,13 @@ def load_words(path: str) -> list[dict]:
             s, e = float(w["s"]), float(w["e"])
         except (KeyError, TypeError, ValueError):
             continue
-        text = clean(str(w.get("w", "")))
-        if text and e > s:
-            out.append({"w": text, "s": max(0.0, s), "e": min(DUR, e)})
-    return sorted(out, key=lambda w: w["s"])
+        out.append({"w": str(w.get("w", "")), "s": max(0.0, s), "e": min(DUR, e)})
+    # Same normalisation the captions get, so a card cannot read "9 .30" while
+    # the caption under it reads "9:30".
+    out = [w for w in ct.normalize(out) if w["e"] > w["s"]]
+    for w in out:
+        w["w"] = clean(w["w"])
+    return sorted([w for w in out if w["w"]], key=lambda w: w["s"])
 
 
 def rules(words: list[dict]) -> list[dict]:
@@ -127,7 +157,7 @@ def rules(words: list[dict]) -> list[dict]:
     # The headline owns the top band while it is up: a number card there is
     # what puts a yellow box over the speaker's face in the first seconds.
     title_end = 0.0
-    if TITLE:
+    if TITLE and HEADLINE != "off":
         title_end = round(min(DUR, TITLE_HOLD), 2)
         items.append({
             "type": "title", "start": 0.0, "end": title_end, "slot": "headline",
@@ -167,6 +197,95 @@ def rules(words: list[dict]) -> list[dict]:
         items.append({"type": "progress", "start": 0.0, "end": round(DUR, 2),
                       "slot": "progress", "color": ACCENT})
     return items
+
+
+# Short list of words nobody needs to double-check. Anything else that the
+# transcript only says once is worth a human glance before publishing.
+COMMON = frozenset("""
+about above after again against all almost alone along already also although
+always among another answer anyone anything around because become been before
+behind being believe below better between beyond body brain break breath
+bright bring build building built call called care carry case cause change
+check child choose clear close come comes coming confidence control could
+count course cover create daily dark day days deal deep done door doubt down
+drink drive drop during each early earth easy eat either else end enough even
+ever every everyone everything face fact fall family far fast fear feel feet
+few fight find fine fire first five focus follow food for found four free
+friend from front full gain gave get give given go goes going good got great
+grow had half hand happen happy hard has hate have hear heard heart help her
+here high him himself his hold home hope hour hours house how however huge
+idea if important improve into just keep kind know known land large last late
+later lead learn least leave left less let level life light like line listen
+little live long look lose lost lot love low made make making man many matter
+may maybe mean means meet mind minute minutes miss moment money month more
+most mother move much must myself name near need never new next night no none
+nor not nothing now number off often once one only open order other others
+our out over own pain part past pay people perhaps person place plan play
+point possible power practice prefer pretty probably problem proof proud pull
+push put question quick quiet quite raise rate reach read ready real really
+reason remember rest result return right rise room run said same save say says
+school see seem seen self sense set seven show side simple since six sleep
+slow small so some someone something sometimes soon sound speak spend stand
+start state stay step still stop story strong study such sure take talk tell
+ten than thank that their them then there these they thing things think third
+this those though thought three through time times today together told too
+took top toward town true trust truth try turn two under understand until up
+upon us use used very want war water way ways week well went were what when
+where whether which while white who whole why will win window wish with within
+without woman word words work world worry would write wrong year years yes yet
+you young your yourself
+""".split())
+
+
+def _near_common(word: str) -> str:
+    """A common word one edit away, if there is one ("quash" -> "squash")."""
+    if len(word) < 3:
+        return ""
+    for cand in COMMON:
+        if abs(len(cand) - len(word)) > 1:
+            continue
+        # one insertion, deletion or substitution
+        if len(cand) == len(word):
+            if sum(a != b for a, b in zip(cand, word)) == 1:
+                return cand
+        else:
+            short, long = (word, cand) if len(word) < len(cand) else (cand, word)
+            for i in range(len(long)):
+                if long[:i] + long[i + 1:] == short:
+                    return cand
+    return ""
+
+
+def proofread(items: list[dict], words: list[dict]) -> None:
+    """Flag graphic copy a human should check against the audio.
+
+    Two things go wrong. The planner can put a word on a card that nobody
+    said, and transcription can drop a letter ("squash" -> "quash") so the
+    card reads as something else. Both are reported on stderr and nothing is
+    changed: a short card is worth one glance, not a silent rewrite.
+    """
+    heard: dict[str, int] = {}
+    for w in words:
+        b = ct.bare(w.get("w", ""))
+        heard[b] = heard.get(b, 0) + 1
+
+    invented: list[str] = []
+    rare: list[str] = []
+    for it in items:
+        for word in re.findall(r"[A-Za-z][A-Za-z'\u2019-]+", str(it.get("text", ""))):
+            b = ct.bare(word)
+            if len(b) < 4 or b in COMMON or b in invented or b in rare:
+                continue
+            if b not in heard:
+                invented.append(word)
+            elif heard[b] == 1:
+                rare.append(word)
+    if invented:
+        print(f'graphics: check {", ".join(invented)} - not in the transcript; '
+              f'confirm the card matches the audio', file=sys.stderr)
+    if rare:
+        print(f'graphics: unusual word(s) in the copy: {", ".join(rare)} - '
+              f'heard once; confirm the spelling against the audio', file=sys.stderr)
 
 
 def prompt(words: list[dict], slot_names: list[str]) -> list[dict]:
@@ -268,6 +387,8 @@ def sanitize(items: list[dict], rects: dict[str, list[int]]) -> list[dict]:
         if it["type"] == "progress":
             item["start"], item["end"] = 0.0, round(DUR, 2)
         if it["type"] == "title":
+            if HEADLINE == "off":
+                continue
             item["slot"] = "headline"
         kept.append(item)
 
@@ -315,6 +436,8 @@ def main() -> None:
     if not items:
         items = sanitize(rules(words), rects)
         print(f"graphics: rules planned {len(items)} items", file=sys.stderr)
+
+    proofread(items, words)
 
     plan = {"version": 1, "duration": round(DUR, 3), "safe": SAFE,
             "slots": rects, "items": items}

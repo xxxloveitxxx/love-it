@@ -11,6 +11,9 @@ import json
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import caption_text as ct  # noqa: E402  (same directory, no package here)
+
 E = os.environ.get
 
 
@@ -37,8 +40,8 @@ MARGIN_L = int(f("MARGIN_L", "60"))
 MARGIN_R = int(f("MARGIN_R", "60"))
 UPPERCASE = f("UPPERCASE", "1") == "1"
 POP = float(f("POP_SCALE", "100"))  # active word scale in percent; >100 makes the line jiggle
-MAX_WORDS = int(f("WORDS_PER_PHRASE", "3"))
-MAX_CHARS = int(f("WORD_MAX_CHARS", "20"))
+MAX_WORDS = int(f("WORDS_PER_PHRASE", "6"))
+MAX_CHARS = int(f("WORD_MAX_CHARS", "24"))
 PAUSE = float(f("PHRASE_PAUSE", "0.35"))
 EMPH_S = float(f("EMPHASIS_START", "0") or 0)
 EMPH_E = float(f("EMPHASIS_END", "0") or 0)
@@ -64,35 +67,21 @@ def esc(text: str) -> str:
 
 
 def group(words: list[dict]) -> list[list[dict]]:
-    phrases, cur = [], []
-    for i, w in enumerate(words):
-        cur.append(w)
-        nxt = words[i + 1] if i + 1 < len(words) else None
-        chars = len(" ".join(x["w"] for x in cur))
-        stop = (
-            nxt is None
-            or len(cur) >= MAX_WORDS
-            or w["w"].endswith(SENT_END)
-            or (w["w"].endswith(CLAUSE_END) and len(cur) >= 2)
-            or (nxt["s"] - w["e"]) > PAUSE
-            or chars + 1 + len(nxt["w"]) > MAX_CHARS
-        )
-        if stop:
-            phrases.append(cur)
-            cur = []
-    return phrases
+    return ct.phrases(words, MAX_WORDS, MAX_CHARS, PAUSE)
 
 
 def fit_tag(texts: list[str], size: int) -> str:
-    """Shrink the font if the phrase would run past the safe width (no auto-wrap in WrapStyle 2)."""
+    """Shrink the font if the longest line would run past the safe width."""
     usable = OUT_W - MARGIN_L - MARGIN_R
-    width = len(" ".join(texts)) * size * 0.70  # ~ bold DejaVu capitals
+    longest = max(len(line) for line in ct.wrap_lines(texts, MAX_CHARS))
+    width = longest * size * 0.70  # ~ bold DejaVu capitals
     if width <= usable:
         return ""
     return f"{{\\fs{max(24, int(size * usable / width))}}}"
 
 
 def render_phrase(texts: list[str], active: int, hilite: str, base: str, size: int) -> str:
+    cut = ct.wrap_cut(texts, MAX_CHARS)
     parts = []
     for i, t in enumerate(texts):
         if i == active:
@@ -104,7 +93,10 @@ def render_phrase(texts: list[str], active: int, hilite: str, base: str, size: i
                 )
         else:
             parts.append(t)
-    return fit_tag(texts, size) + " ".join(parts)
+        if cut is not None and i + 1 == cut:
+            parts.append("\\N")
+    joined = " ".join(parts).replace(" \\N ", "\\N")
+    return fit_tag(texts, size) + joined
 
 
 def main() -> None:
@@ -112,6 +104,7 @@ def main() -> None:
     with open(src, encoding="utf-8") as fh:
         words = json.load(fh)
     words = [w for w in words if w.get("w", "").strip() and w["s"] < DUR and w["e"] > 0]
+    words = ct.normalize(words)
     for w in words:
         w["w"] = esc(w["w"].upper() if UPPERCASE else w["w"])
         w["s"] = max(0.0, w["s"])
@@ -160,10 +153,14 @@ def main() -> None:
         phrase_end = phrase[-1]["e"] + 0.2  # linger briefly after the last word
         if pi + 1 < len(phrases):
             phrase_end = min(phrase_end, phrases[pi + 1][0]["s"])  # never overlap the next phrase
+        # One keyword stays lit per group: the spoken word while it is a real
+        # word, otherwise the group's keyword, so "the" is never the yellow one.
+        key = ct.keyword_index(phrase)
         for i, w in enumerate(phrase):
             start = w["s"]
             end = phrase[i + 1]["s"] if i + 1 < len(phrase) else phrase_end
-            emit(start, min(end, DUR), texts, i)
+            active = i if not ct.is_stopword(phrase[i]["w"]) else key
+            emit(start, min(end, DUR), texts, active)
 
     with open(dst, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")

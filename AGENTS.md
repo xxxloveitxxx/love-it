@@ -23,11 +23,20 @@ GRAPHICS=1 EXPLAIN=1 bash make_short.sh
 `WHISPER_MODEL`, `WHISPER_BEAM`, `WHISPER_LANGUAGE` are the knobs. Timing on a
 4-core box: tiny/5 ≈ 20× realtime, tiny/1 ≈ 33×, base/1 ≈ 13×.
 
-`GRAPHICS_TITLE` puts the hook in the band above the speaker's head for the
-first seconds and keeps every other graphic out of that band; number cards go
-to the lower third, which is the part of a talking-head crop that is never a
-face. `PICK_SLACK` is how far past the target the picker may run to end on a
-finished sentence.
+`GRAPHICS_TITLE` puts the hook on screen for the first seconds and keeps every
+other graphic out of that band; number cards go to the lower third, which is
+the part of a talking-head crop that is never a face. `HEADLINE=auto` (the
+default) moves the hook above the head when the band would cover it, and down
+to the lower third when the crop leaves no room above; the face band comes from
+`auto_shots.py`, which writes `<AUTO_SHOTS_OUT>.faces.json`. `PICK_SLACK` is
+how far past the target the picker may run to end on a finished sentence.
+
+`scripts/caption_text.py` is the single source of truth for caption and
+overlay copy: it repairs split clock times ("9" ".30" "p.m." -> "9:30 p.m."),
+groups words into phrases that stay on screen together, picks the one keyword
+that goes yellow, and picks the money line for the punch-in. Both
+`words_to_ass.py` and `graphics_plan.py` import it, so a card cannot read
+differently from the caption under it.
 
 `scripts/auto_shots.py cuts.txt out.txt` needs `SRC START DUR BOX_X BOX_Y
 BOX_W BOX_H CROP_W` and reads `YUNET_MODEL` / `./yunet.onnx` for face
@@ -47,3 +56,11 @@ detection (falls back to Haar, which is much worse).
   log, and `pick.json` in the artifact, before believing the output.
 - Explainer takeovers are opaque and composited after the captions are burnt,
   so anything that has to survive a takeover is applied in that second pass.
+- The music bed and the whooshes are mixed in a third pass *after* the
+  explainer, so `MUSIC`/`SFX` cannot disturb the voice pass or the captions.
+  `MUSIC=off SFX=off` runs no pass at all.
+- `amix duration=first` takes its length from the first input, and an `asplit`
+  with an unconnected output truncates the whole render (0.5s of whoosh out of
+  an 18s short). Split the whoosh once, outside the per-span loop.
+- `set -u` is on: an array that is only filled inside a conditional
+  (`SFX_SPANS`) has to be initialised at the top.
