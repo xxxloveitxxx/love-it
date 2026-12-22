@@ -342,6 +342,46 @@ def ask_llm(cands: list[dict], target: float) -> dict | None:
     return None
 
 
+def ask_title(text: str) -> str:
+    """The hook for a clip that is the whole source.
+
+    Nothing is being chosen when the source is shorter than the target, but
+    the first frame still needs a line, so ask for one. Fails to "" and the
+    short simply renders without a headline card.
+    """
+    if not USE_LLM:
+        return ""
+    prompt = (
+        "Write the headline that sits on the first frame of a vertical short "
+        "cut from this transcript. Say what the viewer gets or what they are "
+        "doing wrong, in eight words at most, plain - not a teaser and not a "
+        "topic label.\n\n" + text
+        + '\nReply with JSON only: {"title": "headline"}'
+    )
+    body = json.dumps({
+        "model": MODEL,
+        "temperature": 0,
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {"role": "system", "content": "You reply with JSON only, no prose."},
+            {"role": "user", "content": prompt},
+        ],
+    }).encode()
+    req = urllib.request.Request(
+        f"{URL}/chat/completions", data=body, method="POST",
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {KEY}"})
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+            payload = json.load(resp)
+        content = payload["choices"][0]["message"]["content"]
+        content = re.sub(r"^```(?:json)?|```$", "", content.strip(), flags=re.M).strip()
+        data = json.loads(content[content.find("{"):])
+        return headline(data.get("title") or data.get("headline") or "")
+    except Exception as exc:  # noqa: BLE001
+        print(f"pick: headline request failed ({exc})", file=sys.stderr)
+        return ""
+
+
 def main() -> None:
     if len(sys.argv) < 3:
         raise SystemExit("usage: pick_moment.py words.json seconds [out.json]")
@@ -355,7 +395,8 @@ def main() -> None:
     total = words[-1]["e"] - words[0]["s"]
     if total <= target * (1 + TOL):
         result = {"start": words[0]["s"], "end": words[-1]["e"],
-                  "duration": total, "score": 0.0, "title": "",
+                  "duration": total, "score": 0.0,
+                  "title": ask_title(" ".join(w["w"] for w in words)),
                   "reason": "source is shorter than the target", "candidates": []}
         with open(dst, "w", encoding="utf-8") as fh:
             json.dump(result, fh, indent=1)
