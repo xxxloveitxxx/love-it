@@ -330,7 +330,7 @@ def main() -> None:
         "TRIM_SILENCE": "0",
         "AUTO_SHOTS": "1",
         "AUTO_SHOTS_OUT": str(clips / "shots.auto.txt"),
-        "GRAPHICS": "1",
+        "GRAPHICS": os.environ.get("GRAPHICS", "0"),
         "CAPTION_PRESET": os.environ.get("CAPTION_PRESET", "pop"),
         "GRAPHICS_OUT": str(clips / "graphics.json"),
         "GRAPHICS_TITLE": args.title,

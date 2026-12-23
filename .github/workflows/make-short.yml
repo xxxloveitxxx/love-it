@@ -22,7 +22,7 @@ name: Make podcast short
 #   CAPTION_PRESET    custom | clean | bold-yellow | tiktok | minimal | pop (pop)
 #   TRIM_SILENCE      cut dead air and fillers before rendering (1)
 #   MIN_PAUSE         pauses longer than this many seconds get cut (0.4)
-#   GRAPHICS          burn stat cards, callouts and a progress bar (1)
+#   GRAPHICS          burn the hook, callouts and progress bar (0; explainers stay on)
 #   GRAPHICS_LLM      let an LLM pick the moments instead of the rules (0)
 #   HEADLINE          keep the hook off the speaker's face: auto places it
 #                     above the head, or in the lower third when the crop is
@@ -73,7 +73,7 @@ env:
   CAPTION_PRESET: pop
   TRIM_SILENCE: "1"
   MIN_PAUSE: "0.4"
-  GRAPHICS: "1"
+  GRAPHICS: "0"
   GRAPHICS_SAFE: reels
   GRAPHICS_MAX: "6"
   GRAPHICS_LLM: "0"

@@ -16,22 +16,24 @@ workflow writes fallback defaults there in case selection fails.
 
 ```bash
 SRC=input.mp4 START=0 DUR=60 WORDS_JSON=words.json AUTO_SHOTS=1 \
-GRAPHICS=1 EXPLAIN=1 bash make_short.sh
+GRAPHICS=0 EXPLAIN=1 bash make_short.sh
 ```
 
 `scripts/transcribe.py in.wav out.srt` writes `out.words.json` next to the srt.
 `WHISPER_MODEL`, `WHISPER_BEAM`, `WHISPER_LANGUAGE` are the knobs. Timing on a
 4-core box: tiny/5 ≈ 20× realtime, tiny/1 ≈ 33×, base/1 ≈ 13×.
 
-`GRAPHICS_TITLE` puts the hook on screen for the first seconds and keeps every
-other graphic out of that band. The planner does not generate number/stat
-cards; the yellow box with black copy is gone from both renderers. It emits
-the hook, callouts, arrows and the optional progress bar only. `HEADLINE=auto`
-(the default) moves the hook above the head when the band would cover it, and
-down to the lower third when the crop leaves no room above; the face band
-comes from `auto_shots.py`, including a face-only pass for the low-res "both"
-layout. `PICK_SLACK` is how far past the target the picker may run to end on
-a finished sentence.
+Graphics overlays are off by default (`GRAPHICS=0`) and off in CI: no hook,
+callout cards, arrows or progress bar. Explainers are separate and stay on in
+CI (`EXPLAIN=1`), so the gauge/flowchart takeovers still cut in. Set
+`GRAPHICS=1` to restore the overlays. When enabled, `GRAPHICS_TITLE` puts the
+hook on screen for the first seconds and keeps every other graphic out of that
+band. The planner does not generate number/stat cards; the yellow box with
+black copy is gone from both renderers. `HEADLINE=auto` (the default) moves the
+hook above the head when the band would cover it, and down to the lower third
+when the crop leaves no room above; the face band comes from `auto_shots.py`,
+including a face-only pass for the low-res "both" layout. `PICK_SLACK` is how
+far past the target the picker may run to end on a finished sentence.
 
 `scripts/caption_text.py` is the single source of truth for caption and
 overlay copy: it repairs split clock times ("9" ".30" "p.m." -> "9:30 p.m."),
