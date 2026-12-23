@@ -81,7 +81,12 @@ jobs:
           curl -fL --retry 3 --retry-delay 2 "$SOURCE_URL" -o source-full.mp4
           ffprobe -v error -show_entries format=duration -of csv=p=0 source-full.mp4 > source-duration.txt
           CLIP_DUR="$(python -c 'import sys; print(min(40.0, float(sys.argv[1])))' "$(cat source-duration.txt)")"
-          python -c 'import sys; raise SystemExit("source video is too short") if float(sys.argv[1]) < 8 else None' "$CLIP_DUR"
+          python - "$CLIP_DUR" <<'PY'
+          import sys
+          duration = float(sys.argv[1])
+          if duration < 8:
+              raise SystemExit("source video is too short")
+          PY
           ffmpeg -y -nostdin -hide_banner -loglevel error \
             -ss 0 -i source-full.mp4 -t "$CLIP_DUR" \
             -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p \
