@@ -20,7 +20,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import caption_text as ct  # noqa: E402  (same directory, no package here)
 
-TYPES = ("stat", "callout", "arrow", "progress", "title")
+TYPES = ("callout", "arrow", "progress", "title")
 
 E = os.environ.get
 
@@ -228,18 +228,6 @@ def events(plan: dict) -> list[str]:
             emit(start, end,
                  f"\\pos({cx},{cy}){common}\\bord{OUTLINE}\\shad{SHADOW}"
                  f"\\4c&H000000&\\1c{color}{move}", body, HEADLINE_STYLE)
-            continue
-
-        if kind == "stat":
-            fill = ass_color(it.get("color", "#FFD400"))
-            size = text_size(it.get("text", ""), w, h, 0.72)
-            emit(start, end,
-                 f"\\an7\\pos({x},{y})\\p1\\bord0\\shad0\\1c{fill}{move}",
-                 rect(0, 0, w, h))
-            emit(start, end,
-                 f"\\an5\\pos({x + w // 2},{y + h // 2})\\fs{size}\\b1\\bord0\\shad0"
-                 f"\\1c&H000000&{move}",
-                 it.get("text", ""))
             continue
 
         if kind == "callout":

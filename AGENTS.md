@@ -24,17 +24,14 @@ GRAPHICS=1 EXPLAIN=1 bash make_short.sh
 4-core box: tiny/5 ≈ 20× realtime, tiny/1 ≈ 33×, base/1 ≈ 13×.
 
 `GRAPHICS_TITLE` puts the hook on screen for the first seconds and keeps every
-other graphic out of that band. Number cards are compact side tags in the
-lower third, not a full-width box across the chest: `graphics_plan.py` reads
-the per-shot face band that `auto_shots.py` writes (including a face-only pass
-for the low-res "both" layout), picks the side away from the face, and tucks
-the card below the chin when the face reaches the lower third. Only when there
-is no room above the captions does it lift the card above the face. The
-resolved rectangle is stored on each stat item as `rect`, so ffmpeg and
-Remotion use the same pixels. `HEADLINE=auto` (the default) moves the hook
-above the head when the band would cover it, and down to the lower third when
-the crop leaves no room above. `PICK_SLACK` is how far past the target the
-picker may run to end on a finished sentence.
+other graphic out of that band. The planner does not generate number/stat
+cards; the yellow box with black copy is gone from both renderers. It emits
+the hook, callouts, arrows and the optional progress bar only. `HEADLINE=auto`
+(the default) moves the hook above the head when the band would cover it, and
+down to the lower third when the crop leaves no room above; the face band
+comes from `auto_shots.py`, including a face-only pass for the low-res "both"
+layout. `PICK_SLACK` is how far past the target the picker may run to end on
+a finished sentence.
 
 `scripts/caption_text.py` is the single source of truth for caption and
 overlay copy: it repairs split clock times ("9" ".30" "p.m." -> "9:30 p.m."),
@@ -45,7 +42,7 @@ keyword that goes yellow, and picks the money line for the punch-in. Both
 `words_to_ass.py` and `graphics_plan.py` import it, so a card cannot read
 differently from the caption under it.
 
-`graphics_plan.py` proofreads every stat/callout card against the transcript
+`graphics_plan.py` proofreads every callout card against the transcript
 and rewrites one that carries a word nobody said, using the words actually
 spoken over that card, then logs `graphics: [transcript fallback] <old> -> <new>`.
 The editorial HOOK (`GRAPHICS_TITLE`) is not a transcript claim: on a mismatch
@@ -92,13 +89,12 @@ before the overlay/ASS pass):
     {"id","start","end","type":"graphic_takeover","graphic":"gauge|flowchart|stat","payload":{...},"pip":{"clip":"clips/seg_001.mp4","face":{...}}|null}
   ],
   "captions": [{"start","end","words":[{"text","highlight","start","end","stopword"}]}],
-  "cards": [{"id","start","end","text","kind":"hook|stat|callout","emphasis_word","placement","rect","tracking","shadow","transcript_fallback"}],
+  "cards": [{"id","start","end","text","kind":"hook|callout","emphasis_word","placement","rect","tracking","shadow","transcript_fallback"}],
   "proofreader_log": [...]
 }
 ```
 
-`cards[].rect` is the resolved safe rectangle, not the raw slot: stat cards
-carry their face-aware position on the item (`rect`) and both renderers use it.
+`cards[].rect` is the resolved safe rectangle and both renderers use it.
 Takeover segments carry the planner's scene in `payload` plus `title_lines`
 (and `text_lines` on flow steps and tree nodes). `emit_timeline.py` wraps
 those with the same DejaVu metrics as `explain_render.py`, so the canvas gets
