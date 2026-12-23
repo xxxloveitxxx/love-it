@@ -1,0 +1,214 @@
+---
+name: shorts-explainer-suite
+description: "Unified multi-style explainer production system for podcast Shorts and investigative mini-documentaries: transcript-grounded drawn diagrams, cinematic 3D map explainers, and Fern-inspired 3D noir dioramas, sharing one deterministic timeline, caption, audio, render and QA pipeline."
+---
+
+# Shorts Explainer Suite
+
+## Purpose
+
+Use one editorial and timing pipeline with multiple visual treatments. Do not maintain separate transcription, caption, audio-mastering, or delivery systems for each style.
+
+The suite has three visual profiles:
+
+1. **Drawn** — the existing Remotion explainer: gauges, flowcharts, timelines and stat visuals. This remains the production-ready default.
+2. **Map 3D** — the mixed-media map style: satellite/relief plates, tabletop blueprint maps, routes, aircraft and die-cut stickers, 3D hero props, and geographic set-pieces.
+3. **Noir 3D** — the investigative-documentary style: dark tactical maps, atmospheric architectural dioramas, faceless figures, evidence props, restrained dossier HUDs, and suspense-led camera work.
+
+Map 3D and Noir 3D are target render profiles, not a claim that their renderers are already available in the current Remotion project. Until their scene renderers are connected and pass CI, use the drawn renderer as the safe default. An explicit request for an unavailable 3D renderer must fail clearly rather than silently output a drawn video.
+
+## 1. Mode selection
+
+`EXPLAIN_MODE` accepts:
+
+- `drawn` — force the existing diagram renderer.
+- `auto` — recommend a profile from the title and transcript. If the recommendation is 3D and its renderer is not installed, record the recommendation and use the drawn fallback with an explicit log message.
+- `map3d` — force the geographic / mixed-media map renderer. Reject while that renderer is unavailable.
+- `noir3d` — force the investigative / noir renderer. Reject while that renderer is unavailable.
+
+Default: `drawn`, to preserve current output.
+
+### Automatic routing rules
+
+- Choose **Map 3D** when the story depends on geography, physical distance, territory, routes, ports, airports, coastlines, borders, terrain, infrastructure or the spatial relationship between places.
+- Choose **Noir 3D** when the story is primarily an investigation: fraud, espionage, covert operations, cyber incidents, corruption, surveillance, leaks, hidden systems or evidence reveals.
+- When both signals are strong, choose **Map 3D with a noir treatment**. The map carries spatial facts; noir lighting, dossier graphics and suspense pacing carry the investigative mood.
+- Choose **Drawn** for abstract concepts, processes, personal development, psychology, simple comparisons and step-by-step explanations that do not benefit from a real spatial world.
+- Never select a 3D profile only because the topic sounds dramatic. The chosen visuals must clarify the spoken claim.
+
+The mode classifier is a deterministic suggestion, not a fact checker. Editors can override `auto` with a deliberate mode after reviewing the transcript.
+
+## 2. Shared production contract
+
+The Python pipeline remains the editorial brain. It owns source selection, transcription, silence trimming, caption grouping, word timing, semantic claims, scene timing, and the timeline JSON. A visual renderer must not independently re-transcribe, re-time, or rewrite spoken claims.
+
+Shared stages:
+
+1. Resolve source and select the clip.
+2. Transcribe the selected window and preserve word-level timestamps.
+3. Apply one edit decision list for silence/filler trimming. Remap every word, caption, scene and SFX cue through the same EDL.
+4. Build a deterministic beat sheet from transcript evidence. Every scene label and number must be supported by the transcript or explicitly supplied source material.
+5. Select a visual profile (`drawn`, `map3d`, `noir3d`, or `map3d` with noir treatment).
+6. Render scenes against the same timeline.
+7. Apply shared captions, original voice audio or explicitly requested generated narration, music/SFX mixing and final mux.
+8. Inspect rendered frames and audio; fix defects before delivery.
+
+### Audio and narration rules
+
+- For podcast clips, preserve the speaker's original audio. Do not replace it with TTS just because a reference skill uses `edge-tts`.
+- For a newly authored documentary without source narration, TTS is an optional voice-generation path. When used, retain `WordBoundary` timestamps and map every beat to those word times.
+- Keep voice intelligible and foregrounded. The reference target is approximately −14 LUFS integrated, LRA ≤4 LU and true peak ≤−1 dBTP; measure the actual result instead of assuming the values.
+- Sound effects are motivated by a story event, not every cut. Use sparse impacts, room tone, telemetry, page/prop foley, and restrained low-frequency accents. Duck music under narration.
+
+### Timeline and renderer contract
+
+A renderer consumes one deterministic scene manifest containing:
+
+- canvas size, fps and final duration;
+- scene start/end and type;
+- scene-specific data and asset paths;
+- camera keyframes / easing;
+- subtitle-safe rectangles;
+- clip/voice offsets;
+- visual profile and treatment;
+- optional SFX/music event cues.
+
+All animation must be seek-safe: rendering frame `t` must not depend on which frame was rendered before it. Seed procedural variation; preload assets; clear/fill the frame every render; avoid wall-clock values and unseeded randomness. Verify forward and reverse seeking.
+
+The existing `timeline.json` remains the shared handoff. The Three.js renderer should produce scene clips or frame sequences that Remotion/FFmpeg can compose; it must not fork the caption or audio logic. Prefer rendered scene clips as inputs to the existing final compositor during the first integration, rather than replacing the working pipeline at once.
+
+## 3. Drawn profile — current production renderer
+
+Use for abstract or compact explanations:
+
+- gauges, batteries, tanks and counters for quantities or accumulation;
+- flowcharts for ordered changes or cause/effect;
+- trees for branching consequences;
+- bars for comparisons only when the transcript explicitly supplies values.
+
+Keep the current transcript-grounding and timing rules. Keep captions last in the layer stack and readable over the whole frame. Preserve the existing FFmpeg/Remotion duration-parity check and the face-aware PiP behavior.
+
+## 4. Map 3D profile — geography and spatial explanations
+
+Use three complementary scene families:
+
+### A. Satellite / relief map
+
+- Use a real, correctly located satellite or terrain plate. Do not invent coastlines, borders, roads, runways or geographic relationships.
+- Build a high-resolution relief surface with restrained displacement, natural satellite color, subtle bathymetry, soft atmospheric clouds and a vignette.
+- Use glowing markers, routes, boundary fills and callout lines only where they correspond to verified places or data.
+- Keep maps deep-focus. Do not add ink outlines to the 3D terrain.
+
+### B. Tabletop blueprint map
+
+- Place a raised map slab on a cobalt blueprint desk with a warm-white edge, restrained grid lines and a soft contact shadow.
+- Use camera tilt and shallow perspective to make the map feel physical.
+- Use color fills, routes, distances and location labels sparingly. Every label must be legible and grounded.
+
+### C. 3D rooms and hero-prop set-pieces
+
+- Use cutaway offices, ports, airport interiors or other environments only when the story calls for them.
+- Build one dominant prop per beat: aircraft, vehicle, passport, clock, schedule board, cargo container, token pile or magnifying glass.
+- Give props physical contact shadows, bevels, restrained PBR materials and motivated interaction. Shallow depth of field is for hero props, not map surfaces.
+- For aircraft and vehicles, align them with real surfaces (for example, a measured runway); do not float them over generic terrain.
+
+### Mixed-media layer order
+
+1. map / environment plate;
+2. geographic overlays, routes and data lines;
+3. 2D figures, photo cutouts or die-cut stickers with contact shadows;
+4. one hero text group or prop label;
+5. captions;
+6. light atmosphere, bloom and grain.
+
+Use white captions, one marker color per film, lime for money/value when needed, and red for danger/stamps. Keep the screen to one hero text group per beat plus captions. Remove decorative UI, repeated pills and micro-copy unless the information is essential.
+
+## 5. Noir 3D profile — investigative documentaries
+
+Use when the story is an investigation rather than a geography lesson:
+
+- Build uncluttered architectural dioramas: offices, server rooms, ports, city blocks, warehouses or covert facilities.
+- Use minimalist/faceless 3D figures with clear silhouettes, restrained gestures and matte clay/cloth materials. Avoid detailed character animation unless it advances the story.
+- Use dark tactical maps, satellite flyovers, route arcs, target rings and evidence/document callouts when supported by the story.
+- Use midnight-blue/slate shadows against warm amber, sodium-vapor or restrained crimson practical lights. Add subtle fog, rain/dust, selective bloom, shallow DOF on props, film grain and vignette. Keep shadow detail; never crush the image into unreadable black.
+- Use minimal dossier labels such as `LOCATION // DATE // FILE`. HUD elements must communicate a clue, time, place or evidence state; no decorative dashboard clutter.
+- Camera language is deliberate: slow creeping push-ins, overhead surveillance views, crane pull-backs, map-to-street match cuts and controlled reveal moves.
+- Pace the piece as a sequence of evidence reveals and escalating consequences. Use chapter structure for longer documentaries and a concise hook / reveal / synthesis for Shorts.
+
+## 6. Combined Map + Noir treatment
+
+When an investigative story depends on geography (shipping routes, borders, supply chains, strategic islands, infrastructure, conflict corridors), use Map 3D as the scene family and apply Noir 3D lighting, sound and dossier typography. Do not build two separate scenes when one tactical map with restrained noir treatment explains the beat.
+
+## 7. Format and caption policies
+
+- Default social short: 9:16, 1080×1920, 30 fps CFR.
+- Landscape documentary: 16:9, 1920×1080. Square is allowed only when requested.
+- Keep the user's target runtime. The source references include compact 38–42s explainers, longer 60–86s map stories and 90–120s investigative mini-documentaries; these are examples, not mandatory durations.
+- Drawn profile may retain the current pop-caption treatment (white text with one active yellow keyword).
+- Map 3D profile defaults to clean all-white captions at lower center, 1–2 lines, with strong outline/shadow and prop-safe placement.
+- Noir 3D profile defaults to restrained documentary subtitles, consistent size and safe-zone placement. Do not color individual subtitle words unless the selected project style explicitly requests it.
+- Captions are always the topmost readable layer and must not cover the key map/prop evidence.
+
+## 8. Camera, motion and transition rules
+
+- Every beat needs a motivated visual change: camera drift, route reveal, object action, layout change, lighting/grade shift or information reveal. Do not leave a static hero scene unchanged for long stretches.
+- Favor eased pushes, lateral drift, controlled orbits and measured crane moves. No arbitrary shake, whip-pan or crash zoom.
+- Use a soft-focus cut mask only when it improves continuity. No blanket whoosh on every edit.
+- Keep map plates deep-focus; use DOF on hero props / close-up dioramas only.
+- Use consistent camera coordinate conventions and store all keyframes in the deterministic scene manifest.
+
+## 9. QA gates — required before calling a renderer production-ready
+
+### Visual
+
+- Capture exact-resolution frames at every scene boundary, at the start/middle/end of each beat, and around every reveal or transition.
+- Build a contact sheet and inspect full-resolution crops of the most important map, character and prop shots.
+- No black/dead frames, clipped text, cropped faces, floating props, incorrect geography, subtitle collisions, unfilled rotated-map corners or stale pixels.
+- Verify readable highlights and shadow detail; the noir look must still be legible on a phone.
+- Check 3D camera framing and the whole shot, not just the first frame.
+
+### Technical
+
+- `vite build` succeeds; no console or WebGL errors.
+- Forward and reverse seeking at multiple timestamps produces the same visual state.
+- Rendered frame count, fps, resolution and duration match the timeline.
+- WebGL scenes are composited to a standard MP4/frame sequence before final delivery; do not depend on the viewer's machine having a GPU.
+- Final MP4 is H.264/yuv420p + AAC with `+faststart`; verify with `ffprobe`.
+
+### Audio
+
+- Measure integrated loudness, LRA and true peak after the final AAC encode.
+- Check that narration is clear, SFX do not mask words, no clicks or abrupt audio tails occur, and scene events line up with spoken words.
+
+### Regression protection
+
+- Keep a drawn-mode fixture in CI while developing the 3D renderers.
+- Compare output duration against the existing FFmpeg baseline (≤250 ms tolerance where frame rounding permits).
+- Test the mode router independently from the renderers.
+- Do not mark `map3d` or `noir3d` production-ready until each has a successful CI render artifact and inspected contact sheet.
+
+## 10. Implementation sequence
+
+1. **Consolidate the skill and router** — one canonical spec, deterministic profile classifier, tests, and explicit current capability status.
+2. **Add a Three.js/Vite scene-renderer package** — deterministic `setTime(t)` interface and headless Chrome capture, independent of the existing caption/audio pipeline.
+3. **Build Map 3D first** — real map plate inputs, terrain, route overlays, tabletop map, asset manifest and one reusable hero-prop scene.
+4. **Add Noir 3D scene families** — architectural dioramas, faceless figures, tactical maps, evidence props and noir lighting presets.
+5. **Connect render outputs to `timeline.json`** — preserve trimmed timestamps and compose scene clips with existing captions/audio.
+6. **Add CI fixtures and visual QA** — verify both 3D profiles before enabling them in automatic routing.
+
+## 11. Do not
+
+- Do not replace the existing drawn renderer before the 3D engines are proven.
+- Do not split transcription, captions, silence trimming, audio mixing or delivery into separate pipelines.
+- Do not use generated TTS over an existing speaker recording without an explicit request.
+- Do not invent geographic detail, numeric claims, evidence, dates or locations.
+- Do not add 3D complexity where a simple drawn diagram is clearer.
+- Do not make the map/room/hero prop look like a cartoon with ink outlines; reserve outlines for 2D cutouts/stickers.
+- Do not sacrifice mobile readability for atmospheric darkness or excessive HUD detail.
+- Do not call a render verified until its MP4 and representative frames have actually been inspected.
+
+## Sources combined
+
+- `3d-map-explainer` — mixed-media relief maps, tabletop map plates, stickers, 3D props, camera grammar, and visual/audio QA.
+- `fern_3d_documentary` — investigative story structure, noir dioramas, faceless 3D figures, tactical maps, dossier HUDs, and cinematic lighting.
+- Existing `openshorts` pipeline — transcript-grounded planning, trim-aware timestamps, Remotion composition, captions, original voice preservation, FFmpeg/Remotion parity and CI QA.
