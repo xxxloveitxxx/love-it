@@ -233,6 +233,23 @@ def load_takeovers(path: Path) -> list[dict]:
     return sorted(out, key=lambda s: s["start"])
 
 
+def load_visual_profile(path: Path) -> dict:
+    """Carry the chosen explainer profile into timeline.json for downstream renderers."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            plan = json.load(fh)
+        profile = plan.get("visual_profile")
+        if isinstance(profile, dict):
+            return profile
+    except (OSError, ValueError):
+        pass
+    return {
+        "requested": "drawn", "recommended": "drawn",
+        "treatment": "clean", "rendered": "drawn",
+        "reason": "legacy plan without profile metadata",
+    }
+
+
 def subtract(seg: dict, holes: list[dict]) -> list[dict]:
     pieces = [(seg["start"], seg["end"])]
     for hole in holes:
@@ -448,6 +465,7 @@ def main() -> None:
         "fonts": pipeline["fonts"],
         "audio": pipeline["audio"],
         "segments": segments,
+        "explainer_profile": load_visual_profile(Path(args.explain)),
         "captions": captions(words, pipeline["caption_grouping"]),
         "cards": cards,
         "proofreader_log": plan.get("proofreader_log", []),
@@ -462,6 +480,9 @@ def main() -> None:
     print(f"  {len(segments)} segments, {len(read_manifest(clips / 'manifest.tsv'))} clips")
     print(f"  {len(timeline['captions'])} caption cues")
     print(f"  {len(cards)} cards")
+    profile = timeline["explainer_profile"]
+    print(f"  explainer profile: {profile.get('recommended', 'drawn')} "
+          f"({profile.get('treatment', 'clean')}); rendered={profile.get('rendered', 'drawn')}")
     for card in hooks:
         print(f'  headline emphasis -> "{card.get("emphasis_word", "")}" '
               f'({card["text"]})')
