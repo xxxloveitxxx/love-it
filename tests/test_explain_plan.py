@@ -12,9 +12,9 @@ import explain_plan as ep  # noqa: E402
 
 def sample_words():
     sections = [
-        ("I saw a TED Talk years ago where a guy talked about how he learned how to play the guitar in 20 hours.", 7.68, 12.08),
-        ("complex tasks or seemingly complex tasks felt much more attainable.", 18.92, 28.00),
-        ("And that 20-hour mantra for me has just been like two days, two full days, two 10-hour days, fully focused.", 33.42, 39.05),
+        ("I saw a TED Talk years ago where a guy talked about how he learned how to play the guitar in 20 hours.", 5.55, 9.90),
+        ("complex tasks or seemingly complex tasks felt much more attainable.", 13.75, 20.00),
+        ("And that 20-hour mantra for me has just been like two days, two full days, two 10-hour days, fully focused.", 24.25, 29.05),
     ]
     words = []
     for sentence, start, end in sections:
@@ -53,6 +53,19 @@ class ExplainerFallbackTests(unittest.TestCase):
         self.assertIn("guitar", titles)
         self.assertIn("attainable", titles)
         self.assertIn("focused", titles)
+
+        gauge = next(s["scene"] for s in plan if s["scene"]["type"] == "fill")
+        mindset = next(s for s in plan if s["scene"]["title"].startswith("Complex"))
+        routine = next(s for s in plan if s["scene"]["title"].startswith("Two days"))
+        self.assertEqual(gauge["label"], "")
+        self.assertEqual(mindset["scene"]["kicker"], "MINDSET SHIFT")
+        self.assertGreaterEqual(
+            mindset["end"] - mindset["scene"]["steps"][-1]["at"], 1.0
+        )
+        self.assertEqual(len(routine["scene"]["steps"]), 2)
+        self.assertGreaterEqual(
+            routine["end"] - routine["scene"]["steps"][-1]["at"], 1.0
+        )
 
     def test_scenes_are_timed_and_do_not_overlap(self):
         words = sample_words()
