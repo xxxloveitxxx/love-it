@@ -116,9 +116,18 @@ uploads `short-baseline-ffmpeg` (the untouched `make_short.sh` render) next to
 `short-remotion`; local default stays `ffmpeg` until parity is proven. Run the
 canvas with `npm run render --prefix remotion -- --json timeline.json --out out.mp4`.
 
-When `EXPLAIN=1`, `emit_timeline.py` also asks `explain_plan.py` for the scene
-plan. The timeline branch exits before the Render section, so without this the
-canvas would see no takeovers. Python still decides every scene; Remotion only
+When `EXPLAIN=1`, `explain_plan.py` tries the configured OpenAI-compatible
+planner, then falls back to transcript-grounded rules if the key is missing, the
+request fails, or the model returns no usable scenes. The fallback recognises
+spoken time quantities, a complex-to-attainable shift, and explicit focused-work
+routines; it never invents numeric values. Set `EXPLAIN_FALLBACK=none` to
+disable it. `EXPLAIN_LLM_TIMEOUT` and `EXPLAIN_LLM_RETRIES` control the
+network retry budget.
+
+For `RENDERER=both`, the first FFmpeg pass writes `explain.json`. The later
+`emit_timeline.py` pass reuses that exact plan instead of calling the LLM
+again; this keeps the FFmpeg and Remotion versions in sync and avoids replacing
+a valid plan with an empty one. Python still decides every scene; Remotion only
 paints the payload.
 
 `scripts/auto_shots.py cuts.txt out.txt` needs `SRC START DUR BOX_X BOX_Y
