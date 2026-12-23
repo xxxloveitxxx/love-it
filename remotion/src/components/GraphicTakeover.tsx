@@ -72,6 +72,7 @@ export const GraphicTakeover: React.FC<{seg: GraphicTakeoverSegment}> = ({seg}) 
         <ThreeExplainer
           mode={seg.graphic}
           scene={scene}
+          spanStart={seg.start}
           treatment={String(scene.treatment || (seg.graphic === "noir3d" ? "noir" : "cinematic")) as "clean" | "cinematic" | "noir"}
         />
       ) : (
