@@ -7,8 +7,9 @@ type SceneProps = {
   mode: SceneMode;
   scene: Record<string, any>;
   treatment?: "clean" | "cinematic" | "noir";
+  spanStart?: number;
 };
-type SceneBundle = {scene: any; camera: any; update: (time: number) => void};
+type SceneBundle = {scene: any; camera: any; update: (time: number, progress?: number) => void};
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const colorAt = (height: number, dark: boolean) => {
@@ -159,8 +160,8 @@ function makeMapScene(width: number, height: number, treatment: string): SceneBu
 
   return {
     scene, camera,
-    update: (time: number) => {
-      const travel = (time * 0.055 + 0.08) % 1;
+    update: (time: number, progress = 0.5) => {
+      const travel = 0.04 + clamp01(progress) * 0.92;
       const point = route.getPointAt(travel);
       aircraft.position.copy(point);
       aircraft.position.y += 0.25 + Math.sin(time * 1.3) * 0.045;
@@ -296,7 +297,7 @@ function makeNoirScene(width: number, height: number): SceneBundle {
   };
 }
 
-export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "cinematic"}) => {
+export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "cinematic", spanStart = 0}) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<any>(null);
   const bundleRef = useRef<SceneBundle | null>(null);
@@ -349,18 +350,28 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
   useLayoutEffect(() => {
     const renderer = rendererRef.current, bundle = bundleRef.current;
     if (!renderer || !bundle) return;
-    bundle.update(frame / fps);
+    const localTime = spanStart + frame / fps;
+    const beats = Array.isArray(scene.steps) ? scene.steps : Array.isArray(scene.nodes) ? scene.nodes : [];
+    const visible = beats.filter((beat: any, index: number) => {
+      const at = Number(beat.at);
+      return Number.isFinite(at) && at > 0 ? localTime >= at : frame / fps >= (index + 1) * 0.8;
+    }).length;
+    const progress = beats.length ? Math.max(0.08, visible / beats.length) : clamp01(frame / fps / 6);
+    bundle.update(frame / fps, progress);
     renderer.render(bundle.scene, bundle.camera);
-  }, [frame, fps]);
+  }, [frame, fps, spanStart, scene]);
 
+  const localTime = spanStart + frame / fps;
   const kicker = String(scene.kicker || (mode === "map3d" ? "FIELD MAP" : "CASE FILE")).toUpperCase();
   const title = String(scene.title || (mode === "map3d" ? "A changing landscape" : "The evidence trail"));
   const titleLines = Array.isArray(scene.title_lines) ? scene.title_lines : [title];
-  const labels = Array.isArray(scene.steps)
-    ? scene.steps.map((step: any) => String(step.text || "")).filter(Boolean).slice(0, 2)
-    : Array.isArray(scene.nodes)
-      ? scene.nodes.map((node: any) => String(node.text || "")).filter(Boolean).slice(0, 2)
-      : [];
+  const beats = Array.isArray(scene.steps) ? scene.steps : Array.isArray(scene.nodes) ? scene.nodes : [];
+  const visibleBeats = beats.filter((beat: any, index: number) => {
+    const at = Number(beat.at);
+    return Number.isFinite(at) && at > 0 ? localTime >= at : frame / fps >= (index + 1) * 0.8;
+  });
+  const labels = visibleBeats.map((beat: any) => String(beat.text || "")).filter(Boolean).slice(-3);
+  const progress = beats.length ? Math.max(0.08, visibleBeats.length / beats.length) : clamp01(frame / fps / Math.max(1, (scene.duration || 6)));
 
   return (
     <div style={{position: "absolute", inset: 0, overflow: "hidden", background: mode === "map3d" ? "#073442" : "#080f1d"}}>
