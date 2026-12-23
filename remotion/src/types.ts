@@ -27,7 +27,7 @@ export type TalkingHeadSegment = {
   punch_in: PunchIn;
 };
 
-export type GraphicKind = "gauge" | "flowchart" | "stat";
+export type GraphicKind = "gauge" | "flowchart" | "stat" | "map3d" | "noir3d";
 
 export type GraphicTakeoverSegment = {
   id: string;
