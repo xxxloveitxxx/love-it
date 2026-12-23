@@ -1271,6 +1271,22 @@ if [[ -n "${TIMELINE_OUT:-}" ]]; then
     "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
         -ss "$START" -t "$DUR" -i "$SRC" -vn -c:a aac -b:a 192k "$CLIPS_DIR/voice.mp4"
 
+    # The canvas needs the explainer PLAN, not the rendered scenes, and this
+    # branch exits before Render would build it.
+    if [[ "$EXPLAIN" == "1" && -z "$EXPLAIN_PLAN" ]]; then
+        words_for_explain="${WORDS_JSON:-}"
+        if [[ -z "$words_for_explain" || ! -f "$words_for_explain" ]]; then
+            echo '[]' > "$TMP/explain_words.json"
+            words_for_explain="$TMP/explain_words.json"
+        fi
+        DUR="$DUR" EXPLAIN_LLM="$EXPLAIN_LLM" \
+        EXPLAIN_LLM_MODEL="$EXPLAIN_LLM_MODEL" \
+        EXPLAIN_LLM_BASE_URL="$EXPLAIN_LLM_BASE_URL" \
+        EXPLAIN_LLM_KEY="$EXPLAIN_LLM_KEY" EXPLAIN_SPANS="$EXPLAIN_SPANS" \
+        EXPLAIN_MIN="$EXPLAIN_MIN" EXPLAIN_MAX="$EXPLAIN_MAX" \
+            python3 "$SCRIPT_DIR/scripts/explain_plan.py" "$words_for_explain" "$EXPLAIN_OUT"
+    fi
+
     TIMELINE_OUT="$TIMELINE_OUT" CLIPS_DIR="$CLIPS_DIR" \
     MANIFEST="$timeline_manifest" PIPELINE_OUT="$CLIPS_DIR/pipeline.json" \
     SRC_PATH="$SRC" START="$START" DUR="$DUR" OUT_W="$OUT_W" OUT_H="$OUT_H" FPS="$FPS" \

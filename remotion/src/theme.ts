@@ -44,6 +44,35 @@ export function wrapText(text: string, maxChars: number): string[] {
   return lines.length ? lines : [""];
 }
 
+let measureCtx: CanvasRenderingContext2D | null = null;
+
+/** Pixel width of a run in the bundled face, for ffmpeg-identical wraps. */
+export function textWidth(text: string, size: number, weight = 700, family = "Inter"): number {
+  if (typeof document === "undefined") return text.length * size * 0.55;
+  if (!measureCtx) measureCtx = document.createElement("canvas").getContext("2d");
+  if (!measureCtx) return text.length * size * 0.55;
+  measureCtx.font = `${weight} ${size}px ${family}`;
+  return measureCtx.measureText(text).width;
+}
+
+/** Word-safe wrap against a measured pixel width. */
+export function wrapPx(text: string, size: number, maxWidth: number,
+                       weight = 700, family = "Inter"): string[] {
+  const lines: string[] = [];
+  let cur = "";
+  for (const word of String(text || "").split(/\s+/).filter(Boolean)) {
+    const trial = cur ? `${cur} ${word}` : word;
+    if (!cur || textWidth(trial, size, weight, family) <= maxWidth) {
+      cur = trial;
+    } else {
+      lines.push(cur);
+      cur = word;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines.length ? lines : [""];
+}
+
 /** Balanced two-line cut, matching caption_text.wrap_cut. */
 export function wrapCut(texts: string[], maxChars: number): number | null {
   if (texts.join(" ").length <= maxChars || texts.length < 2) return null;

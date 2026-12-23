@@ -80,12 +80,20 @@ before the overlay/ASS pass):
     "caption": {"family":"Inter","src":"fonts/Inter-Bold.ttf","tracking":-1,"font_scale":0.828,"size":80,"outline":4,"margin_v":480,"wrap_chars":24,"shadow":{"depth":2,"color":"#000000"}}
   },
   "audio": {"voice":"clips/voice.mp4","music":{"src":...,"gain_db":...,"duck":true},"sfx":true},
-  "segments": [{"id","start","end","type":"talking_head","clip":"clips/seg_001.mp4","face":{"box":[...],"active_speaker":"host|guest"},"punch_in":{...}|null}],
+  "segments": [
+    {"id","start","end","type":"talking_head","clip":"clips/seg_001.mp4","face":{"box":[...],"active_speaker":"host|guest"},"punch_in":{...}|null},
+    {"id","start","end","type":"graphic_takeover","graphic":"gauge|flowchart|stat","payload":{...},"pip":{"clip":"clips/seg_001.mp4","face":{...}}|null}
+  ],
   "captions": [{"start","end","words":[{"text","highlight","start","end","stopword"}]}],
   "cards": [{"id","start","end","text","kind":"hook|stat|callout","emphasis_word","placement","rect","tracking","shadow","transcript_fallback"}],
   "proofreader_log": [...]
 }
 ```
+
+Takeover segments carry the planner's scene in `payload` plus `title_lines`
+(and `text_lines` on flow steps and tree nodes). `emit_timeline.py` wraps
+those with the same DejaVu metrics as `explain_render.py`, so the canvas gets
+the ffmpeg line breaks instead of guessing with a character count.
 
 `font_scale` is the measured libass factor (ASS `FontSize` renders at ~0.828
 of a CSS pixel); both renderers apply it so the same JSON looks the same.
@@ -100,6 +108,11 @@ for the ffmpeg/ASS path, and serve the same file to React via `staticFile` and
 uploads `short-baseline-ffmpeg` (the untouched `make_short.sh` render) next to
 `short-remotion`; local default stays `ffmpeg` until parity is proven. Run the
 canvas with `npm run render --prefix remotion -- --json timeline.json --out out.mp4`.
+
+When `EXPLAIN=1`, `emit_timeline.py` also asks `explain_plan.py` for the scene
+plan. The timeline branch exits before the Render section, so without this the
+canvas would see no takeovers. Python still decides every scene; Remotion only
+paints the payload.
 
 `scripts/auto_shots.py cuts.txt out.txt` needs `SRC START DUR BOX_X BOX_Y
 BOX_W BOX_H CROP_W` and reads `YUNET_MODEL` / `./yunet.onnx` for face
@@ -117,8 +130,10 @@ detection (falls back to Haar, which is much worse).
   with `GITHUB_ENV` pointed at a temp file instead of waiting for CI.
 - Run is green ≠ selection worked. Check `SRC_TOTAL` / `PICK_START` in the
   log, and `pick.json` in the artifact, before believing the output.
-- Explainer takeovers are opaque and composited after the captions are burnt,
-  so anything that has to survive a takeover is applied in that second pass.
+- Explainer takeovers are opaque. ffmpeg composites them after the captions
+  are burnt, so captions sit on top; the React canvas renders scenes first and
+  captions last to match. The takeover PiP is a 669px square at x=205,y=96
+  scaled to 280px with an 8px accent border in both paths.
 - The music bed and the whooshes are mixed in a third pass *after* the
   explainer, so `MUSIC`/`SFX` cannot disturb the voice pass or the captions.
   `MUSIC=off SFX=off` runs no pass at all.

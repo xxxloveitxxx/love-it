@@ -1,7 +1,7 @@
 import React from "react";
 import {useCurrentFrame, useVideoConfig} from "remotion";
 import {motion} from "framer-motion";
-import {ACCENT, CARD, INK, MUTED, clamp01, lerp, smoothstep, wrapText} from "../theme";
+import {ACCENT, CARD, INK, MUTED, clamp01, lerp, smoothstep, wrapPx, wrapText} from "../theme";
 
 type Scene = {
   type?: string;
@@ -14,6 +14,7 @@ type Scene = {
   unit?: string;
   label?: string;
   hide_value?: boolean;
+  title_lines?: string[];
 };
 
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -21,12 +22,14 @@ const round = (v: number) => Math.round(v * 100) / 100;
 export const SceneHeader: React.FC<{scene: Scene; t: number}> = ({scene, t}) => {
   const kicker = (scene.kicker || "").toUpperCase();
   const title = scene.title || "";
-  const titleLines = wrapText(title, 18);
+  const titleLines = Array.isArray(scene.title_lines)
+    ? scene.title_lines
+    : wrapPx(title, 76, 660);
   const kick = clamp01(t / 0.25);
   const body = clamp01((t - 0.1) / 0.35);
   const grow = smoothstep((t - 0.15) / 0.5);
   return (
-    <div style={{position: "absolute", left: 72, top: 176, width: 760}}>
+    <div style={{position: "absolute", left: 72, top: 176, width: 660}}>
       {kicker ? (
         <div
           style={{
@@ -95,7 +98,7 @@ export const Gauge: React.FC<{scene: Scene; dur: number}> = ({scene, dur}) => {
   const display = top >= 5 || Math.abs(value) >= 10 ? `${Math.round(value)}` : value.toFixed(1);
 
   return (
-    <div style={{position: "absolute", inset: 0, background: "#0A0A0B"}}>
+    <div style={{position: "absolute", inset: 0}}>
       <SceneHeader scene={scene} t={t} />
       <svg width={1080} height={1920} style={{position: "absolute", inset: 0}}>
         {shape === "gauge" ? (

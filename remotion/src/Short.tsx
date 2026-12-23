@@ -40,17 +40,15 @@ export const Short: React.FC<ShortProps> = ({timeline}) => {
   return (
     <AbsoluteFill style={{background: "#000"}}>
       {ready
-        ? timeline.segments
-            .filter((seg) => seg.type === "talking_head")
-            .map((seg) => (
-              <Sequence
-                key={seg.id}
-                from={Math.round(seg.start * fps)}
-                durationInFrames={Math.max(1, Math.round((seg.end - seg.start) * fps))}
-              >
-                <TalkingHead seg={seg} />
-              </Sequence>
-            ))
+        ? timeline.segments.map((seg) => (
+            <Sequence
+              key={seg.id}
+              from={Math.round(seg.start * fps)}
+              durationInFrames={Math.max(1, Math.round((seg.end - seg.start) * fps))}
+            >
+              {seg.type === "talking_head" ? <TalkingHead seg={seg} /> : <GraphicTakeover seg={seg} />}
+            </Sequence>
+          ))
         : null}
 
       {ready
@@ -63,21 +61,6 @@ export const Short: React.FC<ShortProps> = ({timeline}) => {
               <Captions cue={cue} timeline={timeline} />
             </Sequence>
           ))
-        : null}
-
-      {/* Opaque takeovers sit above the captions, as in the ffmpeg pass. */}
-      {ready
-        ? timeline.segments
-            .filter((seg) => seg.type === "graphic_takeover")
-            .map((seg) => (
-              <Sequence
-                key={seg.id}
-                from={Math.round(seg.start * fps)}
-                durationInFrames={Math.max(1, Math.round((seg.end - seg.start) * fps))}
-              >
-                <GraphicTakeover seg={seg} />
-              </Sequence>
-            ))
         : null}
 
       {ready

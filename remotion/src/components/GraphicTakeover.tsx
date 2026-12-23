@@ -4,7 +4,8 @@ import type {GraphicTakeoverSegment} from "../types";
 import {Gauge} from "./Gauge";
 import {Flowchart} from "./Flowchart";
 import {PiP} from "./PiP";
-import {ACCENT, INK, clamp01, smoothstep, wrapText} from "../theme";
+import {ACCENT, INK, clamp01, smoothstep, wrapPx} from "../theme";
+import {SceneBg} from "./SceneBg";
 
 const StatBars: React.FC<{scene: Record<string, any>; spanStart: number; dur: number}> = ({scene, spanStart}) => {
   const frame = useCurrentFrame();
@@ -48,7 +49,7 @@ const StatBars: React.FC<{scene: Record<string, any>; spanStart: number; dur: nu
           width: 700,
         }}
       >
-        {wrapText(scene.title || "", 18).map((line, i) => (
+        {(Array.isArray(scene.title_lines) ? scene.title_lines : wrapPx(scene.title || "", 76, 660)).map((line, i) => (
           <div key={i}>{line}</div>
         ))}
         <div style={{marginTop: 22, height: 10, width: 132, background: ACCENT, borderRadius: 5}} />
@@ -65,7 +66,8 @@ export const GraphicTakeover: React.FC<{seg: GraphicTakeoverSegment}> = ({seg}) 
   const dur = seg.end - seg.start;
   const scene = seg.payload as Record<string, any>;
   return (
-    <div style={{position: "absolute", inset: 0, background: "#0A0A0B"}}>
+    <div style={{position: "absolute", inset: 0}}>
+      <SceneBg />
       {seg.graphic === "gauge" ? <Gauge scene={scene} dur={dur} /> : null}
       {seg.graphic === "flowchart" ? <Flowchart scene={scene} spanStart={seg.start} dur={dur} /> : null}
       {seg.graphic === "stat" ? <StatBars scene={scene} spanStart={seg.start} dur={dur} /> : null}

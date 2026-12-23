@@ -159,6 +159,36 @@ def read_manifest(path: Path) -> list[dict]:
     return rows
 
 
+def title_lines(text: str, size: int = 76, max_w: float = 660) -> list[str]:
+    """Wrap a takeover title with the same metrics as explain_render.py.
+
+    The ffmpeg scenes wrap with DejaVu Sans Bold at 76px inside 660px. Doing
+    the same here means the React canvas gets the line breaks already decided.
+    """
+    words, lines, cur = str(text or "").split(), [], ""
+    try:
+        from PIL import ImageFont
+        font = None
+        for path in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                     str(ROOT / "fonts" / "Inter-Bold.ttf")):
+            if Path(path).is_file():
+                font = ImageFont.truetype(path, size)
+                break
+        width = font.getlength if font else (lambda s: len(s) * size * 0.6)
+    except Exception:
+        width = lambda s: len(s) * size * 0.6
+    for word in words:
+        trial = f"{cur} {word}".strip()
+        if not cur or width(trial) <= max_w:
+            cur = trial
+        else:
+            lines.append(cur)
+            cur = word
+    if cur:
+        lines.append(cur)
+    return lines or [""]
+
+
 def map_graphic(kind: str, scene: dict) -> str:
     if kind in ("fill",):
         return "gauge"
@@ -181,11 +211,24 @@ def load_takeovers(path: Path) -> list[dict]:
     for span in plan.get("spans", []):
         scene = span.get("scene") or {}
         kind = str(scene.get("type", ""))
+        payload = dict(scene)
+        if payload.get("title"):
+            payload["title_lines"] = title_lines(str(payload["title"]))
+        if kind == "flow":
+            payload["steps"] = [
+                {**row, "text_lines": title_lines(str(row.get("text", "")), 50, 620)}
+                for row in (payload.get("steps") or []) if isinstance(row, dict)
+            ]
+        if kind == "tree":
+            payload["nodes"] = [
+                {**row, "text_lines": title_lines(str(row.get("text", "")), 46, 400)}
+                for row in (payload.get("nodes") or []) if isinstance(row, dict)
+            ]
         out.append({
             "start": round(float(span["start"]), 3),
             "end": round(float(span["end"]), 3),
             "graphic": map_graphic(kind, scene),
-            "payload": scene,
+            "payload": payload,
         })
     return sorted(out, key=lambda s: s["start"])
 

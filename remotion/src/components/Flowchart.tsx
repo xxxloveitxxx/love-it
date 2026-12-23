@@ -1,9 +1,9 @@
 import React from "react";
 import {useCurrentFrame, useVideoConfig} from "remotion";
-import {ACCENT, CARD, EDGE, INK, clamp01, smoothstep, wrapText} from "../theme";
+import {ACCENT, CARD, EDGE, INK, clamp01, smoothstep, wrapPx, wrapText} from "../theme";
 import {SceneHeader} from "./Gauge";
 
-type Row = {at?: number; text?: string; icon?: string};
+type Row = {at?: number; text?: string; icon?: string; text_lines?: string[]};
 type Scene = {
   type?: string;
   kicker?: string;
@@ -12,26 +12,97 @@ type Scene = {
   nodes?: Row[];
   center?: string;
   center_icon?: string;
+  title_lines?: string[];
 };
 
 const Icon: React.FC<{name?: string; size: number; color: string}> = ({name, size, color}) => {
-  const glyph: Record<string, string> = {
-    arrow: "→",
-    star: "★",
-    chart: "▮",
-    brain: "◉",
-    moon: "☾",
-    sun: "☀",
-    battery: "▭",
-    drop: "◍",
-    bolt: "⚡",
-    heart: "♥",
+  const n = (name || "star").toLowerCase();
+  const base = {
+    viewBox: "0 0 100 100",
+    width: size,
+    height: size,
+    fill: "none",
+    stroke: color,
+    strokeWidth: 8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
   };
-  return (
-    <div style={{fontSize: size, lineHeight: 1, color, fontFamily: "Inter", fontWeight: 700}}>
-      {glyph[name || "star"] || "★"}
-    </div>
-  );
+  switch (n) {
+    case "sun":
+      return (
+        <svg {...base}>
+          <circle cx="50" cy="50" r="17" />
+          {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
+            <line key={a} x1={50 + Math.cos((a * Math.PI) / 180) * 28} y1={50 + Math.sin((a * Math.PI) / 180) * 28}
+              x2={50 + Math.cos((a * Math.PI) / 180) * 40} y2={50 + Math.sin((a * Math.PI) / 180) * 40} />
+          ))}
+        </svg>
+      );
+    case "moon":
+      return <svg {...base}><path d="M64 16a36 36 0 1 0 0 68 38 38 0 0 1 0-68z" /></svg>;
+    case "bolt":
+      return <svg {...base}><polygon points="58,8 26,54 46,54 40,92 74,42 54,42" fill="none" stroke={color} strokeWidth={9} /></svg>;
+    case "battery":
+      return (
+        <svg {...base}>
+          <rect x="22" y="24" width="50" height="62" rx="6" />
+          <rect x="40" y="12" width="14" height="12" rx="3" fill={color} />
+          <rect x="28" y="46" width="38" height="34" rx="3" fill={color} stroke="none" />
+        </svg>
+      );
+    case "flame":
+      return <svg {...base}><path d="M50 8c14 20 24 28 24 45a24 24 0 0 1-48 0c0-12 7-20 13-28 3 8 6 10 11 12-2-10 0-20 0-29z" fill={color} stroke={color} /></svg>;
+    case "drop":
+      return <svg {...base}><path d="M50 8c12 20 26 34 26 50a26 26 0 0 1-52 0c0-16 14-30 26-50z" fill={color} stroke={color} /></svg>;
+    case "heart":
+      return <svg {...base}><path d="M50 86 20 58a20 20 0 0 1 28-28l2 3 2-3a20 20 0 0 1 28 28z" fill={color} stroke={color} /></svg>;
+    case "brain":
+      return (
+        <svg {...base}>
+          <path d="M50 20v60" />
+          <path d="M50 24c-4-10-20-10-22 0-10 2-12 16-4 22-6 10 4 22 14 18 4 6 12 4 12-2" />
+          <path d="M50 24c4-10 20-10 22 0 10 2 12 16 4 22 6 10-4 22-14 18-4 6-12 4-12-2" />
+        </svg>
+      );
+    case "check":
+      return <svg {...base}><polyline points="20,52 42,74 82,28" /></svg>;
+    case "cross":
+      return <svg {...base}><line x1="28" y1="28" x2="72" y2="72" /><line x1="72" y1="28" x2="28" y2="72" /></svg>;
+    case "dumbbell":
+      return (
+        <svg {...base}>
+          <line x1="32" y1="50" x2="68" y2="50" />
+          <rect x="16" y="34" width="12" height="32" rx="3" fill={color} stroke="none" />
+          <rect x="72" y="34" width="12" height="32" rx="3" fill={color} stroke="none" />
+        </svg>
+      );
+    case "chart":
+      return <svg {...base}><rect x="18" y="56" width="14" height="26" fill={color} stroke="none" /><rect x="43" y="36" width="14" height="46" fill={color} stroke="none" /><rect x="68" y="20" width="14" height="62" fill={color} stroke="none" /></svg>;
+    case "clock":
+      return <svg {...base}><circle cx="50" cy="50" r="36" /><line x1="50" y1="50" x2="50" y2="28" /><line x1="50" y1="50" x2="66" y2="58" /></svg>;
+    case "coffee":
+      return <svg {...base}><path d="M24 36h44v26a16 16 0 0 1-16 16H40a16 16 0 0 1-16-16z" /><path d="M68 42h8a10 10 0 0 1 0 20h-8" /></svg>;
+    case "bed":
+      return <svg {...base}><path d="M16 70V34m0 22h68v14" /><rect x="26" y="42" width="26" height="14" rx="4" fill={color} stroke="none" /></svg>;
+    case "phone":
+      return <svg {...base}><rect x="30" y="12" width="40" height="76" rx="8" /><line x1="44" y1="78" x2="56" y2="78" /></svg>;
+    case "eye":
+      return <svg {...base}><path d="M10 50c12-18 26-26 40-26s28 8 40 26c-12 18-26 26-40 26S22 68 10 50z" /><circle cx="50" cy="50" r="10" fill={color} stroke="none" /></svg>;
+    case "person":
+      return <svg {...base}><circle cx="50" cy="32" r="16" /><path d="M18 86c0-18 14-30 32-30s32 12 32 30" /></svg>;
+    case "zzz":
+      return <svg {...base}><path d="M20 28h22L20 52h24" /><path d="M54 10h18l-18 20h20" /></svg>;
+    case "weight":
+      return <svg {...base}><rect x="18" y="58" width="64" height="18" rx="6" /><path d="M38 58V42a12 12 0 0 1 24 0v16" /></svg>;
+    case "stomach":
+      return <svg {...base}><path d="M38 24c10 0 14 8 14 18 0 18 14 18 18 30 2 10-8 16-20 12-14-4-22-16-22-30 0-16 2-30 10-30z" /></svg>;
+    case "wave":
+      return <svg {...base}><path d="M10 54c10-14 18-14 26 0s16 14 26 0 14-14 24 0" /></svg>;
+    case "arrow":
+      return <svg {...base}><line x1="18" y1="50" x2="78" y2="50" /><polyline points="58,30 78,50 58,70" /></svg>;
+    default:
+      return <svg {...base}><polygon points="50,10 61,38 91,38 67,56 76,86 50,68 24,86 33,56 9,38 39,38" fill={color} stroke={color} /></svg>;
+  }
 };
 
 /** Nodes/edges drawn from the payload; a flow chain or a branching tree. */
@@ -122,7 +193,7 @@ export const Flowchart: React.FC<{scene: Scene; spanStart: number; dur: number}>
                   color: INK,
                 }}
               >
-                {wrapText(row.text || "", 16).map((line, k) => (
+                {(row.text_lines || wrapText(row.text || "", 16)).map((line, k) => (
                   <div key={k}>{line}</div>
                 ))}
               </div>
@@ -137,7 +208,7 @@ export const Flowchart: React.FC<{scene: Scene; spanStart: number; dur: number}>
   const gap = 86;
   const hgt = 220;
   return (
-    <div style={{position: "absolute", inset: 0, background: "#0A0A0B"}}>
+    <div style={{position: "absolute", inset: 0}}>
       <SceneHeader scene={scene} t={t} />
       {rows.map((row, i) => {
         const local = localOf(row, i);
@@ -181,7 +252,11 @@ export const Flowchart: React.FC<{scene: Scene; spanStart: number; dur: number}>
                   color: INK,
                 }}
               >
-                {row.text || ""}
+                <div>
+                  {(row.text_lines || wrapPx(row.text || "", 50, 620)).map((line, k) => (
+                    <div key={k}>{line}</div>
+                  ))}
+                </div>
               </div>
             </div>
             {i < rows.length - 1 ? (
