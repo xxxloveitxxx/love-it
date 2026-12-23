@@ -172,23 +172,30 @@ detection (falls back to Haar, which is much worse).
 ## Unified explainer profiles
 
 The canonical style and renderer specification is
-\`skills/shorts-explainer-suite/SKILL.md\`. It combines the mixed-media Map 3D
-reference, the Fern-inspired Noir 3D reference, and the current drawn Remotion
-explainer under one timeline / caption / audio pipeline.
+skills/shorts-explainer-suite/SKILL.md. It combines Map 3D, Fern-inspired Noir
+3D and the existing drawn Remotion explainer under one timeline, caption and
+audio pipeline.
 
-\`EXPLAIN_MODE=drawn|auto|map3d|noir3d\` controls routing. The safe workflow
-default is \`drawn\`. \`scripts/explainer_mode.py\` classifies the transcript
-deterministically; Map 3D plus investigative signals becomes a map with noir
-treatment. The selected recommendation is stored in \`explain.json\` and carried
-through as \`timeline.json.explainer_profile\`.
+EXPLAIN_MODE accepts drawn, auto, map3d and noir3d. The production workflow now
+uses auto. The deterministic classifier keeps abstract/personal-development
+topics drawn, geographic stories map-based, and investigations noir-styled.
+Geographic investigations use Map 3D with a noir treatment.
 
-**Current capability status matters:**
-- \`drawn\` is the only connected production renderer.
-- \`auto\` can recommend \`map3d\` or \`noir3d\`, but records a transparent drawn
-  fallback until the Three.js renderers are built and connected.
-- Explicit \`EXPLAIN_MODE=map3d\` or \`noir3d\` fails clearly while that renderer is
-  unavailable. Never silently label a drawn output as 3D.
+ThreeExplainer.tsx contains deterministic, frame-driven Three.js scenes:
+- Map 3D: procedural raised relief, coast ring, route, markers, aircraft and
+  atmospheric cloud drift. Terrain is illustrative unless source data supplies
+  verified geospatial locations; never imply the generated island is a real
+  map.
+- Noir 3D: atmospheric evidence-room diorama, server racks, faceless figures,
+  dossier props, investigative path and restrained red/blue lighting.
 
-The routing tests are in \`tests/test_explainer_mode.py\`. Do not enable a 3D
-profile in automatic production routing until it has its own successful CI
-render, inspected contact sheet, deterministic seek test and final MP4 QA.
+Both renderers consume the existing timeline and keep the podcast voice,
+captions and speaker PiP. The FFmpeg baseline intentionally falls back to its
+diagram artwork for 3D scene types; the Remotion render is the full 3D output.
+
+Run Python unit tests with:
+python3 -m unittest discover -s tests -p 'test_*.py' -v
+
+The e2e workflow renders both 3D smoke scenes and processes the Alex Hormozi
+fixture in automatic mode. Inspect the returned MP4 and contact sheets before
+calling a visual profile production-ready.
