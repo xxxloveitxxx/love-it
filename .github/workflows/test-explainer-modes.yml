@@ -1,0 +1,36 @@
+name: Explainer mode tests
+
+on:
+  push:
+    branches: [openshorts]
+    paths:
+      - "scripts/explainer_mode.py"
+      - "scripts/explain_plan.py"
+      - "scripts/emit_timeline.py"
+      - "tests/**"
+      - "remotion/src/types.ts"
+      - ".github/workflows/test-explainer-modes.yml"
+  pull_request:
+    branches: [openshorts]
+    paths:
+      - "scripts/explainer_mode.py"
+      - "scripts/explain_plan.py"
+      - "scripts/emit_timeline.py"
+      - "tests/**"
+      - "remotion/src/types.ts"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run explainer tests
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
