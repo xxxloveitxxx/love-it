@@ -430,7 +430,7 @@ def fallback_scenes(words: list[dict]) -> list[dict]:
         right = min(len(words) - 1, q["unit_index"] + 5)
         context = " ".join(norm(w["w"]) for w in words[left:right + 1])
         label = spoken_phrase(words, max(0, q["index"] - 2),
-                              min(len(words) - 1, q["unit_index"] + 3))[:MAX_TEXT]
+                              min(len(words) - 1, q["unit_index"] + 1))[:MAX_TEXT]
         value = f"{q['value']:g}"
         if "guitar" in context:
             title = f"Learn guitar in {value} {q['unit_label']}"
@@ -486,7 +486,9 @@ def fallback_scenes(words: list[dict]) -> list[dict]:
                    if q["unit"] == "h" and focused_i is not None
                    and q["index"] < focused_i]
     if day_claims and hour_claims:
-        day_q = day_claims[-1]
+        # Anchor the scene at the beginning of the routine, not the
+        # repeated "two" immediately before "10-hour days".
+        day_q = day_claims[0]
         hour_q = hour_claims[-1]
         start = max(0.5, float(words[day_q["index"]]["s"]) - 1.2)
         end = min(tail, float(words[focused_i]["e"]) + 0.15)
