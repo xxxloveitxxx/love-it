@@ -659,6 +659,19 @@ if [[ -z "$SHOTS" && "$AUTO_SHOTS" == "1" ]]; then
             "$(awk -v o="$OUT_H" -v c="$CROP_H" 'BEGIN { print o / c }')" "$MAX_UPSCALE" >&2
         printf '0.00 %s both\n' "$DUR" > "$AUTO_SHOTS_OUT"
         SHOTS="$AUTO_SHOTS_OUT"
+        # Framing does not need faces here, but the stat-card guard does.
+        # Reuse the same detector on a throwaway shot map (scene cuts keep
+        # the band per camera shot) and keep its face geometry next to the
+        # "both" map.
+        if ! detect_shots "$TMP/cuts.faces.txt"; then
+            printf '0.00 %s\n' "$DUR" > "$TMP/cuts.faces.txt"
+        fi
+        if SRC="$SRC" START="$START" DUR="$DUR" BOX_X="$BOX_X" BOX_Y="$BOX_Y" \
+           BOX_W="$BOX_W" BOX_H="$BOX_H" CROP_W="$CROP_W" FFMPEG="$FFMPEG" \
+           python3 "$SCRIPT_DIR/scripts/auto_shots.py" \
+               "$TMP/cuts.faces.txt" "$TMP/faces.detect.txt" 2>/dev/null; then
+            cp "$TMP/faces.detect.txt.faces.json" "${AUTO_SHOTS_OUT}.faces.json" 2>/dev/null || true
+        fi
     elif detect_shots "$TMP/cuts.txt" \
         && SRC="$SRC" START="$START" DUR="$DUR" BOX_X="$BOX_X" BOX_Y="$BOX_Y" BOX_W="$BOX_W" BOX_H="$BOX_H" \
            CROP_W="$CROP_W" FFMPEG="$FFMPEG" python3 "$SCRIPT_DIR/scripts/auto_shots.py" "$TMP/cuts.txt" "$AUTO_SHOTS_OUT"; then
@@ -676,10 +689,14 @@ fi
 FACE_TOP=0
 FACE_CX_OUT=0
 FACE_CY_OUT=0
+FACE_CX=$(( OUT_W / 2 ))
+FACE_BOTTOM=0
 face_file="${AUTO_SHOTS_OUT}.faces.json"
 if [[ -f "$face_file" ]]; then
     face_out=$(BOX_Y="$BOX_Y" CROP_Y="$CROP_Y" CROP_W="$CROP_W" CROP_H="$CROP_H" \
+        BOX_W="$BOX_W" BOX_H="$BOX_H" \
         OUT_W="$OUT_W" OUT_H="$OUT_H" SCRIPT_DIR="$SCRIPT_DIR" \
+        FACES_OUT="${AUTO_SHOTS_OUT}.faces.out.json" \
         python3 - "$face_file" "$GRAPHICS_TITLE_HOLD" "$AUTO_SHOTS_OUT" \
         "${EMPHASIS_START:-}" "${EMPHASIS_END:-}" <<'PY' || true
 import json, os, sys
@@ -698,10 +715,27 @@ crop_h = max(1.0, float(os.environ["CROP_H"]))
 crop_w = max(1.0, float(os.environ["CROP_W"]))
 out_h = int(os.environ["OUT_H"])
 out_w = int(os.environ["OUT_W"])
+box_w = max(1.0, float(os.environ["BOX_W"]))
+box_h = max(1.0, float(os.environ["BOX_H"]))
+both_scale = min(out_w / box_w, out_h / box_h)
+both_x = (out_w - box_w * both_scale) / 2
+both_y = (out_h - box_h * both_scale) / 2
 
 
 def to_out_y(v):
     return max(0, min(out_h, int(round((v - crop_y) * out_h / crop_h))))
+
+
+def to_out_any_x(cx, x):
+    if x is None:  # "both": the picture is fitted, not cropped
+        return both_x + cx * both_scale
+    return (cx - x) * out_w / crop_w
+
+
+def to_out_any_y(v, x):
+    if x is None:
+        return both_y + v * both_scale
+    return (v - crop_y) * out_h / crop_h
 
 
 def shot_x(t):
@@ -726,7 +760,13 @@ def shot_x(t):
 
 head = [s for s in shots if float(s["a"]) < hold]
 if head:
-    print(to_out_y(min(float(s["top"]) for s in head)))
+    tops = []
+    for s in head:
+        x = shot_x((float(s["a"]) + float(s["b"])) / 2)
+        tops.append(to_out_any_y(float(s["top"]), x))
+    print(int(round(min(tops))))
+else:
+    print(0)
 
 if es is not None:
     row = next((s for s in shots if float(s["a"]) - 1e-6 <= es < float(s["b"])), None)
@@ -734,6 +774,32 @@ if es is not None:
     if row is not None and x is not None:
         ecx = int(round((float(row["cx"]) - x) * out_w / crop_w))
         print(max(0, min(out_w, ecx)), to_out_y(float(row["cy"])))
+    else:
+        print(0, 0)
+else:
+    print(0, 0)
+
+# Whole-clip face box for the stat-card guard. Its bottom decides whether
+# the face reaches the lower-third; its centre picks the clear side.
+rows = []
+for s in shots:
+    x = shot_x((float(s["a"]) + float(s["b"])) / 2)
+    rows.append({
+        "a": float(s["a"]), "b": float(s["b"]),
+        "top": to_out_any_y(float(s["top"]), x),
+        "bottom": to_out_any_y(float(s["bottom"]), x),
+        "cx": to_out_any_x(float(s["cx"]), x),
+    })
+if rows:
+    xs = sorted(r["cx"] for r in rows)
+    print(int(round(xs[len(xs) // 2])),
+          max(0, min(out_h, int(round(max(r["bottom"] for r in rows))))))
+    faces_out = os.environ.get("FACES_OUT")
+    if faces_out:
+        with open(faces_out, "w") as fh:
+            json.dump({"shots": rows}, fh, indent=1)
+else:
+    print(0, 0)
 PY
 )
     if [[ -n "$face_out" ]]; then
@@ -742,6 +808,10 @@ PY
         if [[ -n "$(sed -n '2p' <<< "$face_out")" ]]; then
             read -r FACE_CX_OUT FACE_CY_OUT <<< "$(sed -n '2p' <<< "$face_out")"
             printf 'face centre (punch-in): %s,%s\n' "$FACE_CX_OUT" "$FACE_CY_OUT" >&2
+        fi
+        if [[ -n "$(sed -n '3p' <<< "$face_out")" ]]; then
+            read -r FACE_CX FACE_BOTTOM <<< "$(sed -n '3p' <<< "$face_out")"
+            printf 'face box (stat-card guard): cx=%s bottom=%s\n' "$FACE_CX" "$FACE_BOTTOM" >&2
         fi
     fi
 fi
@@ -1057,6 +1127,8 @@ if [[ "$GRAPHICS" == "1" ]]; then
         GRAPHICS_LLM_KEY="$GRAPHICS_LLM_KEY" \
         GRAPHICS_TITLE="$GRAPHICS_TITLE" GRAPHICS_TITLE_HOLD="$GRAPHICS_TITLE_HOLD" \
         HEADLINE="$HEADLINE" FACE_TOP="$FACE_TOP" FACE_MARGIN_PX="$FACE_MARGIN_PX" \
+        FACE_CX="$FACE_CX" FACE_BOTTOM="$FACE_BOTTOM" \
+        FACES_PATH="${AUTO_SHOTS_OUT}.faces.out.json" \
         HEADLINE_FONT_SANS="$HEADLINE_FONT_SANS" HEADLINE_HAND_FONT="$HEADLINE_HAND_FONT" \
         HEADLINE_KEYWORD="$HEADLINE_KEYWORD" HEADLINE_TRACKING="$HEADLINE_TRACKING" \
         HEADLINE_SHADOW="$HEADLINE_SHADOW" HEADLINE_OUTLINE="$HEADLINE_OUTLINE" \

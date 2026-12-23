@@ -32,6 +32,46 @@ _CLOCK = re.compile(r"^(\d{1,2})[.:](\d{2})$")
 _AMPM = ("am", "pm", "a.m.", "p.m.", "a.m", "p.m")
 _FRAGMENT = re.compile(r"^[.,:;!?]$")
 
+# Whisper splits a word into what it thinks it heard. "inaction" becomes
+# "an action", which reads as a different claim. Keys are lowercase word
+# tuples and include just enough right-hand context to avoid touching the
+# legitimate phrase ("an action movie"). Values are the corrected words.
+CONFUSIONS: dict[tuple[str, ...], tuple[str, ...]] = {
+    ("an", "action", "than"): ("inaction", "than"),
+    ("an", "action", "then"): ("inaction", "then"),
+}
+_MAX_CONFUSION = max(len(key) for key in CONFUSIONS)
+
+
+def apply_confusions(words: list[dict]) -> list[dict]:
+    """Merge split homophones, keeping the matched span's timing.
+
+    The replacement words share the first token's start and the last token's
+    end, so the caption still changes when the audio says the phrase.
+    """
+    out: list[dict] = []
+    i = 0
+    while i < len(words):
+        hit: tuple[int, tuple[str, ...]] | None = None
+        for n in range(min(_MAX_CONFUSION, len(words) - i), 1, -1):
+            key = tuple(bare(w.get("w", "")) for w in words[i:i + n])
+            if key in CONFUSIONS:
+                hit = (n, CONFUSIONS[key])
+                break
+        if hit is None:
+            out.append(words[i])
+            i += 1
+            continue
+        n, replacement = hit
+        start = float(words[i].get("s", 0) or 0)
+        end = float(words[i + n - 1].get("e", start) or start)
+        step = (end - start) / len(replacement)
+        for j, text in enumerate(replacement):
+            out.append({"w": text, "s": round(start + j * step, 3),
+                        "e": round(start + (j + 1) * step, 3)})
+        i += n
+    return out
+
 
 def _is_clockish(text: str) -> bool:
     m = _CLOCK.match(text.strip(".,;:!?"))
@@ -80,7 +120,7 @@ def normalize(words: list[dict]) -> list[dict]:
         w["w"] = text
         out.append(w)
         i += 1
-    return out
+    return apply_confusions(out)
 
 
 def clean_text(text: str) -> str:

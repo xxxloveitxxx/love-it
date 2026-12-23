@@ -61,6 +61,26 @@ MIN_HOLD = float(f("GRAPHICS_MIN_HOLD", "4"))
 HEADLINE = f("HEADLINE", "auto").strip().lower()
 FACE_TOP = int(f("FACE_TOP", "0") or 0)
 FACE_MARGIN = int(f("FACE_MARGIN_PX", "28"))
+# Whole-clip summary for the default stat slot; per-shot bands refine it.
+FACE_CX = int(f("FACE_CX", str(OUT_W // 2)) or OUT_W // 2)
+FACE_BOTTOM = int(f("FACE_BOTTOM", "0") or 0)
+FACES_PATH = f("FACES_PATH", "")
+CAPTION_TOP = OUT_H - MARGIN_V - 220
+
+_FACES: list[dict] = []
+if FACES_PATH and os.path.isfile(FACES_PATH):
+    try:
+        with open(FACES_PATH, encoding="utf-8") as _fh:
+            _FACES = json.load(_fh).get("shots") or []
+    except (OSError, ValueError):
+        _FACES = []
+
+
+def face_at(t: float) -> dict | None:
+    for row in _FACES:
+        if float(row["a"]) - 1e-6 <= t < float(row["b"]):
+            return row
+    return None
 
 # The headline is one clean sans line with a single handwritten, yellow word.
 # Every default here is the Phase-0 look, so the Remotion canvas reproduces
@@ -105,14 +125,24 @@ def slots() -> dict[str, list[int]]:
     h = int(OUT_H * 0.10)
     side = min(int(OUT_W * 0.38), x1 - x0)
     # Captions are bottom-anchored at MARGIN_V; keep graphics clear of them.
-    caption_top = OUT_H - MARGIN_V - 220
+    caption_top = CAPTION_TOP
     lower_h = h
     lower_y = min(caption_top - 20 - lower_h, y1 - lower_h)
+    # Stat cards are compact side tags, not a full-width box across the
+    # chest. They sit at the bottom of the safe area, above the caption
+    # band, and move to the side away from the face/mic.
+    stat_w = min(int(OUT_W * 0.30), x1 - x0)
+    stat_h = min(int(OUT_H * 0.075), 150)
+    stat_y = max(y0, min(caption_top - 24 - stat_h, y1 - stat_h))
+    face_in_band = FACE_BOTTOM >= stat_y - FACE_MARGIN
+    stat_left = FACE_CX <= 0 or (FACE_CX >= OUT_W // 2 if face_in_band else True)
+    stat_x = x0 if stat_left else x1 - stat_w
     head_h = int(OUT_H * 0.105)
     top = int(OUT_H * 0.045)
     head_y = headline_y(top, head_h, lower_y)
     return {
         "headline": [x0, head_y, x1 - x0, head_h],
+        "stat": [stat_x, stat_y, stat_w, stat_h],
         "top-left": [x0, y0, w, h],
         "top-center": [(OUT_W - w) // 2, y0, w, h],
         "top-right": [x1 - w, y0, w, h],
@@ -120,6 +150,36 @@ def slots() -> dict[str, list[int]]:
         "mid-right": [x1 - side, int(OUT_H * 0.30), side, h],
         "lower-third": [x0 + int(OUT_W * 0.06), max(y0, lower_y), int(OUT_W * 0.56), lower_h],
     }
+
+
+def guarded_stat(base: list[int], x0: int, x1: int, y0: int,
+                 caption_top: int, t: float) -> list[int]:
+    """Keep a stat card on the side away from the face.
+
+    A face that reaches the lower third has no room at the original height.
+    A centred close-up has body on both sides, so it goes above the head;
+    a side face leaves room below the chin, with above-head as the fallback.
+    """
+    x, y, w, h = base
+    face = face_at(t)
+    if face:
+        x = x0 if float(face["cx"]) >= OUT_W / 2 else x1 - w
+        bottom = float(face["bottom"])
+        if bottom >= y - FACE_MARGIN:
+            above = int(round(float(face["top"]))) - FACE_MARGIN - h
+            central = OUT_W * 0.38 <= float(face["cx"]) <= OUT_W * 0.62
+            if central and above >= y0:
+                # A centred close-up leaves body on both sides; only the
+                # band above the head is clear, not the chest.
+                y = above
+            else:
+                below = int(round(bottom)) + 20
+                room = caption_top - 8 - below
+                if room >= 72:
+                    y, h = below, min(h, room)
+                elif above >= y0:
+                    y = above
+    return [int(x), int(y), int(w), int(h)]
 
 
 def headline_y(top: int, head_h: int, lower_y: int) -> int:
@@ -197,11 +257,9 @@ def load_words(path: str) -> list[dict]:
 def rules(words: list[dict]) -> list[dict]:
     items: list[dict] = []
     units = {"%", "x", "k", "billion", "million", "thousand", "percent", "dollars", "usd"}
-    # Not the top corners: a vertical crop of a talking head puts the head
-    # there, and a yellow card across the speaker's forehead is what the
-    # reviews keep picking on. The lower third is the part of the frame that
-    # is reliably just shirt and microphone.
-    sides = ["lower-third"]
+    # The compact "stat" slot is the guarded lower-third: bottom of the
+    # safe area, above the captions, on the side away from the face.
+    sides = ["stat"]
 
     # The headline owns the top band while it is up: a number card there is
     # what puts a yellow box over the speaker's face in the first seconds.
@@ -484,6 +542,8 @@ def sanitize(items: list[dict], rects: dict[str, list[int]]) -> list[dict]:
             continue
         item = {"type": it["type"], "start": round(start, 2), "end": round(end, 2),
                 "slot": slot, "text": text}
+        if it["type"] == "stat":
+            item["slot"] = "stat"
         for key in ("color", "accent", "motion"):
             if isinstance(it.get(key), str) and it[key].strip():
                 item[key] = it[key].strip()
@@ -558,6 +618,18 @@ def main() -> None:
         print(f"graphics: rules planned {len(items)} items", file=sys.stderr)
 
     proof_log = proofread(items, words)
+    stat_rect = rects.get("stat")
+    stats = [i for i in items if i.get("type") == "stat"]
+    if stat_rect and stats:
+        left, right, top, _bottom = SAFE_AREAS.get(SAFE, SAFE_AREAS["reels"])
+        x0, x1 = int(OUT_W * left), int(OUT_W * (1 - right))
+        y0 = int(OUT_H * top)
+        for item in stats:
+            item["rect"] = guarded_stat(
+                stat_rect, x0, x1, y0, CAPTION_TOP,
+                (float(item["start"]) + float(item["end"])) / 2)
+        print(f"graphics: stat cards -> {[(i['text'], i['rect']) for i in stats]}",
+              file=sys.stderr)
     hook = next((i for i in items if i.get("type") == "title"), None)
     if hook is not None:
         word = hook.get("emphasis_word") or ""

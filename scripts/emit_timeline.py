@@ -256,7 +256,7 @@ def cards_from_plan(plan: dict, caption_shadow: dict) -> list[dict]:
         kind = item.get("type")
         if kind == "progress":
             continue
-        rect = slots.get(item.get("slot")) or [0, 0, 1080, 1920]
+        rect = item.get("rect") or slots.get(item.get("slot")) or [0, 0, 1080, 1920]
         card = {
             "id": f"card_{len(cards)}",
             "start": float(item.get("start", 0)),

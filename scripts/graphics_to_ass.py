@@ -173,7 +173,7 @@ def events(plan: dict) -> list[str]:
 
         if slot not in slots:
             continue
-        x, y, w, h = slots[slot]
+        x, y, w, h = it.get("rect") or slots[slot]
 
         if kind == "arrow":
             fill = ass_color(it.get("color", "#FFD400"))

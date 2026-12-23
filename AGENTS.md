@@ -24,17 +24,24 @@ GRAPHICS=1 EXPLAIN=1 bash make_short.sh
 4-core box: tiny/5 ≈ 20× realtime, tiny/1 ≈ 33×, base/1 ≈ 13×.
 
 `GRAPHICS_TITLE` puts the hook on screen for the first seconds and keeps every
-other graphic out of that band; number cards go to the lower third, which is
-the part of a talking-head crop that is never a face. `HEADLINE=auto` (the
-default) moves the hook above the head when the band would cover it, and down
-to the lower third when the crop leaves no room above; the face band comes from
-`auto_shots.py`, which writes `<AUTO_SHOTS_OUT>.faces.json`. `PICK_SLACK` is
-how far past the target the picker may run to end on a finished sentence.
+other graphic out of that band. Number cards are compact side tags in the
+lower third, not a full-width box across the chest: `graphics_plan.py` reads
+the per-shot face band that `auto_shots.py` writes (including a face-only pass
+for the low-res "both" layout), picks the side away from the face, and tucks
+the card below the chin when the face reaches the lower third. Only when there
+is no room above the captions does it lift the card above the face. The
+resolved rectangle is stored on each stat item as `rect`, so ffmpeg and
+Remotion use the same pixels. `HEADLINE=auto` (the default) moves the hook
+above the head when the band would cover it, and down to the lower third when
+the crop leaves no room above. `PICK_SLACK` is how far past the target the
+picker may run to end on a finished sentence.
 
 `scripts/caption_text.py` is the single source of truth for caption and
 overlay copy: it repairs split clock times ("9" ".30" "p.m." -> "9:30 p.m."),
-groups words into phrases that stay on screen together, picks the one keyword
-that goes yellow, and picks the money line for the punch-in. Both
+merges split homophones from its `CONFUSIONS` table (with context, so
+"an action than" becomes "inaction than" but "an action movie" is left
+alone), groups words into phrases that stay on screen together, picks the one
+keyword that goes yellow, and picks the money line for the punch-in. Both
 `words_to_ass.py` and `graphics_plan.py` import it, so a card cannot read
 differently from the caption under it.
 
@@ -90,6 +97,8 @@ before the overlay/ASS pass):
 }
 ```
 
+`cards[].rect` is the resolved safe rectangle, not the raw slot: stat cards
+carry their face-aware position on the item (`rect`) and both renderers use it.
 Takeover segments carry the planner's scene in `payload` plus `title_lines`
 (and `text_lines` on flow steps and tree nodes). `emit_timeline.py` wraps
 those with the same DejaVu metrics as `explain_render.py`, so the canvas gets
