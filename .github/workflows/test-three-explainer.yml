@@ -152,8 +152,8 @@ jobs:
           print("canvas:", t["canvas"])
           print("segments:", len(t["segments"]), "captions:", len(t["captions"]))
           assert t["canvas"]["duration_s"] > 5
-          assert t["explainer_profile"]["recommended"] == "drawn", \
-              "The supplied skill-building video should stay in the drawn profile."
+          assert t["explainer_profile"]["recommended"] == "map3d", \
+              "The supplied skill-building video should use explanatory 3D scenes."
           PY
 
       - name: Render the supplied video with the selected explainer mode
