@@ -705,7 +705,10 @@ _BG: Image.Image | None = None
 def draw_scene(scene: dict, t: float, dur: float) -> Image.Image:
     global _BG
     img = Image.new("RGBA", (CW, CH), (0, 0, 0, 0))
-    fn = SCENES.get(str(scene.get("type", "")).lower(), scene_tree)
+    # Three.js profiles are rendered in Remotion; the FFmpeg preview still needs
+    # a meaningful 2D semantic fallback instead of silently drawing an empty tree.
+    semantic_kind = scene.get("semantic_type") or scene.get("type", "")
+    fn = SCENES.get(str(semantic_kind).lower(), scene_tree)
     fn(img, scene, t, dur)
     small = img.resize((W, H), Image.BILINEAR) if SS != 1 else img
     if _BG is None:
