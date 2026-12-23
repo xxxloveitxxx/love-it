@@ -59,7 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install "static-ffmpeg==3.0"
-          python - <<'PY' >> "$GITHUB_PATH"
+          python - <<'PY' > "$RUNNER_TEMP/ffmpeg-paths.txt"
           import os
           from static_ffmpeg import run
           ffmpeg, ffprobe = run.get_or_fetch_platform_executables_else_raise()
@@ -68,6 +68,12 @@ jobs:
                   raise SystemExit("missing static media binary: " + binary)
               print(os.path.dirname(binary))
           PY
+          while IFS= read -r binary_dir; do
+            echo "$binary_dir" >> "$GITHUB_PATH"
+            export PATH="$binary_dir:$PATH"
+          done < "$RUNNER_TEMP/ffmpeg-paths.txt"
+          command -v ffmpeg
+          command -v ffprobe
           ffmpeg -version | head -n 1
           ffprobe -version | head -n 1
 
