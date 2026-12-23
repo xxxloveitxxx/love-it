@@ -381,6 +381,7 @@ def main() -> None:
             "end": seg["end"],
             "clip": seg["clip"],
             "x": seg["x"],
+            "both": both,
             "face": row,
             "box": face_box(row, crop, canvas["w"], canvas["h"]) if row else None,
             "active": speaker_of(row, float(crop["box_w"])),
@@ -410,7 +411,11 @@ def main() -> None:
             "payload": t["payload"],
             "pip": ({"clip": covering["clip"],
                      "clip_offset": round(t["start"] - covering["start"], 3),
-                     "face": {"box": covering["box"],
+                     # A "both" shot is a wide two-person frame letterboxed
+                     # inside the portrait canvas. The detector's one median
+                     # face can belong to the other speaker, so use the centred
+                     # video-band fallback rather than crop to a stale face.
+                     "face": {"box": None if covering["both"] else covering["box"],
                               "active_speaker": covering["active"]}}
                     if covering else None),
         })
