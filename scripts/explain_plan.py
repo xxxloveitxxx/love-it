@@ -429,8 +429,9 @@ def fallback_scenes(words: list[dict]) -> list[dict]:
         left = max(0, q["index"] - 5)
         right = min(len(words) - 1, q["unit_index"] + 5)
         context = " ".join(norm(w["w"]) for w in words[left:right + 1])
-        label = spoken_phrase(words, max(0, q["index"] - 2),
-                              q["unit_index"])[:MAX_TEXT]
+        # The scene title already states the guitar/time claim. A second
+        # identical label under the battery only repeats the same message.
+        label = ""
         value = f"{q['value']:g}"
         if "guitar" in context:
             title = f"Learn guitar in {value} {q['unit_label']}"
@@ -458,13 +459,15 @@ def fallback_scenes(words: list[dict]) -> list[dict]:
                               (complex_i + 1) if complex_i is not None else 0)
     if complex_i is not None and attainable_i is not None:
         start = max(0.5, float(words[complex_i]["s"]) - 0.12)
-        end = min(tail, float(words[attainable_i]["e"]))
+        # Hold the final state on screen long enough to read after the
+        # speaker finishes the phrase; this is a visual hold, not extra copy.
+        end = min(tail, float(words[attainable_i]["e"]) + 1.25)
         if end - start > MAX_SPAN:
             start = end - MAX_SPAN
         found.append({
             "start": start, "end": end,
             "scene": {
-                "type": "flow", "kicker": "A DIFFERENT PERSPECTIVE",
+                "type": "flow", "kicker": "MINDSET SHIFT",
                 "title": "Complex tasks feel attainable",
                 "steps": [
                     {"at": float(words[complex_i]["s"]), "icon": "brain",
@@ -510,10 +513,6 @@ def fallback_scenes(words: list[dict]) -> list[dict]:
                          "text": spoken_phrase(words, max(0, hour_q["index"] - 1),
                                                min(len(words) - 1,
                                                    hour_q["unit_index"] + 1))},
-                        {"at": float(words[focused_i]["s"]),
-                         "icon": "check",
-                         "text": spoken_phrase(words, max(0, focused_i - 1),
-                                               focused_i)},
                     ],
                 },
             })
