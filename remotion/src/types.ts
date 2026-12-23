@@ -83,8 +83,20 @@ export type FontSpec = {
   shadow?: Shadow;
 };
 
+export type ExplainerProfile = {
+  requested: "auto" | "drawn" | "map3d" | "noir3d";
+  recommended: "drawn" | "map3d" | "noir3d";
+  treatment: "clean" | "cinematic" | "noir";
+  rendered?: "drawn" | "map3d" | "noir3d";
+  map_signals?: string[];
+  noir_signals?: string[];
+  reason?: string;
+  fallback_reason?: string;
+};
+
 export type Timeline = {
   canvas: { w: number; h: number; fps: number; duration_s: number };
+  explainer_profile?: ExplainerProfile;
   fonts: {
     headline_sans: FontSpec;
     headline_hand: FontSpec;
