@@ -85,10 +85,11 @@ before the overlay/ASS pass):
     "headline_hand": {"family":"Caveat","src":"fonts/Caveat.ttf","scale":1.28},
     "caption": {"family":"Inter","src":"fonts/Inter-Bold.ttf","tracking":-1,"font_scale":0.828,"size":80,"outline":4,"margin_v":480,"wrap_chars":24,"shadow":{"depth":2,"color":"#000000"}}
   },
-  "audio": {"voice":"clips/voice.mp4","music":{"src":...,"gain_db":...,"duck":true},"sfx":true},
+  "audio": {"voice":"clips/voice.mp4","music":{"src":...,"gain_db":...,"duck":true},"sfx":true,
+            "whiteboard_sfx":true,"whiteboard_music":"sfx/pluck.wav"},
   "segments": [
     {"id","start","end","type":"talking_head","clip":"clips/seg_001.mp4","face":{"box":[...],"active_speaker":"host|guest"},"punch_in":{...}|null},
-    {"id","start","end","type":"graphic_takeover","graphic":"gauge|flowchart|stat","payload":{...},"pip":{"clip":"clips/seg_001.mp4","face":{...}}|null}
+    {"id","start","end","type":"graphic_takeover","graphic":"gauge|flowchart|stat|whiteboard","payload":{...},"pip":{"clip":"clips/seg_001.mp4","face":{...}}|null}
   ],
   "captions": [{"start","end","words":[{"text","highlight","start","end","stopword"}]}],
   "cards": [{"id","start","end","text","kind":"hook|callout","emphasis_word","placement","rect","tracking","shadow","transcript_fallback"}],
@@ -120,6 +121,58 @@ When `EXPLAIN=1`, `emit_timeline.py` also asks `explain_plan.py` for the scene
 plan. The timeline branch exits before the Render section, so without this the
 canvas would see no takeovers. Python still decides every scene; Remotion only
 paints the payload.
+
+## Whiteboard takeover
+
+`TAKEOVER_STYLE=auto|flowchart|gauge|whiteboard` chooses the takeover style.
+`auto` (default) uses a whiteboard for a comparison/argument/2x2 matrix
+(`tree` and `bars` scenes), a flowchart for a sequence (`flow`), and a gauge
+for a `fill`. `whiteboard` forces tree/flow/bars to whiteboard; `flowchart`
+and `gauge` keep the original mapping. Whiteboard geometry lives in
+`scripts/whiteboard_plan.py`; `graphics_plan.takeover_graphic()` exposes the
+takeover side of the contract and `emit_timeline.py` attaches it.
+It only uses the `at` fields already produced by `explain_plan.py`'s Whisper
+word boundaries, never a second timing source.
+
+```json
+{
+  "type": "whiteboard",
+  "kicker": "THE ARGUMENT",
+  "title": "Why it feels slow",
+  "title_underline": true,
+  "paths": [
+    {"d": "M 132 500 ...", "stroke": "#1C1C1C", "width": 6,
+     "at": 5.0, "draw_dur": 0.62, "label": "", "label_at": 0}
+  ],
+  "accents": [{"d": "M ...", "color": "#2563EB", "at": 5.4}],
+  "cutouts": [{"rect": [174, 522, 732, 114], "text": "you feel behind", "at": 5.2}]
+}
+```
+
+`paths` and `accents` are drawn with `stroke-dashoffset` from `at` for
+`draw_dur`; `cutouts` are drop-shadowed paper strips revealed at `at`. A felt-tip
+nib follows the active stroke tip. The panel is framed and static: on 9:16 it
+occupies the middle of the canvas, above the caption band and below the PiP.
+Do not add an infinite pan unless `canvas.w > canvas.h`; there is no room for
+one in a vertical short. The header reuses the bundled Caveat font; do not add
+a web-font fetch. Captions and the existing `<PiP>` paint above the paper
+(still the real active speaker, cropped around `pip.face.box` for whiteboard).
+
+`WHITEBOARD_SFX=on|off` adds the marker/paper micro-SFX and the quiet pluck bed
+from `remotion/public/sfx/` under a whiteboard beat. Voice stays dominant.
+`render.mjs` applies `loudnorm=I=-14:TP=-1.5:LRA=11` after Remotion's mix so the
+canvas matches the ffmpeg baseline; `LOUDNORM=off` opts out locally.
+
+`TTS=off|edge` is the isolated faceless seed. With `edge`, run
+`emit_timeline.py --tts edge --script "..."`; it uses `edge-tts`
+(`WordBoundary` timestamps) to write `clips/tts/words.json`, builds the same
+whiteboard payload, and emits no talking-head segments or source-video
+dependency. Keep this path separate from the podcast render. The workflow only
+installs `edge-tts` when `TTS=edge`.
+
+Existing `Flowchart` and `Gauge` components and their payload mapping are
+untouched; forcing `TAKEOVER_STYLE=flowchart` reproduces the old
+gauge/flowchart/stat takeovers byte-for-byte.
 
 `scripts/auto_shots.py cuts.txt out.txt` needs `SRC START DUR BOX_X BOX_Y
 BOX_W BOX_H CROP_W` and reads `YUNET_MODEL` / `./yunet.onnx` for face

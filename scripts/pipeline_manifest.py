@@ -88,7 +88,11 @@ def main() -> None:
                       if E("MUSIC", "off") in ("low", "normal") else None,
                       "duck": True},
             "sfx": E("SFX", "off") == "on",
+            "whiteboard_sfx": E("WHITEBOARD_SFX", "on") == "on",
+            "whiteboard_music": ("sfx/pluck.wav"
+                                  if E("WHITEBOARD_SFX", "on") == "on" else None),
         },
+        "takeover_style": E("TAKEOVER_STYLE", "auto"),
         "explain": {"enabled": E("EXPLAIN", "0") == "1",
                     "path": E("EXPLAIN_OUT", "explain.json")},
         "fonts_dir": E("FONT_DIR", "fonts"),

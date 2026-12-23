@@ -1,6 +1,7 @@
 import React from "react";
 import {Audio, Sequence, staticFile} from "remotion";
 import type {Timeline} from "../types";
+import {WhiteboardSound} from "./WhiteboardSound";
 
 function dbToVolume(db: number | null): number {
   if (db == null) return 0;
@@ -34,6 +35,7 @@ export const MusicBed: React.FC<{timeline: Timeline}> = ({timeline}) => {
             </Sequence>
           ))
         : null}
+      <WhiteboardSound timeline={timeline} />
     </>
   );
 };

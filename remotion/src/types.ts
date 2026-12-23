@@ -27,7 +27,37 @@ export type TalkingHeadSegment = {
   punch_in: PunchIn;
 };
 
-export type GraphicKind = "gauge" | "flowchart" | "stat";
+export type GraphicKind = "gauge" | "flowchart" | "stat" | "whiteboard";
+
+export type WhiteboardPath = {
+  d: string;
+  stroke?: string;
+  width?: number;
+  at: number;
+  draw_dur?: number;
+  label?: string;
+  label_at?: number;
+  label_x?: number;
+  label_y?: number;
+};
+
+export type WhiteboardAccent = {d: string; color?: string; at: number};
+export type WhiteboardCutout = {
+  rect: [number, number, number, number];
+  text: string;
+  at: number;
+};
+
+export type WhiteboardPayload = {
+  type: "whiteboard";
+  kicker?: string;
+  title?: string;
+  title_lines?: string[];
+  title_underline?: boolean;
+  paths: WhiteboardPath[];
+  accents?: WhiteboardAccent[];
+  cutouts?: WhiteboardCutout[];
+};
 
 export type GraphicTakeoverSegment = {
   id: string;
@@ -94,6 +124,8 @@ export type Timeline = {
     voice: string;
     music: { src: string; gain_db: number | null; duck: boolean };
     sfx: boolean;
+    whiteboard_sfx?: boolean;
+    whiteboard_music?: string | null;
   };
   segments: Segment[];
   captions: CaptionCue[];

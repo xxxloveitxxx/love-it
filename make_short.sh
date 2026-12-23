@@ -89,6 +89,9 @@ set -euo pipefail
 #                     slower
 #   EXPLAIN_OUT=explain.json  where the plan is written; EXPLAIN_PLAN replays a
 #                     saved one
+#   TAKEOVER_STYLE=auto  Remotion takeover style: auto|flowchart|gauge|whiteboard
+#                     (whiteboard geometry is emitted by emit_timeline.py)
+#   WHITEBOARD_SFX=on  marker/paper/pluck sounds under a whiteboard beat
 #   CAPTION_PRESET=pop  big uppercase captions with the spoken word highlighted
 #   NO_CAPTIONS=1     skip burned-in captions (source already has them)
 
@@ -1340,6 +1343,7 @@ if [[ -n "${TIMELINE_OUT:-}" ]]; then
     EMPHASIS="${EMPHASIS:-0}" EMPHASIS_PUNCH="${EMPHASIS_PUNCH:-0.08}" \
     MUSIC="$MUSIC" MUSIC_FILE="${MUSIC_FILE:-}" SFX="$SFX" EXPLAIN="${EXPLAIN:-0}" \
     EXPLAIN_OUT="${EXPLAIN_OUT:-explain.json}" \
+    TAKEOVER_STYLE="${TAKEOVER_STYLE:-auto}" WHITEBOARD_SFX="${WHITEBOARD_SFX:-on}" \
     RENDERER="$RENDERER" FONT_DIR="$FONT_DIR" \
         python3 "$SCRIPT_DIR/scripts/pipeline_manifest.py"
 

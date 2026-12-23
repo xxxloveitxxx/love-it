@@ -18,6 +18,10 @@ the renderer uses the same rectangles.
 Env: DUR, OUT_W, OUT_H, MARGIN_V, GRAPHICS_MAX, GRAPHICS_SAFE,
      GRAPHICS_PROGRESS, GRAPHICS_LLM, GRAPHICS_LLM_MODEL,
      GRAPHICS_LLM_BASE_URL, GRAPHICS_LLM_KEY
+
+Whiteboard takeovers are the explainer-side counterpart of these cards. Their
+geometry lives in whiteboard_plan.py; TAKEOVER_STYLE is consumed there and by
+emit_timeline.py, while this planner stays responsible for the hook/callouts.
 """
 from __future__ import annotations
 
@@ -30,8 +34,18 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import caption_text as ct  # noqa: E402  (same directory, no package here)
+import whiteboard_plan  # noqa: E402
 
 E = os.environ.get
+
+
+def takeover_graphic(kind: str, scene: dict, start: float, end: float):
+    """The explainer takeover side of this contract; geometry stays in whiteboard_plan."""
+    return whiteboard_plan.graphic_for(kind, scene, start, end)
+
+
+def whiteboard_payload(scene: dict, start: float, end: float):
+    return whiteboard_plan.build_payload(scene, start, end)
 
 
 def f(name: str, default: str) -> str:

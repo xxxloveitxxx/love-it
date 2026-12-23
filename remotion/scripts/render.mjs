@@ -97,4 +97,37 @@ const cmd = [
 ];
 console.log("+", cmd.join(" "));
 const res = spawnSync(cmd[0], cmd.slice(1), {stdio: "inherit", cwd: remotionDir});
-process.exit(res.status ?? 1);
+if (res.status !== 0) process.exit(res.status ?? 1);
+
+// Remotion renders the mix but does not master it. Match the ffmpeg baseline
+// (-14 LUFS) with a video-copy/audio-only pass; LOUDNORM=off opts out.
+if (process.env.LOUDNORM !== "off" && fs.existsSync(outPath)) {
+  const target = "loudnorm=I=-14:TP=-1.5:LRA=11";
+  let filter = target;
+  const probe = spawnSync("ffmpeg", [
+    "-hide_banner", "-nostdin", "-i", outPath, "-vn",
+    "-af", `${target}:print_format=json`, "-f", "null", "-",
+  ], {encoding: "utf8"});
+  const blocks = (probe.stderr || "").match(/\{[\s\S]*?\}/g) || [];
+  try {
+    const measured = JSON.parse(blocks[blocks.length - 1]);
+    filter = `${target}:measured_I=${measured.input_i}:measured_TP=${measured.input_tp}:` +
+      `measured_LRA=${measured.input_lra}:measured_thresh=${measured.input_thresh}:` +
+      `offset=${measured.target_offset}:linear=true`;
+  } catch {
+    // A malformed probe should not fail the render; one-pass still masters.
+  }
+  const mastered = `${outPath}.master.mp4`;
+  const audio = spawnSync("ffmpeg", [
+    "-hide_banner", "-loglevel", "error", "-y", "-i", outPath,
+    "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy",
+    "-af", filter, "-c:a", "aac", "-b:a", "192k",
+    "-movflags", "+faststart", mastered,
+  ], {stdio: "inherit"});
+  if (audio.status === 0) {
+    fs.renameSync(mastered, outPath);
+  } else {
+    try { fs.unlinkSync(mastered); } catch {}
+    console.warn("render: loudnorm pass skipped (ffmpeg failed)");
+  }
+}

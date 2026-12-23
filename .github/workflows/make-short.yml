@@ -34,9 +34,13 @@ name: Make podcast short
 #   SFX               a whoosh as each explainer takeover starts (on)
 #   EXPLAIN           cut away to drawn scenes that explain the point (1):
 #                     a vessel filling, an idea branching, a chain of steps
-#                     Both read NVIDIA_API_KEY (or OPENAI_API_KEY) and talk to
-#                     any OpenAI-compatible endpoint; see *_LLM_BASE_URL and
-#                     *_LLM_MODEL below to point them somewhere else.
+#   TAKEOVER_STYLE    auto|flowchart|gauge|whiteboard (auto: whiteboard for a
+#                     comparison/argument, flowchart otherwise)
+#   WHITEBOARD_SFX    marker/paper/pluck under a whiteboard beat (on)
+#   TTS               off|edge; edge is the isolated faceless whiteboard seed
+#                     EXPLAIN and GRAPHICS read NVIDIA_API_KEY (or
+#                     OPENAI_API_KEY) and talk to any OpenAI-compatible
+#                     endpoint; see *_LLM_BASE_URL / *_LLM_MODEL below.
 #
 # Output: 1080x1920 @ 30fps, -14 LUFS, word-level captions burned in, uploaded
 # as the "short" artifact.
@@ -80,6 +84,10 @@ env:
   GRAPHICS_LLM_BASE_URL: https://integrate.api.nvidia.com/v1
   GRAPHICS_LLM_MODEL: qwen/qwen4-35b-a3b
   HEADLINE: auto
+  TAKEOVER_STYLE: auto
+  WHITEBOARD_SFX: "on"
+  TTS: "off"
+  TTS_VOICE: en-US-AndrewNeural
   EMPHASIS: "1"
   EMPHASIS_PUNCH: "0.08"
   MUSIC: low
@@ -131,6 +139,9 @@ jobs:
               python3 -m pip install --user --quiet --break-system-packages "$@"
           }
           install "opencv-python-headless<5" numpy faster-whisper pillow
+          if [[ "${TTS:-off}" == "edge" ]]; then
+            install edge-tts
+          fi
           python3 -c 'import os; from faster_whisper import WhisperModel; WhisperModel(os.environ["WHISPER_MODEL"], device="cpu", compute_type="int8"); print("whisper ready")'
           # YuNet is what actually finds faces; Haar cascades see faces in
           # wall photos. 230 kB, pinned to a commit so the crop does not change

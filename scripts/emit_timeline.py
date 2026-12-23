@@ -14,7 +14,9 @@ then folds the results into timeline.json. Remotion is only the canvas: it
 reads coordinates and decisions and never runs ONNX or per-frame detection.
 
 Pass --words to reuse an existing transcript; otherwise the script extracts
-a 16 kHz WAV and runs scripts/transcribe.py.
+a 16 kHz WAV and runs scripts/transcribe.py. `--tts edge` is the isolated
+faceless path: it reads --script/TTS_TEXT, synthesizes narration with edge-tts,
+and emits one whiteboard takeover with no source video or talking heads.
 """
 from __future__ import annotations
 
@@ -29,6 +31,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 import caption_text as ct  # noqa: E402
+import graphics_plan  # noqa: E402
 
 
 def run(cmd: list[str], env: dict | None = None) -> None:
@@ -189,16 +192,6 @@ def title_lines(text: str, size: int = 76, max_w: float = 660) -> list[str]:
     return lines or [""]
 
 
-def map_graphic(kind: str, scene: dict) -> str:
-    if kind in ("fill",):
-        return "gauge"
-    if kind in ("tree", "flow"):
-        return "flowchart"
-    if kind in ("bars",):
-        return "stat"
-    return "stat"
-
-
 def load_takeovers(path: Path) -> list[dict]:
     if not path or not Path(path).is_file():
         return []
@@ -224,10 +217,15 @@ def load_takeovers(path: Path) -> list[dict]:
                 {**row, "text_lines": title_lines(str(row.get("text", "")), 46, 400)}
                 for row in (payload.get("nodes") or []) if isinstance(row, dict)
             ]
+        start = round(float(span["start"]), 3)
+        end = round(float(span["end"]), 3)
+        graphic, whiteboard = graphics_plan.takeover_graphic(kind, payload, start, end)
+        if whiteboard is not None:
+            payload = whiteboard
         out.append({
-            "start": round(float(span["start"]), 3),
-            "end": round(float(span["end"]), 3),
-            "graphic": map_graphic(kind, scene),
+            "start": start,
+            "end": end,
+            "graphic": graphic,
             "payload": payload,
         })
     return sorted(out, key=lambda s: s["start"])
@@ -281,9 +279,82 @@ def cards_from_plan(plan: dict, caption_shadow: dict) -> list[dict]:
     return cards
 
 
+def emit_tts_timeline(args) -> None:
+    """Faceless whiteboard: edge-tts words -> the same whiteboard payload."""
+    script = str(args.script or "").strip()
+    if not script:
+        raise SystemExit("TTS=edge needs --script or TTS_TEXT")
+    clips = Path(args.clips_dir)
+    clips.mkdir(parents=True, exist_ok=True)
+    tts_dir = clips / "tts"
+    tts_file = tts_dir / "timings.json"
+    script_file = tts_dir / "script.txt"
+    cached = (tts_file.is_file() and script_file.is_file()
+              and script_file.read_text(encoding="utf-8").strip() == script)
+    if not cached:
+        run([sys.executable, str(HERE / "tts_edge.py"), "--text", script,
+             "--voice", args.voice, "--out", str(tts_dir)])
+        script_file.write_text(script, encoding="utf-8")
+    with open(tts_file, encoding="utf-8") as fh:
+        tts = json.load(fh)
+    words = read_words(tts_dir / "words.json")
+    if not words:
+        raise SystemExit("TTS=edge produced no words")
+    duration = max(0.5, round(float(tts.get("duration_s", words[-1]["e"])) + 0.4, 3))
+    title = str(args.title or "").strip() or " ".join(w["w"] for w in words[:8])
+    title = ct.clean_text(title)
+    title_wrapped = title_lines(title)
+    groups = ct.phrases(words, 7, 36, 0.4)
+    if len(groups) < 2:
+        groups = [words[:max(1, len(words) // 2)], words[max(1, len(words) // 2):]]
+    steps = []
+    for group in groups[:4]:
+        if not group:
+            continue
+        steps.append({"at": round(float(group[0]["s"]), 3),
+                      "text": ct.clean_text(" ".join(w["w"] for w in group))})
+    scene = {"type": "flow", "kicker": "WHITEBOARD", "title": title,
+             "title_lines": title_wrapped, "steps": steps}
+    payload = graphics_plan.whiteboard_payload(scene, 0.0, duration)
+    if not payload:
+        raise SystemExit("TTS=edge could not build a whiteboard scene")
+    audio = {
+        "voice": str(tts.get("audio") or tts_dir / "voice.mp3"),
+        "music": {"src": "", "gain_db": None, "duck": False},
+        "sfx": False,
+        "whiteboard_sfx": os.environ.get("WHITEBOARD_SFX", "on").strip().lower() != "off",
+        "whiteboard_music": "sfx/pluck.wav",
+    }
+    fonts = {
+        "headline_sans": {"family": "Inter", "src": "fonts/Inter-Bold.ttf",
+                          "tracking": -2, "font_scale": 0.828},
+        "headline_hand": {"family": "Caveat", "src": "fonts/Caveat.ttf", "scale": 1.28},
+        "caption": {"family": "Inter", "src": "fonts/Inter-Bold.ttf", "tracking": -1,
+                    "font_scale": 0.828, "size": 64, "outline": 5, "margin_v": 225,
+                    "wrap_chars": 24, "shadow": {"depth": 2, "color": "#000000"}},
+    }
+    timeline = {
+        "canvas": {"w": 1080, "h": 1920, "fps": 30, "duration_s": duration},
+        "fonts": fonts,
+        "audio": audio,
+        "segments": [{"id": "seg_1", "start": 0.0, "end": duration,
+                      "type": "graphic_takeover", "graphic": "whiteboard",
+                      "payload": payload, "pip": None}],
+        "captions": captions(words, {"max_words": 6, "max_chars": 24, "pause": 0.35}),
+        "cards": [],
+        "proofreader_log": [],
+    }
+    out_path = Path(args.out)
+    with open(out_path, "w", encoding="utf-8") as fh:
+        json.dump(timeline, fh, indent=1)
+    print(f"tts timeline: {out_path}")
+    print(f"  {duration:.2f}s, {len(words)} words, {len(timeline['captions'])} caption cues")
+    print(f"  whiteboard: {len(payload.get('paths', []))} paths")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--src", required=True)
+    ap.add_argument("--src", default="")
     ap.add_argument("--start", type=float, default=0.0)
     ap.add_argument("--end", type=float)
     ap.add_argument("--words")
@@ -292,8 +363,24 @@ def main() -> None:
     ap.add_argument("--out", default="timeline.json")
     ap.add_argument("--clips-dir", default="clips")
     ap.add_argument("--explain", default=os.environ.get("EXPLAIN_OUT", "explain.json"))
+    ap.add_argument("--takeover-style",
+                    default=os.environ.get("TAKEOVER_STYLE", "auto"),
+                    choices=("auto", "flowchart", "gauge", "whiteboard"),
+                    help="whiteboard selection: auto|flowchart|gauge|whiteboard")
+    ap.add_argument("--tts", default=os.environ.get("TTS", "off"),
+                    choices=("off", "edge"),
+                    help="faceless narration: off|edge (edge needs edge-tts)")
+    ap.add_argument("--script", default=os.environ.get("TTS_TEXT", ""))
+    ap.add_argument("--voice", default=os.environ.get("TTS_VOICE", "en-US-AndrewNeural"))
     args = ap.parse_args()
+    os.environ["TAKEOVER_STYLE"] = args.takeover_style
 
+    if args.tts == "edge":
+        emit_tts_timeline(args)
+        return
+
+    if not args.src:
+        raise SystemExit("--src is required unless TTS=edge")
     src = Path(args.src)
     if not src.is_file():
         raise SystemExit(f"source not found: {src}")
@@ -426,10 +513,13 @@ def main() -> None:
     caption_shadow = pipeline["fonts"]["caption"]["shadow"]
     cards = cards_from_plan(plan, caption_shadow) if plan else []
 
+    audio = dict(pipeline["audio"])
+    audio["whiteboard_sfx"] = os.environ.get("WHITEBOARD_SFX", "on").strip().lower() != "off"
+    audio["whiteboard_music"] = "sfx/pluck.wav" if audio["whiteboard_sfx"] else None
     timeline = {
         "canvas": canvas,
         "fonts": pipeline["fonts"],
-        "audio": pipeline["audio"],
+        "audio": audio,
         "segments": segments,
         "captions": captions(words, pipeline["caption_grouping"]),
         "cards": cards,
@@ -450,7 +540,13 @@ def main() -> None:
               f'({card["text"]})')
     for seg in segments:
         if seg["type"] == "graphic_takeover":
-            print(f"  takeover {seg['start']:.2f}-{seg['end']:.2f} {seg['graphic']}")
+            extra = ""
+            if seg["graphic"] == "whiteboard":
+                payload = seg.get("payload", {})
+                extra = (f" ({len(payload.get('paths', []))} paths, "
+                         f"{len(payload.get('cutouts', []))} cutouts)")
+            print(f"  takeover {seg['start']:.2f}-{seg['end']:.2f} "
+                  f"{seg['graphic']}{extra}")
 
 
 if __name__ == "__main__":

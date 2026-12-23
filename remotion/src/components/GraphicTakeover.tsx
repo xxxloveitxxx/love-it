@@ -6,6 +6,7 @@ import {Flowchart} from "./Flowchart";
 import {PiP} from "./PiP";
 import {ACCENT, INK, clamp01, smoothstep, wrapPx} from "../theme";
 import {SceneBg} from "./SceneBg";
+import {WhiteboardTakeover} from "./WhiteboardTakeover";
 
 const StatBars: React.FC<{scene: Record<string, any>; spanStart: number; dur: number}> = ({scene, spanStart}) => {
   const frame = useCurrentFrame();
@@ -67,11 +68,17 @@ export const GraphicTakeover: React.FC<{seg: GraphicTakeoverSegment}> = ({seg}) 
   const scene = seg.payload as Record<string, any>;
   return (
     <div style={{position: "absolute", inset: 0}}>
-      <SceneBg />
-      {seg.graphic === "gauge" ? <Gauge scene={scene} dur={dur} /> : null}
-      {seg.graphic === "flowchart" ? <Flowchart scene={scene} spanStart={seg.start} dur={dur} /> : null}
-      {seg.graphic === "stat" ? <StatBars scene={scene} spanStart={seg.start} dur={dur} /> : null}
-      <PiP seg={seg} />
+      {seg.graphic === "whiteboard" ? (
+        <WhiteboardTakeover seg={seg} />
+      ) : (
+        <>
+          <SceneBg />
+          {seg.graphic === "gauge" ? <Gauge scene={scene} dur={dur} /> : null}
+          {seg.graphic === "flowchart" ? <Flowchart scene={scene} spanStart={seg.start} dur={dur} /> : null}
+          {seg.graphic === "stat" ? <StatBars scene={scene} spanStart={seg.start} dur={dur} /> : null}
+        </>
+      )}
+      <PiP seg={seg} focus={seg.graphic === "whiteboard" ? seg.pip?.face.box : null} />
     </div>
   );
 };
