@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -77,6 +78,31 @@ class ExplainerFallbackTests(unittest.TestCase):
             self.assertLessEqual(span["end"] - span["start"], ep.MAX_SPAN)
         for left, right in zip(plan, plan[1:]):
             self.assertGreaterEqual(right["start"], left["end"] + 0.39)
+
+    def test_plan_records_the_rendered_visual_profile(self):
+        words = sample_words()
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "words.json"
+            destination = Path(directory) / "explain.json"
+            source.write_text(json.dumps(words), encoding="utf-8")
+            with patch.dict(os.environ, {"EXPLAIN_MODE": "drawn"}):
+                with patch.object(sys, "argv", ["explain_plan.py", str(source), str(destination)]):
+                    with patch.object(ep, "KEY", ""), patch.object(ep, "LLM_ENABLED", False):
+                        ep.main()
+            plan = json.loads(destination.read_text(encoding="utf-8"))
+            self.assertEqual(plan["visual_profile"]["recommended"], "drawn")
+            self.assertEqual(plan["visual_profile"]["rendered"], "drawn")
+
+    def test_explicit_unavailable_3d_mode_fails_instead_of_faking_output(self):
+        words = sample_words()
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "words.json"
+            destination = Path(directory) / "explain.json"
+            source.write_text(json.dumps(words), encoding="utf-8")
+            with patch.dict(os.environ, {"EXPLAIN_MODE": "map3d"}):
+                with patch.object(sys, "argv", ["explain_plan.py", str(source), str(destination)]):
+                    with self.assertRaisesRegex(SystemExit, "renderer is not connected yet"):
+                        ep.main()
 
     def test_cli_uses_fallback_when_no_llm_key_is_available(self):
         words = sample_words()
