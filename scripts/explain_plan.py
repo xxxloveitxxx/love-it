@@ -414,9 +414,18 @@ def fallback_scenes(words: list[dict]) -> list[dict]:
     # A numerical claim becomes an animated gauge, not another text card.
     hours = [q for q in quantities if q["unit"] == "h" and q["value"] >= 3]
     if hours:
-        # Pick the first substantial hours claim: later repetitions often
-        # describe a different example and would otherwise steal the visual.
-        q = hours[0]
+        # Prefer a number tied to a concrete example (guitar / website) over
+        # an isolated rhetorical mention such as "the first 20 hours".
+        def relevance(q: dict) -> tuple[int, int]:
+            left = max(0, q["index"] - 5)
+            right = min(len(words), q["unit_index"] + 6)
+            context = " ".join(norm(w["w"]) for w in words[left:right])
+            score = sum(weight for term, weight in (
+                ("guitar", 12), ("website", 10), ("learn", 5),
+                ("skill", 4), ("focused", 3),
+            ) if term in context)
+            return score, -q["index"]
+        q = max(hours, key=relevance)
         left = max(0, q["index"] - 5)
         right = min(len(words) - 1, q["unit_index"] + 5)
         context = " ".join(norm(w["w"]) for w in words[left:right + 1])
