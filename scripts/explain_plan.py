@@ -516,16 +516,34 @@ def main() -> None:
     dst = sys.argv[2]
 
     spans: list[dict] = []
-    if KEY and words:
+    planner = "none"
+    if KEY and LLM_ENABLED and words:
         raw = ask(words)
         spans = sanitize(raw or [], words)
         if raw is not None:
             print(f"explain: LLM proposed {len(raw)} scenes, kept {len(spans)}",
                   file=sys.stderr)
-    elif not KEY:
-        print("explain: skipping scenes, no EXPLAIN_LLM_KEY", file=sys.stderr)
+        if spans:
+            planner = "llm"
+    elif not KEY or not LLM_ENABLED:
+        reason = "EXPLAIN_LLM=0" if not LLM_ENABLED else "no EXPLAIN_LLM_KEY"
+        print(f"explain: LLM unavailable ({reason})", file=sys.stderr)
 
-    plan = {"version": 2, "duration": round(DUR, 2), "spans": spans}
+    if not spans and FALLBACK == "rules" and words:
+        spans = sanitize(fallback_scenes(words), words)
+        if spans:
+            planner = "rules"
+            print(f"explain: deterministic fallback kept {len(spans)} scene(s)",
+                  file=sys.stderr)
+        else:
+            print("explain: no grounded visual opportunities found", file=sys.stderr)
+
+    plan = {
+        "version": 3,
+        "duration": round(DUR, 2),
+        "planner": planner,
+        "spans": spans,
+    }
     with open(dst, "w", encoding="utf-8") as fh:
         json.dump(plan, fh, indent=1)
 
