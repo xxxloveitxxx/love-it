@@ -1,0 +1,81 @@
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import explain_plan as ep  # noqa: E402
+
+
+def sample_words():
+    sentences = [
+        "I saw a TED Talk years ago where a guy talked about how he learned how to play the guitar in 20 hours.",
+        "complex tasks or seemingly complex tasks felt much more attainable.",
+        "And that 20-hour mantra for me has just been like two days, two full days, two 10-hour days, fully focused.",
+    ]
+    words = []
+    cursor = 0.6
+    for sentence in sentences:
+        for token in sentence.split():
+            words.append({"w": token, "s": round(cursor, 2), "e": round(cursor + 0.18, 2)})
+            cursor += 0.22
+        cursor += 0.5
+    return words
+
+
+class ExplainerFallbackTests(unittest.TestCase):
+    def test_parses_spoken_and_compound_time_quantities(self):
+        words = sample_words()
+        quantities = [
+            ep.quantity_at(words, index)
+            for index in range(len(words))
+        ]
+        quantities = [q for q in quantities if q]
+        self.assertTrue(any(q["value"] == 20 and q["unit"] == "h" for q in quantities))
+        self.assertTrue(any(q["value"] == 10 and q["unit"] == "h" for q in quantities))
+        self.assertTrue(any(q["value"] == 2 and q["unit"] == "d" for q in quantities))
+
+    def test_fallback_builds_visuals_for_concrete_claims(self):
+        words = sample_words()
+        raw = ep.fallback_scenes(words)
+        plan = ep.sanitize(raw, words)
+
+        self.assertEqual(len(plan), 3)
+        self.assertTrue(any(s["scene"]["type"] == "fill" for s in plan))
+        self.assertEqual(
+            sum(s["scene"]["type"] == "flow" for s in plan), 2
+        )
+        titles = " ".join(s["scene"]["title"].lower() for s in plan)
+        self.assertIn("guitar", titles)
+        self.assertIn("attainable", titles)
+        self.assertIn("focused", titles)
+
+    def test_scenes_are_timed_and_do_not_overlap(self):
+        plan = ep.sanitize(ep.fallback_scenes(sample_words()), sample_words())
+        self.assertTrue(plan)
+        for span in plan:
+            self.assertGreaterEqual(span["start"], 0.5)
+            self.assertGreaterEqual(span["end"] - span["start"], ep.MIN_SPAN)
+            self.assertLessEqual(span["end"] - span["start"], ep.MAX_SPAN)
+        for left, right in zip(plan, plan[1:]):
+            self.assertGreaterEqual(right["start"], left["end"] + 0.39)
+
+    def test_cli_uses_fallback_when_no_llm_key_is_available(self):
+        words = sample_words()
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "words.json"
+            destination = Path(directory) / "explain.json"
+            source.write_text(json.dumps(words), encoding="utf-8")
+            with patch.object(sys, "argv", ["explain_plan.py", str(source), str(destination)]):
+                with patch.object(ep, "KEY", ""), patch.object(ep, "LLM_ENABLED", False):
+                    ep.main()
+            plan = json.loads(destination.read_text(encoding="utf-8"))
+            self.assertEqual(plan["planner"], "rules")
+            self.assertEqual(len(plan["spans"]), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
