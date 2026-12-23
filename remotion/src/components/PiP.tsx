@@ -36,6 +36,7 @@ export const pipCropForFace = (face: Face | null | undefined): Crop => {
   // Leave a little headroom and shoulder room without letting the crop grow
   // so wide that the speaker becomes a tiny thumbnail.
   const size = Math.min(
+    SOURCE_W,
     SOURCE_H,
     Math.max(480, width * 1.25, height * 1.25),
   );
