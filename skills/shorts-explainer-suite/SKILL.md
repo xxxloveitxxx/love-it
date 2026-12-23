@@ -15,16 +15,16 @@ The suite has three visual profiles:
 2. **Map 3D** — the mixed-media map style: satellite/relief plates, tabletop blueprint maps, routes, aircraft and die-cut stickers, 3D hero props, and geographic set-pieces.
 3. **Noir 3D** — the investigative-documentary style: dark tactical maps, atmospheric architectural dioramas, faceless figures, evidence props, restrained dossier HUDs, and suspense-led camera work.
 
-Map 3D and Noir 3D are target render profiles, not a claim that their renderers are already available in the current Remotion project. Until their scene renderers are connected and pass CI, use the drawn renderer as the safe default. An explicit request for an unavailable 3D renderer must fail clearly rather than silently output a drawn video.
+Map 3D and Noir 3D are implemented as deterministic Three.js scenes in the Remotion renderer. They share the same Python-authored timeline, original podcast audio, captions, PiP, and final encode path. Keep the automatic mode classifier conservative; a 3D renderer should be selected only when it makes the spoken claim easier to understand.
 
 ## 1. Mode selection
 
 `EXPLAIN_MODE` accepts:
 
 - `drawn` — force the existing diagram renderer.
-- `auto` — recommend a profile from the title and transcript. If the recommendation is 3D and its renderer is not installed, record the recommendation and use the drawn fallback with an explicit log message.
-- `map3d` — force the geographic / mixed-media map renderer. Reject while that renderer is unavailable.
-- `noir3d` — force the investigative / noir renderer. Reject while that renderer is unavailable.
+- `auto` — choose a profile from the title and transcript. Map stories use Map 3D; investigative stories use Noir 3D; abstract/personal-development explanations stay Drawn.
+- `map3d` — force the geographic / mixed-media map renderer.
+- `noir3d` — force the investigative / noir renderer.
 
 Default: `drawn`, to preserve current output.
 
