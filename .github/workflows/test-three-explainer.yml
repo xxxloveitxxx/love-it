@@ -1,0 +1,223 @@
+name: Build and test 3D explainers
+
+on:
+  push:
+    branches: [openshorts]
+    paths:
+      - "tests/fixtures/alex-hormozi-video.url"
+      - "scripts/explain_plan.py"
+      - "scripts/emit_timeline.py"
+      - "scripts/explainer_mode.py"
+      - "scripts/build_three_smoke_timeline.py"
+      - "tests/test_*.py"
+      - "remotion/src/components/ThreeExplainer.tsx"
+      - "remotion/src/components/GraphicTakeover.tsx"
+      - "remotion/src/types.ts"
+      - "remotion/package.json"
+      - "remotion/package-lock.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      EXPLAIN: "1"
+      EXPLAIN_MODE: auto
+      EXPLAIN_LLM: "0"
+      EXPLAIN_FALLBACK: rules
+      GRAPHICS: "0"
+      RENDERER: both
+      TRIM_SILENCE: "1"
+      MIN_PAUSE: "0.4"
+      AUTO_SHOTS: "1"
+      SPEAKER_X: center
+      MUSIC: "off"
+      SFX: "off"
+      CAPTION_PRESET: pop
+      WHISPER_MODEL: small
+      WHISPER_BEAM: "1"
+      WHISPER_LANGUAGE: auto
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: remotion/package-lock.json
+
+      - name: Install FFmpeg
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install Python dependencies and run unit tests
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install "opencv-python-headless<5" numpy pillow faster-whisper
+          python -m unittest discover -s tests -p 'test_*.py' -v
+
+      - name: Install Remotion dependencies and typecheck
+        run: |
+          set -euo pipefail
+          npm ci --prefix remotion --no-audit --no-fund
+          npm run typecheck --prefix remotion
+
+      - name: Download and prepare the user-supplied Alex Hormozi source
+        run: |
+          set -euo pipefail
+          SOURCE_URL="$(tr -d '\r\n' < tests/fixtures/alex-hormozi-video.url)"
+          test -n "$SOURCE_URL"
+          curl -fL --retry 3 --retry-delay 2 "$SOURCE_URL" -o source-full.mp4
+          ffprobe -v error -show_entries format=duration -of csv=p=0 source-full.mp4 > source-duration.txt
+          CLIP_DUR="$(python -c 'import sys; print(min(40.0, float(sys.argv[1])))' "$(cat source-duration.txt)")"
+          python -c 'import sys; raise SystemExit("source video is too short") if float(sys.argv[1]) < 8 else None' "$CLIP_DUR"
+          ffmpeg -y -nostdin -hide_banner -loglevel error \
+            -ss 0 -i source-full.mp4 -t "$CLIP_DUR" \
+            -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p \
+            -c:a aac -b:a 160k -movflags +faststart source-clip.mp4
+          {
+            echo "CLIP_DUR=$CLIP_DUR"
+            echo "SRC=source-clip.mp4"
+            echo "START=0"
+            echo "END=$CLIP_DUR"
+            echo "DUR=$CLIP_DUR"
+          } >> "$GITHUB_ENV"
+          echo "Test window: first $CLIP_DUR seconds of the supplied source"
+
+      - name: Transcribe the supplied video sample
+        run: |
+          set -euo pipefail
+          ffmpeg -y -nostdin -hide_banner -loglevel error -i source-clip.mp4 \
+            -vn -ac 1 -ar 16000 -c:a pcm_s16le audio.wav
+          python scripts/transcribe.py audio.wav captions.srt
+          python -c 'import json; w=json.load(open("captions.words.json")); print("word timings:", len(w)); assert len(w) > 10'
+
+      - name: Run the existing podcast pipeline in automatic explainer mode
+        run: |
+          set -euo pipefail
+          SRC=source-clip.mp4 SRT=captions.srt WORDS_JSON=captions.words.json \
+            START=0 END="$CLIP_DUR" DUR="$CLIP_DUR" \
+            EXPLAIN=1 EXPLAIN_MODE=auto EXPLAIN_LLM=0 EXPLAIN_OUT=explain.json \
+            TRIM_SILENCE=1 MIN_PAUSE=0.4 AUTO_SHOTS=1 \
+            GRAPHICS=0 RENDERER=both MUSIC=off SFX=off \
+            bash make_short.sh
+
+      - name: Emit the shared word-synchronised Remotion timeline
+        run: |
+          set -euo pipefail
+          EXPLAIN=1 EXPLAIN_MODE=auto EXPLAIN_LLM=0 EXPLAIN_OUT=explain.json \
+            TRIM_SILENCE=1 MIN_PAUSE=0.4 AUTO_SHOTS=1 \
+            RENDERER=remotion MUSIC=off SFX=off \
+            python scripts/emit_timeline.py \
+              --src source-clip.mp4 --start 0 --end "$CLIP_DUR" \
+              --words captions.words.json --srt captions.srt \
+              --out timeline.json --clips-dir clips
+          python - <<'PY'
+          import json
+          t = json.load(open("timeline.json", encoding="utf-8"))
+          print("profile:", t.get("explainer_profile"))
+          print("canvas:", t["canvas"])
+          print("segments:", len(t["segments"]), "captions:", len(t["captions"]))
+          assert t["canvas"]["duration_s"] > 5
+          assert t["explainer_profile"]["recommended"] == "drawn", \
+              "The supplied skill-building video should stay in the drawn profile."
+          PY
+
+      - name: Render the supplied video with the selected explainer mode
+        run: |
+          set -euo pipefail
+          npm run render --prefix remotion -- \
+            --json timeline.json --out short-remotion.mp4 --concurrency=2
+          ffprobe -v error -show_entries format=duration -of csv=p=0 short-remotion.mp4
+
+      - name: Build and render both Three.js scene smoke tests
+        run: |
+          set -euo pipefail
+          mkdir -p clips
+          ffmpeg -y -nostdin -hide_banner -loglevel error \
+            -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=44100 \
+            -t 11 -c:a pcm_s16le clips/silence.wav
+          python scripts/build_three_smoke_timeline.py \
+            --voice clips/silence.wav --out three-smoke-timeline.json
+          npm run render --prefix remotion -- \
+            --json three-smoke-timeline.json --out three-smoke.mp4 --concurrency=2
+          python - <<'PY'
+          import subprocess
+          value = float(subprocess.check_output([
+              "ffprobe", "-v", "error", "-show_entries", "format=duration",
+              "-of", "csv=p=0", "three-smoke.mp4"
+          ], text=True).strip())
+          print("Three.js smoke render duration:", value)
+          assert 10.8 <= value <= 11.2, f"unexpected smoke render duration {value}"
+          PY
+
+      - name: Capture visual QA contact sheets
+        run: |
+          set -euo pipefail
+          mkdir -p qa
+          python - <<'PY'
+          import subprocess
+          from pathlib import Path
+          from PIL import Image, ImageOps, ImageDraw
+
+          def grab(video, times, prefix):
+              paths = []
+              duration = float(subprocess.check_output([
+                  "ffprobe", "-v", "error", "-show_entries", "format=duration",
+                  "-of", "csv=p=0", video
+              ], text=True).strip())
+              for index, at in enumerate(times):
+                  at = min(max(0.1, at), max(0.1, duration - 0.1))
+                  path = Path("qa") / (prefix + "-" + str(index) + ".jpg")
+                  subprocess.run([
+                      "ffmpeg", "-y", "-nostdin", "-hide_banner", "-loglevel", "error",
+                      "-ss", str(at), "-i", video, "-frames:v", "1", "-q:v", "3", str(path)
+                  ], check=True)
+                  paths.append(path)
+              return paths
+
+          def sheet(paths, output):
+              thumb_w, thumb_h = 270, 480
+              canvas = Image.new("RGB", (thumb_w * 2, thumb_h * 2), "#101820")
+              for index, path in enumerate(paths):
+                  image = Image.open(path).convert("RGB")
+                  image.thumbnail((thumb_w, thumb_h))
+                  image = ImageOps.pad(image, (thumb_w, thumb_h))
+                  canvas.paste(image, ((index % 2) * thumb_w, (index // 2) * thumb_h))
+              canvas.save(output, quality=92)
+
+          smoke = grab("three-smoke.mp4", [1.2, 4.4, 6.4, 10.0], "three")
+          user = grab("short-remotion.mp4", [1.0, 9.0, 19.0, 29.0], "user")
+          sheet(smoke, "qa/three-smoke-contact.jpg")
+          sheet(user, "qa/alex-hormozi-contact.jpg")
+          print("wrote visual QA contact sheets")
+          PY
+
+      - name: Upload renders, timeline, and QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: three-explainer-e2e
+          path: |
+            source-clip.mp4
+            short.mp4
+            short-remotion.mp4
+            three-smoke.mp4
+            timeline.json
+            explain.json
+            captions.srt
+            qa/
+          if-no-files-found: warn
+          retention-days: 7
