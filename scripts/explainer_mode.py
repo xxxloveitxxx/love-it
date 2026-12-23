@@ -18,6 +18,13 @@ MAP_TERMS = {
     "strait", "terrain", "territory", "trade", "transit",
 }
 
+CONCEPT_TERMS = {
+    "achieve", "build", "change", "complex", "create", "daily", "develop",
+    "discipline", "effort", "focus", "focused", "goal", "habit", "improve",
+    "learn", "learning", "master", "method", "practice", "process", "progress",
+    "repeat", "routine", "skill", "skills", "system", "time", "work",
+}
+
 NOIR_TERMS = {
     "breach", "classified", "covert", "corruption", "coverup", "cyberattack",
     "cybercrime", "disappearance", "evidence", "fraud", "heist", "hidden",
@@ -42,6 +49,7 @@ def choose_profile(requested: str = "drawn", title: str = "", transcript: str = 
     tokens = _tokens(f"{title} {transcript}")
     map_hits = sorted(tokens & MAP_TERMS)
     noir_hits = sorted(tokens & NOIR_TERMS)
+    concept_hits = sorted(tokens & CONCEPT_TERMS)
 
     if requested == "auto":
         if len(map_hits) >= 2 and len(noir_hits) >= 2:
@@ -56,10 +64,14 @@ def choose_profile(requested: str = "drawn", title: str = "", transcript: str = 
             mode = "noir3d"
             treatment = "noir"
             reason = "multiple investigative or evidence signals"
+        elif len(concept_hits) >= 2:
+            mode = "map3d"
+            treatment = "cinematic"
+            reason = "conceptual learning or process signals; use a 3D journey to make the idea spatial"
         else:
             mode = "drawn"
             treatment = "clean"
-            reason = "no strong geographic or investigative signal; a drawn explainer is clearer"
+            reason = "no strong spatial, conceptual, or investigative signal; use a simpler drawn explainer"
     else:
         mode = requested
         treatment = "noir" if requested == "noir3d" else "cinematic" if requested == "map3d" else "clean"
@@ -73,6 +85,7 @@ def choose_profile(requested: str = "drawn", title: str = "", transcript: str = 
         "treatment": treatment,
         "map_signals": map_hits,
         "noir_signals": noir_hits,
+        "concept_signals": concept_hits,
         "reason": reason,
     }
 
