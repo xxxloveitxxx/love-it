@@ -160,7 +160,7 @@ jobs:
         run: |
           set -euo pipefail
           npm run render --prefix remotion -- \
-            --json timeline.json --out short-remotion.mp4 --concurrency=2
+            --json timeline.json --out "$GITHUB_WORKSPACE/short-remotion.mp4" --concurrency=2
           ffprobe -v error -show_entries format=duration -of csv=p=0 short-remotion.mp4
 
       - name: Build and render both Three.js scene smoke tests
@@ -173,7 +173,7 @@ jobs:
           python scripts/build_three_smoke_timeline.py \
             --voice clips/silence.wav --out three-smoke-timeline.json
           npm run render --prefix remotion -- \
-            --json three-smoke-timeline.json --out three-smoke.mp4 --concurrency=2
+            --json three-smoke-timeline.json --out "$GITHUB_WORKSPACE/three-smoke.mp4" --concurrency=2
           python - <<'PY'
           import subprocess
           value = float(subprocess.check_output([
