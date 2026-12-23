@@ -1305,6 +1305,15 @@ if [[ -n "${TIMELINE_OUT:-}" ]]; then
     "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
         -ss "$START" -t "$DUR" -i "$SRC" -vn -c:a aac -b:a 192k "$CLIPS_DIR/voice.mp4"
 
+    # TRIM_SILENCE replaces WORDS_JSON with a file inside this script's
+    # temporary directory. The timeline assembler runs after this process
+    # exits, so persist the remapped timings beside the rendered clips.
+    if [[ "$TRIM_SILENCE" == "1" && -n "$WORDS_JSON" && -f "$WORDS_JSON" ]]; then
+        stable_words="$CLIPS_DIR/trim.words.json"
+        cp "$WORDS_JSON" "$stable_words"
+        WORDS_JSON="$stable_words"
+    fi
+
     # The canvas needs the explainer PLAN, not the rendered scenes, and this
     # branch exits before Render would build it.
     if [[ "$EXPLAIN" == "1" && -z "$EXPLAIN_PLAN" ]]; then
