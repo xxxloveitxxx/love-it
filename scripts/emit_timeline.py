@@ -327,7 +327,10 @@ def main() -> None:
         "WORDS_JSON": str(words_path),
         "SRT": str(srt_path),
         "SRT_OFFSET": "0",
-        "TRIM_SILENCE": "0",
+        # Keep the same edit decision list as the FFmpeg baseline. The
+        # previous hard-coded 0 left the Remotion video at source duration
+        # while captions and explain.json used the trimmed timebase.
+        "TRIM_SILENCE": os.environ.get("TRIM_SILENCE", "0"),
         "AUTO_SHOTS": "1",
         "AUTO_SHOTS_OUT": str(clips / "shots.auto.txt"),
         "GRAPHICS": os.environ.get("GRAPHICS", "0"),
