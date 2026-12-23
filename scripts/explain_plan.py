@@ -430,7 +430,7 @@ def fallback_scenes(words: list[dict]) -> list[dict]:
         right = min(len(words) - 1, q["unit_index"] + 5)
         context = " ".join(norm(w["w"]) for w in words[left:right + 1])
         label = spoken_phrase(words, max(0, q["index"] - 2),
-                              min(len(words) - 1, q["unit_index"] + 1))[:MAX_TEXT]
+                              q["unit_index"])[:MAX_TEXT]
         value = f"{q['value']:g}"
         if "guitar" in context:
             title = f"Learn guitar in {value} {q['unit_label']}"
