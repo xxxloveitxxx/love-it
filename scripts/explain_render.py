@@ -229,6 +229,17 @@ def ic_coffee(p, x, y, s, c, w):
         p.line([(x + dx * s, y - s * 0.20), (x + (dx + 0.06) * s, y - s * 0.40)], c, w)
 
 
+def ic_calendar(p, x, y, s, c, w):
+    p.rect([x - s * 0.36, y - s * 0.34, x + s * 0.36, y + s * 0.36],
+           outline=c, width=w, radius=s * 0.06)
+    p.line([(x - s * 0.36, y - s * 0.10), (x + s * 0.36, y - s * 0.10)], c, w)
+    for dx in (-0.18, 0.18):
+        p.line([(x + dx * s, y - s * 0.44), (x + dx * s, y - s * 0.24)], c, w)
+    for dx in (-0.18, 0, 0.18):
+        p.ell(_box(x + dx * s, y + s * 0.08, s * 0.045), fill=c)
+        p.ell(_box(x + dx * s, y + s * 0.23, s * 0.045), fill=c)
+
+
 def ic_clock(p, x, y, s, c, w):
     p.ell(_box(x, y, s * 0.78), outline=c, width=w)
     p.line([(x, y), (x, y - s * 0.24)], c, w)
@@ -352,7 +363,7 @@ def ic_arrow(p, x, y, s, c, w):
 
 ICONS = {
     "brain": ic_brain, "moon": ic_moon, "sun": ic_sun, "battery": ic_battery,
-    "bolt": ic_bolt, "coffee": ic_coffee, "clock": ic_clock, "heart": ic_heart,
+    "bolt": ic_bolt, "coffee": ic_coffee, "clock": ic_clock, "calendar": ic_calendar, "heart": ic_heart,
     "flame": ic_flame, "drop": ic_drop, "bed": ic_bed, "phone": ic_phone,
     "eye": ic_eye, "chart": ic_chart, "check": ic_check, "cross": ic_cross,
     "person": ic_person, "zzz": ic_zzz, "weight": ic_weight,
