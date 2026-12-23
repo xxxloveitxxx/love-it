@@ -26,6 +26,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -41,12 +42,14 @@ DUR = float(f("DUR", "60"))
 URL = f("EXPLAIN_LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
 MODEL = f("EXPLAIN_LLM_MODEL", "gpt-4o-mini")
 KEY = f("EXPLAIN_LLM_KEY", "")
-TIMEOUT = float(f("EXPLAIN_LLM_TIMEOUT", "120"))
+TIMEOUT = float(f("EXPLAIN_LLM_TIMEOUT", "55"))
+RETRIES = max(0, min(3, int(f("EXPLAIN_LLM_RETRIES", "1"))))
+LLM_ENABLED = f("EXPLAIN_LLM", "1") != "0"
+FALLBACK = f("EXPLAIN_FALLBACK", "rules").lower()
 MAX_SPANS = int(f("EXPLAIN_SPANS", "3"))
 MIN_SPAN = float(f("EXPLAIN_MIN", "3.5"))
-# Six seconds is about as long as a still drawing holds attention; three
-# nine second slides is half of a forty second short with no face in it.
-MAX_SPAN = float(f("EXPLAIN_MAX", "6.0"))
+# Match the nine-second ceiling already advertised in the LLM prompt.
+MAX_SPAN = float(f("EXPLAIN_MAX", "9.0"))
 
 TYPES = ("fill", "tree", "flow", "bars")
 SHAPES = ("tank", "battery", "gauge")
@@ -195,23 +198,33 @@ def ask(words: list[dict]) -> list[dict] | None:
     req = urllib.request.Request(
         f"{URL}/chat/completions", data=body, method="POST",
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {KEY}"})
-    try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-            payload = json.load(resp)
-        content = payload["choices"][0]["message"]["content"]
-        content = re.sub(r"^```(?:json)?|```$", "", content.strip(), flags=re.M).strip()
-        if not content.startswith("{"):
-            content = content[content.find("{"):]
-        data = json.loads(content)
-        spans = data.get("spans") if isinstance(data, dict) else data
-        return spans if isinstance(spans, list) else None
-    except urllib.error.HTTPError as exc:
-        print(f"explain: LLM planning failed ({exc})", file=sys.stderr)
-        return None
-    except Exception as exc:  # noqa: BLE001
-        print(f"explain: LLM planning failed ({exc})", file=sys.stderr)
-        return None
 
+    for attempt in range(RETRIES + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+                payload = json.load(resp)
+            content = payload["choices"][0]["message"]["content"].strip()
+            fence = chr(96) * 3
+            if content.startswith(fence):
+                content = re.sub(r"^" + re.escape(fence) + r"(?:json)?\s*|\s*" +
+                                 re.escape(fence) + r"$", "", content, flags=re.I).strip()
+            if not content.startswith("{"):
+                content = content[content.find("{"):]
+            data = json.loads(content)
+            spans = data.get("spans") if isinstance(data, dict) else data
+            return spans if isinstance(spans, list) else None
+        except urllib.error.HTTPError as exc:
+            retryable = exc.code in (408, 425, 429) or exc.code >= 500
+            print(f"explain: LLM request failed (HTTP {exc.code})", file=sys.stderr)
+            if not retryable or attempt >= RETRIES:
+                return None
+        except Exception as exc:  # noqa: BLE001
+            print(f"explain: LLM request failed ({exc})", file=sys.stderr)
+            if attempt >= RETRIES:
+                return None
+        time.sleep(min(1.5 * (attempt + 1), 4.0))
+
+    return None
 
 def grounded(text: str, vocab: set[str]) -> bool:
     """At least one real word of the label has to have been spoken."""
