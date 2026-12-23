@@ -341,6 +341,15 @@ def main() -> None:
         "EXPLAIN_OUT": args.explain,
         "RENDERER": os.environ.get("RENDERER", "ffmpeg"),
     })
+    # The FFmpeg pass has already planned the explainers. Reuse that exact
+    # plan for Remotion instead of making a second network request (which used
+    # to run without EXPLAIN_LLM_KEY in CI and overwrite the plan with [] ).
+    explain_path = Path(args.explain)
+    if os.environ.get("EXPLAIN", "0") == "1" and explain_path.is_file():
+        env["EXPLAIN_PLAN"] = str(explain_path)
+        env["EXPLAIN_OUT"] = str(explain_path)
+        print(f"timeline: reusing explainer plan {explain_path}", file=sys.stderr)
+
     run(["bash", str(ROOT / "make_short.sh")], env=env)
 
     pipeline_path = clips / "pipeline.json"
