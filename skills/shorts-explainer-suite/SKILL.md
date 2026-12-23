@@ -187,14 +187,25 @@ When an investigative story depends on geography (shipping routes, borders, supp
 - Test the mode router independently from the renderers.
 - Do not mark `map3d` or `noir3d` production-ready until each has a successful CI render artifact and inspected contact sheet.
 
-## 10. Implementation sequence
+## 10. Implementation status and next improvements
 
-1. **Consolidate the skill and router** — one canonical spec, deterministic profile classifier, tests, and explicit current capability status.
-2. **Add a Three.js/Vite scene-renderer package** — deterministic `setTime(t)` interface and headless Chrome capture, independent of the existing caption/audio pipeline.
-3. **Build Map 3D first** — real map plate inputs, terrain, route overlays, tabletop map, asset manifest and one reusable hero-prop scene.
-4. **Add Noir 3D scene families** — architectural dioramas, faceless figures, tactical maps, evidence props and noir lighting presets.
-5. **Connect render outputs to `timeline.json`** — preserve trimmed timestamps and compose scene clips with existing captions/audio.
-6. **Add CI fixtures and visual QA** — verify both 3D profiles before enabling them in automatic routing.
+The first integrated implementation is in `remotion/src/components/ThreeExplainer.tsx`.
+It renders Map 3D and Noir 3D scenes directly from the shared Remotion timeline.
+The existing Python pipeline owns word timing, scene spans and semantic content;
+the Three.js layer only renders the 3D scene at a requested frame.
+
+Completed integration:
+1. Unified style spec and deterministic mode router.
+2. Three.js dependency and two frame-driven scene families.
+3. Planner converts sanitized scene spans to `map3d` / `noir3d` timeline segments.
+4. Remotion composes the 3D scenes with existing podcast voice, captions, speaker PiP and final mux.
+5. CI tests both 3D renderer smoke scenes and the supplied Alex Hormozi skill-building sample in auto mode.
+
+Next improvements after the end-to-end render passes:
+1. Replace the illustrative procedural island with verified satellite/terrain assets and explicit geographic coordinates for map stories.
+2. Add a reusable tabletop map-sheet mode and realistic hero-prop assets.
+3. Add data-driven Noir scene templates for specific investigations, ports, server rooms, offices and evidence walls.
+4. Add visual-regression thresholds, console/WebGL log capture, and seek-order tests at the final encoded MP4 stage.
 
 ## 11. Do not
 
