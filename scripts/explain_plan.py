@@ -508,7 +508,10 @@ def fallback_scenes(words: list[dict]) -> list[dict]:
                          "icon": "calendar",
                          "text": spoken_phrase(words, day_q["index"],
                                                day_q["unit_index"])},
-                        {"at": float(words[hour_q["index"]]["s"]),
+                        # Cue the final step just before the phrase begins. The routine claim
+                        # lands close to the clip tail, so this small lead preserves
+                        # a full second of readable hold without extending past audio.
+                        {"at": max(start, float(words[hour_q["index"]]["s"]) - 0.15),
                          "icon": "clock",
                          "text": spoken_phrase(words, max(0, hour_q["index"] - 1),
                                                min(len(words) - 1,
