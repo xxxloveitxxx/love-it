@@ -256,7 +256,7 @@ function makeNoirScene(width: number, height: number): SceneBundle {
   }
   const monitor = new THREE.Mesh(new THREE.BoxGeometry(1.95, 1.25, 0.14), new THREE.MeshStandardMaterial({color: "#080d15", metalness: 0.48, roughness: 0.28}));
   monitor.position.set(1.75, 2.08, -0.55); scene.add(monitor);
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.72, 1.02), new THREE.MeshBasicMaterial({color: "#16364b}));
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.72, 1.02), new THREE.MeshBasicMaterial({color: "#16364b"}));
   screen.position.set(1.75, 2.08, -0.46); scene.add(screen);
   for (let i = 0; i < 4; i += 1) {
     const line = new THREE.Mesh(new THREE.BoxGeometry(1.25 - i * 0.12, 0.045, 0.012), new THREE.MeshBasicMaterial({color: i === 1 ? "#e15a49" : "#4a9db0"}));
