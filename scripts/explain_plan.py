@@ -18,7 +18,7 @@ Without a key nothing is planned and the short renders as before.
 
 Env: DUR, EXPLAIN_SPANS, EXPLAIN_MIN, EXPLAIN_MAX, EXPLAIN_LLM,
      EXPLAIN_LLM_MODEL, EXPLAIN_LLM_BASE_URL, EXPLAIN_LLM_KEY,
-     EXPLAIN_LLM_TIMEOUT
+     EXPLAIN_LLM_TIMEOUT, EXPLAIN_MODE, EXPLAIN_TITLE
 """
 from __future__ import annotations
 
@@ -29,6 +29,8 @@ import sys
 import time
 import urllib.error
 import urllib.request
+
+from explainer_mode import choose_profile  # noqa: E402
 
 E = os.environ.get
 
@@ -528,6 +530,34 @@ def main() -> None:
     words = load_words(sys.argv[1])
     dst = sys.argv[2]
 
+    requested_mode = f("EXPLAIN_MODE", "drawn").lower()
+    title = f("EXPLAIN_TITLE", f("GRAPHICS_TITLE", ""))
+    transcript_text = " ".join(str(word.get("w", "")) for word in words)
+    try:
+        visual_profile = choose_profile(requested_mode, title, transcript_text)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+
+    # The Three.js scene renderers are not connected yet. Never silently emit
+    # a drawn video when the user explicitly asks to force an unavailable 3D mode.
+    if requested_mode in ("map3d", "noir3d"):
+        raise SystemExit(
+            f"EXPLAIN_MODE={requested_mode} requested, but that renderer is not "
+            "connected yet. Use EXPLAIN_MODE=drawn or auto until its CI render is ready."
+        )
+
+    visual_profile["rendered"] = "drawn"
+    if visual_profile["recommended"] in ("map3d", "noir3d"):
+        visual_profile["fallback_reason"] = (
+            f"{visual_profile['recommended']} is recommended, but its Three.js "
+            "renderer is not connected; this run will use the drawn renderer."
+        )
+        print(f"explain: profile hint {visual_profile['recommended']} "
+              f"({visual_profile['treatment']}); using drawn renderer until 3D is ready",
+              file=sys.stderr)
+    else:
+        print("explain: visual profile drawn", file=sys.stderr)
+
     spans: list[dict] = []
     planner = "none"
     if KEY and LLM_ENABLED and words:
@@ -555,6 +585,7 @@ def main() -> None:
         "version": 3,
         "duration": round(DUR, 2),
         "planner": planner,
+        "visual_profile": visual_profile,
         "spans": spans,
     }
     with open(dst, "w", encoding="utf-8") as fh:
