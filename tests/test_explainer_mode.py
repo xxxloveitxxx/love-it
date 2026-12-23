@@ -35,14 +35,14 @@ class ExplainerModeTests(unittest.TestCase):
         self.assertEqual(result["recommended"], "map3d")
         self.assertEqual(result["treatment"], "noir")
 
-    def test_abstract_explanation_stays_drawn(self):
+    def test_abstract_learning_explanation_uses_3d_journey(self):
         result = choose_profile(
             "auto",
             "Learn a skill faster",
             "Focus on one habit and repeat a simple process every day.",
         )
-        self.assertEqual(result["recommended"], "drawn")
-        self.assertEqual(result["treatment"], "clean")
+        self.assertEqual(result["recommended"], "map3d")
+        self.assertEqual(result["treatment"], "cinematic")
 
     def test_explicit_override_wins(self):
         result = choose_profile("noir3d", "An abstract topic", "A simple process.")
