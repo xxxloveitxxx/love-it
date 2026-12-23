@@ -56,7 +56,7 @@ SHAPES = ("tank", "battery", "gauge")
 ICONS = (
     "brain moon sun battery bolt coffee clock heart flame drop bed phone eye "
     "chart check cross person zzz weight stomach wave dumbbell apple money "
-    "pill star arrow"
+    "pill star arrow calendar"
 ).split()
 MAX_TITLE = 42
 MAX_KICKER = 18
