@@ -27,13 +27,13 @@ class ThreeSmokeTimelineTests(unittest.TestCase):
         self.assertEqual(timeline["canvas"]["fps"], 30)
         self.assertEqual(timeline["explainer_profile"]["rendered"], "map3d")
 
-    def test_competence_topic_routes_to_drawn_not_geographic_map(self):
+    def test_competence_topic_routes_to_explanatory_3d_journey(self):
         result = choose_profile(
             "auto",
             "How to Quickly Go From Average to Insanely Competent",
             "Learn faster by focusing on one skill, practising deliberately and repeating it.",
         )
-        self.assertEqual(result["recommended"], "drawn")
+        self.assertEqual(result["recommended"], "map3d")
 
 
 if __name__ == "__main__":
