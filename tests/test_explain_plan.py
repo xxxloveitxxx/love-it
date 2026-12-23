@@ -11,18 +11,22 @@ import explain_plan as ep  # noqa: E402
 
 
 def sample_words():
-    sentences = [
-        "I saw a TED Talk years ago where a guy talked about how he learned how to play the guitar in 20 hours.",
-        "complex tasks or seemingly complex tasks felt much more attainable.",
-        "And that 20-hour mantra for me has just been like two days, two full days, two 10-hour days, fully focused.",
+    sections = [
+        ("I saw a TED Talk years ago where a guy talked about how he learned how to play the guitar in 20 hours.", 7.68, 12.08),
+        ("complex tasks or seemingly complex tasks felt much more attainable.", 18.92, 28.00),
+        ("And that 20-hour mantra for me has just been like two days, two full days, two 10-hour days, fully focused.", 33.42, 39.05),
     ]
     words = []
-    cursor = 0.6
-    for sentence in sentences:
-        for token in sentence.split():
-            words.append({"w": token, "s": round(cursor, 2), "e": round(cursor + 0.18, 2)})
-            cursor += 0.22
-        cursor += 0.5
+    for sentence, start, end in sections:
+        tokens = sentence.split()
+        step = (end - start) / len(tokens)
+        for index, token in enumerate(tokens):
+            word_start = start + index * step
+            words.append({
+                "w": token,
+                "s": round(word_start, 3),
+                "e": round(min(end, word_start + step * 0.9), 3),
+            })
     return words
 
 
@@ -40,21 +44,19 @@ class ExplainerFallbackTests(unittest.TestCase):
 
     def test_fallback_builds_visuals_for_concrete_claims(self):
         words = sample_words()
-        raw = ep.fallback_scenes(words)
-        plan = ep.sanitize(raw, words)
+        plan = ep.sanitize(ep.fallback_scenes(words), words)
 
         self.assertEqual(len(plan), 3)
         self.assertTrue(any(s["scene"]["type"] == "fill" for s in plan))
-        self.assertEqual(
-            sum(s["scene"]["type"] == "flow" for s in plan), 2
-        )
+        self.assertEqual(sum(s["scene"]["type"] == "flow" for s in plan), 2)
         titles = " ".join(s["scene"]["title"].lower() for s in plan)
         self.assertIn("guitar", titles)
         self.assertIn("attainable", titles)
         self.assertIn("focused", titles)
 
     def test_scenes_are_timed_and_do_not_overlap(self):
-        plan = ep.sanitize(ep.fallback_scenes(sample_words()), sample_words())
+        words = sample_words()
+        plan = ep.sanitize(ep.fallback_scenes(words), words)
         self.assertTrue(plan)
         for span in plan:
             self.assertGreaterEqual(span["start"], 0.5)
