@@ -127,8 +127,17 @@ network retry budget.
 For `RENDERER=both`, the first FFmpeg pass writes `explain.json`. The later
 `emit_timeline.py` pass reuses that exact plan instead of calling the LLM
 again; this keeps the FFmpeg and Remotion versions in sync and avoids replacing
-a valid plan with an empty one. Python still decides every scene; Remotion only
-paints the payload.
+a valid plan with an empty one. It must also inherit `TRIM_SILENCE` and the
+same trim settings. The remapped `trim.words.json` is copied beside the
+timeline clips before the temporary directory is removed. The workflow checks
+that the Remotion canvas duration matches the FFmpeg baseline within 250 ms;
+this catches a source-time/trimmed-time mismatch before a video is uploaded.
+
+The Remotion explainer PiP uses each segment's `face.box` from the timeline
+rather than a fixed crop near the top of the canvas. That matters when auto
+framing chooses the `both` layout, where the speaker sits in a horizontal
+band around the vertical frame's centre. Python still decides every scene;
+Remotion only paints the payload.
 
 `scripts/auto_shots.py cuts.txt out.txt` needs `SRC START DUR BOX_X BOX_Y
 BOX_W BOX_H CROP_W` and reads `YUNET_MODEL` / `./yunet.onnx` for face
