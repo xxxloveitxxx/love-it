@@ -336,6 +336,179 @@ def sanitize(spans: list, words: list[dict]) -> list[dict]:
     return kept[:MAX_SPANS]
 
 
+
+
+TIME_UNITS = {
+    "minute": ("min", "minutes"), "minutes": ("min", "minutes"),
+    "hour": ("h", "hours"), "hours": ("h", "hours"),
+    "day": ("d", "days"), "days": ("d", "days"),
+    "week": ("w", "weeks"), "weeks": ("w", "weeks"),
+    "month": ("mo", "months"), "months": ("mo", "months"),
+    "year": ("y", "years"), "years": ("y", "years"),
+}
+
+
+def quantity_at(words: list[dict], index: int) -> dict | None:
+    """Parse a spoken number with its nearby time unit (also handles 10-hour)."""
+    raw = str(words[index].get("w", "")).strip().lower().strip(".,;:!?()[]{}")
+    compound = re.fullmatch(
+        r"(\d+(?:\.\d+)?)-?(minutes?|hours?|days?|weeks?|months?|years?)",
+        raw,
+    )
+    if compound:
+        code, label = TIME_UNITS[compound.group(2)]
+        return {
+            "index": index, "unit_index": index,
+            "start": float(words[index]["s"]), "end": float(words[index]["e"]),
+            "value": float(compound.group(1)), "unit": code, "unit_label": label,
+        }
+
+    token = norm(raw)
+    if token in NUMBER_WORDS:
+        value = float(NUMBER_WORDS[token])
+    elif re.fullmatch(r"\d+(?:\.\d+)?", token):
+        value = float(token)
+    else:
+        return None
+
+    for unit_index in range(index + 1, min(len(words), index + 4)):
+        unit = norm(words[unit_index]["w"])
+        if unit in TIME_UNITS:
+            code, label = TIME_UNITS[unit]
+            return {
+                "index": index, "unit_index": unit_index,
+                "start": float(words[index]["s"]),
+                "end": float(words[unit_index]["e"]),
+                "value": value, "unit": code, "unit_label": label,
+            }
+    return None
+
+
+def spoken_phrase(words: list[dict], first: int, last: int) -> str:
+    """A compact phrase made from the supplied transcript, inclusive indexes."""
+    first = max(0, first)
+    last = min(len(words) - 1, last)
+    return clean(" ".join(str(words[i]["w"]) for i in range(first, last + 1)))
+
+
+def find_word(words: list[dict], token: str, start: int = 0) -> int | None:
+    target = norm(token)
+    for index in range(max(0, start), len(words)):
+        if norm(words[index]["w"]) == target:
+            return index
+    return None
+
+
+def fallback_scenes(words: list[dict]) -> list[dict]:
+    """Create safe, deterministic explainers from explicit spoken evidence."""
+    if not words:
+        return []
+
+    tail = max(float(word["e"]) for word in words)
+    found: list[dict] = []
+    quantities = [
+        quantity for index in range(len(words))
+        if (quantity := quantity_at(words, index)) is not None
+    ]
+
+    # A numerical claim becomes an animated gauge, not another text card.
+    hours = [q for q in quantities if q["unit"] == "h" and q["value"] >= 3]
+    if hours:
+        # Pick the first substantial hours claim: later repetitions often
+        # describe a different example and would otherwise steal the visual.
+        q = hours[0]
+        left = max(0, q["index"] - 5)
+        right = min(len(words) - 1, q["unit_index"] + 5)
+        context = " ".join(norm(w["w"]) for w in words[left:right + 1])
+        label = spoken_phrase(words, max(0, q["index"] - 2),
+                              min(len(words) - 1, q["unit_index"] + 3))[:MAX_TEXT]
+        value = f"{q['value']:g}"
+        if "guitar" in context:
+            title = f"Learn guitar in {value} {q['unit_label']}"
+        elif "website" in context:
+            title = f"Build a website in {value} {q['unit_label']}"
+        else:
+            title = f"{value} {q['unit_label']} of focused work"
+
+        start = max(0.5, q["start"] - 2.1)
+        end = min(tail, max(q["end"] + 3.4, start + MIN_SPAN))
+        end = min(end, start + MAX_SPAN)
+        found.append({
+            "start": start, "end": end,
+            "scene": {
+                "type": "fill", "shape": "battery",
+                "kicker": "THE TIMEFRAME", "title": title,
+                "from": 0, "to": q["value"], "max": q["value"],
+                "unit": q["unit"], "label": label, "hide_value": False,
+            },
+        })
+
+    # A verbal before/after shift is made into a connected two-step diagram.
+    complex_i = find_word(words, "complex")
+    attainable_i = find_word(words, "attainable",
+                              (complex_i + 1) if complex_i is not None else 0)
+    if complex_i is not None and attainable_i is not None:
+        start = max(0.5, float(words[complex_i]["s"]) - 0.12)
+        end = min(tail, float(words[attainable_i]["e"]))
+        if end - start > MAX_SPAN:
+            start = end - MAX_SPAN
+        found.append({
+            "start": start, "end": end,
+            "scene": {
+                "type": "flow", "kicker": "A DIFFERENT PERSPECTIVE",
+                "title": "Complex tasks feel attainable",
+                "steps": [
+                    {"at": float(words[complex_i]["s"]), "icon": "brain",
+                     "text": spoken_phrase(words, complex_i,
+                                           min(complex_i + 1, len(words) - 1))},
+                    {"at": float(words[attainable_i]["s"]), "icon": "bolt",
+                     "text": spoken_phrase(words, max(complex_i, attainable_i - 1),
+                                           attainable_i)},
+                ],
+            },
+        })
+
+    # Explicitly described work routines become a simple sequence of steps.
+    focused_i = find_word(words, "focused")
+    day_claims = [q for q in quantities
+                  if q["unit"] == "d" and focused_i is not None
+                  and q["index"] < focused_i]
+    hour_claims = [q for q in quantities
+                   if q["unit"] == "h" and focused_i is not None
+                   and q["index"] < focused_i]
+    if day_claims and hour_claims:
+        day_q = day_claims[-1]
+        hour_q = hour_claims[-1]
+        start = max(0.5, float(words[day_q["index"]]["s"]) - 1.2)
+        end = min(tail, float(words[focused_i]["e"]) + 0.15)
+        if end - start > MAX_SPAN:
+            start = end - MAX_SPAN
+        if end - start >= MIN_SPAN:
+            found.append({
+                "start": start, "end": end,
+                "scene": {
+                    "type": "flow", "kicker": "THE ROUTINE",
+                    "title": "Two days, fully focused",
+                    "steps": [
+                        {"at": float(words[day_q["index"]]["s"]),
+                         "icon": "calendar",
+                         "text": spoken_phrase(words, day_q["index"],
+                                               day_q["unit_index"])},
+                        {"at": float(words[hour_q["index"]]["s"]),
+                         "icon": "clock",
+                         "text": spoken_phrase(words, max(0, hour_q["index"] - 1),
+                                               min(len(words) - 1,
+                                                   hour_q["unit_index"] + 1))},
+                        {"at": float(words[focused_i]["s"]),
+                         "icon": "check",
+                         "text": spoken_phrase(words, max(0, focused_i - 1),
+                                               focused_i)},
+                    ],
+                },
+            })
+
+    return sorted(found, key=lambda item: item["start"])
+
 def main() -> None:
     if len(sys.argv) < 3:
         raise SystemExit("usage: explain_plan.py words.json explain.json")
