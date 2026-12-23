@@ -167,3 +167,28 @@ detection (falls back to Haar, which is much worse).
   an 18s short). Split the whoosh once, outside the per-span loop.
 - `set -u` is on: an array that is only filled inside a conditional
   (`SFX_SPANS`) has to be initialised at the top.
+
+
+## Unified explainer profiles
+
+The canonical style and renderer specification is
+\`skills/shorts-explainer-suite/SKILL.md\`. It combines the mixed-media Map 3D
+reference, the Fern-inspired Noir 3D reference, and the current drawn Remotion
+explainer under one timeline / caption / audio pipeline.
+
+\`EXPLAIN_MODE=drawn|auto|map3d|noir3d\` controls routing. The safe workflow
+default is \`drawn\`. \`scripts/explainer_mode.py\` classifies the transcript
+deterministically; Map 3D plus investigative signals becomes a map with noir
+treatment. The selected recommendation is stored in \`explain.json\` and carried
+through as \`timeline.json.explainer_profile\`.
+
+**Current capability status matters:**
+- \`drawn\` is the only connected production renderer.
+- \`auto\` can recommend \`map3d\` or \`noir3d\`, but records a transparent drawn
+  fallback until the Three.js renderers are built and connected.
+- Explicit \`EXPLAIN_MODE=map3d\` or \`noir3d\` fails clearly while that renderer is
+  unavailable. Never silently label a drawn output as 3D.
+
+The routing tests are in \`tests/test_explainer_mode.py\`. Do not enable a 3D
+profile in automatic production routing until it has its own successful CI
+render, inspected contact sheet, deterministic seek test and final MP4 QA.
