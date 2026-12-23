@@ -538,25 +538,6 @@ def main() -> None:
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
 
-    # The Three.js scene renderers are not connected yet. Never silently emit
-    # a drawn video when the user explicitly asks to force an unavailable 3D mode.
-    if requested_mode in ("map3d", "noir3d"):
-        raise SystemExit(
-            f"EXPLAIN_MODE={requested_mode} requested, but that renderer is not "
-            "connected yet. Use EXPLAIN_MODE=drawn or auto until its CI render is ready."
-        )
-
-    visual_profile["rendered"] = "drawn"
-    if visual_profile["recommended"] in ("map3d", "noir3d"):
-        visual_profile["fallback_reason"] = (
-            f"{visual_profile['recommended']} is recommended, but its Three.js "
-            "renderer is not connected; this run will use the drawn renderer."
-        )
-        print(f"explain: profile hint {visual_profile['recommended']} "
-              f"({visual_profile['treatment']}); using drawn renderer until 3D is ready",
-              file=sys.stderr)
-    else:
-        print("explain: visual profile drawn", file=sys.stderr)
 
     spans: list[dict] = []
     planner = "none"
@@ -580,6 +561,24 @@ def main() -> None:
                   file=sys.stderr)
         else:
             print("explain: no grounded visual opportunities found", file=sys.stderr)
+
+    # Convert the transcript-grounded scene plan into the selected visual
+    # renderer only after sanitization, so every label/number keeps the existing
+    # evidence checks and the FFmpeg path can still render a safe 2D fallback.
+    selected_profile = visual_profile["recommended"]
+    if selected_profile in ("map3d", "noir3d"):
+        for index, span in enumerate(spans):
+            scene = span["scene"]
+            scene["semantic_type"] = scene.get("type", "")
+            scene["type"] = selected_profile
+            scene["treatment"] = visual_profile["treatment"]
+            scene["beat_index"] = index
+        visual_profile["rendered"] = selected_profile
+    else:
+        visual_profile["rendered"] = "drawn"
+    print(f"explain: selected {selected_profile} profile "
+          f"(treatment={visual_profile['treatment']}, rendered={visual_profile['rendered']})",
+          file=sys.stderr)
 
     plan = {
         "version": 3,
