@@ -190,11 +190,15 @@ def title_lines(text: str, size: int = 76, max_w: float = 660) -> list[str]:
 
 
 def map_graphic(kind: str, scene: dict) -> str:
-    if kind in ("fill",):
+    if kind == "map3d":
+        return "map3d"
+    if kind == "noir3d":
+        return "noir3d"
+    if kind == "fill":
         return "gauge"
     if kind in ("tree", "flow"):
         return "flowchart"
-    if kind in ("bars",):
+    if kind == "bars":
         return "stat"
     return "stat"
 
