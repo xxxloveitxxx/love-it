@@ -85,6 +85,8 @@ env:
   MUSIC: low
   SFX: "on"
   EXPLAIN: "1"
+  # Keep existing output stable until the 3D scene renderers pass CI QA.
+  EXPLAIN_MODE: drawn
   EXPLAIN_BG: black
   EXPLAIN_PIP: rect
   EXPLAIN_LLM_BASE_URL: https://integrate.api.nvidia.com/v1
