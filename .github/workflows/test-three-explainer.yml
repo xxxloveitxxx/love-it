@@ -15,6 +15,7 @@ on:
       - "remotion/src/types.ts"
       - "remotion/package.json"
       - "remotion/package-lock.json"
+      - ".github/workflows/test-three-explainer.yml"
   workflow_dispatch:
 
 permissions:
