@@ -6,6 +6,7 @@ on:
     paths:
       - "tests/fixtures/alex-hormozi-video.url"
       - "scripts/explain_plan.py"
+      - "scripts/explain_render.py"
       - "scripts/emit_timeline.py"
       - "scripts/explainer_mode.py"
       - "scripts/build_three_smoke_timeline.py"
