@@ -13,10 +13,43 @@ items with type/start/end/slot/text/color/motion.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import caption_text as ct  # noqa: E402  (same directory, no package here)
+
 TYPES = ("stat", "callout", "arrow", "progress", "title")
+
+E = os.environ.get
+
+
+def f(name: str, default: str) -> str:
+    v = E(name)
+    return default if v is None or v == "" else v
+
+
+# The headline is drawn as one sans line with a single handwritten, yellow
+# word. Defaults are the Phase-0 look; emit_timeline.py copies the same values
+# into timeline.json so the Remotion canvas matches this frame.
+FONT_SANS = f("HEADLINE_FONT_SANS", "Inter")
+_HAND_FONTS = {"caveat": "Caveat", "marker": "Permanent Marker",
+               "permanent marker": "Permanent Marker"}
+HAND_FONT = _HAND_FONTS.get(f("HEADLINE_HAND_FONT", "caveat").strip().lower(),
+                            "Caveat")
+HEADLINE_KEYWORD = f("HEADLINE_KEYWORD", "auto").strip().lower()
+TRACKING = int(f("HEADLINE_TRACKING", "-2") or -2)
+SHADOW = int(f("HEADLINE_SHADOW", "2") or 0)
+OUTLINE = int(f("HEADLINE_OUTLINE", "1") or 0)
+HEADLINE_COLOR = f("HEADLINE_COLOR", "#FFFFFF")
+HEADLINE_KEYWORD_COLOR = f("HEADLINE_KEYWORD_COLOR", "#FFE100")
+HEADLINE_SIZE = int(f("HEADLINE_SIZE", "64") or 64)
+# Caveat has a smaller x-height than Inter: nudge the hand run so the one
+# emphasised word reads at the same optical size as the sans line.
+HAND_SCALE = float(f("HEADLINE_HAND_SCALE", "1.28") or 1.28)
+
+HEADLINE_STYLE = "Headline"
 
 
 def ass_time(sec: float) -> str:
@@ -34,6 +67,32 @@ def ass_color(hex_color: str) -> str:
         return "&HFFFFFF&"
     r, g, b = m.group(1)[0:2], m.group(1)[2:4], m.group(1)[4:6]
     return f"&H{b}{g}{r}&".upper()
+
+
+def headline_style_line() -> str:
+    """The Headline style: outline + shadow, never the BorderStyle=3 box."""
+    return (f"Style: {HEADLINE_STYLE},{FONT_SANS},{HEADLINE_SIZE},"
+            f"&H00FFFFFF,&H000000FF,&H00000000,&H00000000,"
+            f"-1,0,0,0,100,100,{TRACKING},0,1,{OUTLINE},{SHADOW},5,0,0,0,1")
+
+
+def _norm_word(word: str) -> str:
+    return word.strip(".,;:!?\"'()").lower()
+
+
+def headline_runs(line: str, emphasis: str, default_color: str,
+                  emphasis_color: str, size: int) -> str:
+    """One wrapped line, with the emphasis word switched to hand + yellow."""
+    hand_size = max(1, int(round(size * HAND_SCALE)))
+    out: list[str] = []
+    for word in line.split():
+        if emphasis and _norm_word(word) == _norm_word(emphasis):
+            out.append(
+                f"{{\\fn{HAND_FONT}\\b0\\fsp0\\fs{hand_size}\\c{emphasis_color}}}{word}"
+                f"{{\\fn{FONT_SANS}\\b1\\fsp{TRACKING}\\fs{size}\\c{default_color}}}")
+        else:
+            out.append(word)
+    return " ".join(out)
 
 
 def text_size(text: str, w: int, h: int, fill: float) -> int:
@@ -84,8 +143,9 @@ def events(plan: dict) -> list[str]:
     dur = float(plan.get("duration", 0))
     out: list[str] = []
 
-    def emit(start: float, end: float, tags: str, text: str) -> None:
-        out.append(f"Dialogue: 0,{ass_time(start)},{ass_time(end)},Default,,0,0,0,,{{{tags}}}{text}")
+    def emit(start: float, end: float, tags: str, text: str,
+             style: str = "Default") -> None:
+        out.append(f"Dialogue: 0,{ass_time(start)},{ass_time(end)},{style},,0,0,0,,{{{tags}}}{text}")
 
     for it in plan.get("items", []):
         kind = it.get("type")
@@ -132,21 +192,42 @@ def events(plan: dict) -> list[str]:
             continue
 
         if kind == "title":
-            # A dark band with the hook on it, above the speaker's head.
-            emit(start, end,
-                 f"\\an7\\pos({x},{y})\\p1\\bord0\\shad0\\1c&H000000&\\1a&H50&{move}",
-                 rect(0, 0, w, h))
+            # A floating annotation: sans base, one handwritten yellow word,
+            # no filled box. Layered shadows keep it legible over video.
+            text = it.get("text", "")
+            emphasis = it.get("emphasis_word")
+            if emphasis is None:
+                emphasis = "" if HEADLINE_KEYWORD == "off" else ct.emphasis_word(text)
+            color = ass_color(it.get("color") or HEADLINE_COLOR)
+            emph_color = ass_color(it.get("emphasis_color") or HEADLINE_KEYWORD_COLOR)
             pad = max(24, w // 20)
-            size = 64
+            size = int(it.get("size") or HEADLINE_SIZE)
             while size > 34:
-                lines = wrap(it.get("text", ""), int((w - 2 * pad) / (0.55 * size)))
+                lines = wrap(text, int((w - 2 * pad) / (0.55 * size)))
                 if len(lines) <= 2:
                     break
                 size -= 4
+            body = "\\N".join(
+                headline_runs(line, emphasis, color, emph_color, size)
+                for line in lines)
+            shade = "\\N".join(
+                headline_runs(line, emphasis, "&H000000&", "&H000000&", size)
+                for line in lines)
+            cx, cy = x + w // 2, y + h // 2
+            common = f"\\an5\\fn{FONT_SANS}\\fs{size}\\b1\\fsp{TRACKING}\\q2"
+            if SHADOW >= 2:
+                emit(start, end,
+                     f"\\pos({cx + 6},{cy + 9}){common}\\bord0\\shad0"
+                     f"\\1c&H000000&\\alpha&H78&\\blur10{move}", shade,
+                     HEADLINE_STYLE)
+            if SHADOW >= 1:
+                emit(start, end,
+                     f"\\pos({cx + 3},{cy + 4}){common}\\bord0\\shad0"
+                     f"\\1c&H000000&\\alpha&H55&\\blur4{move}", shade,
+                     HEADLINE_STYLE)
             emit(start, end,
-                 f"\\an5\\pos({x + w // 2},{y + h // 2})\\fs{size}\\b1\\bord0\\shad0"
-                 f"\\1c&HFFFFFF&\\q2{move}",
-                 "\\N".join(lines))
+                 f"\\pos({cx},{cy}){common}\\bord{OUTLINE}\\shad{SHADOW}"
+                 f"\\4c&H000000&\\1c{color}{move}", body, HEADLINE_STYLE)
             continue
 
         if kind == "stat":
@@ -181,21 +262,35 @@ def events(plan: dict) -> list[str]:
     return out
 
 
-def merge(captions: str, graphic_events: list[str], dst: str) -> None:
+def merge(captions: str, graphic_events: list[str], dst: str,
+          extra_styles: tuple[str, ...] = ()) -> None:
     with open(captions, encoding="utf-8", errors="replace") as fh:
         lines = fh.read().splitlines()
     at = None
+    style_at = None
     in_events = False
+    in_styles = False
     for i, line in enumerate(lines):
-        if line.strip().lower() == "[events]":
+        low = line.strip().lower()
+        if low == "[events]":
             in_events = True
+            in_styles = False
             continue
+        if low == "[v4+ styles]":
+            in_styles = True
+            continue
+        if in_styles and low.startswith("format:"):
+            style_at = i + 1
+            in_styles = False
         if in_events and line.lower().startswith("format:"):
             at = i + 1
     if at is None:
         lines.extend(["[Events]",
                       "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"])
         at = len(lines)
+    if style_at is not None:
+        lines[style_at:style_at] = list(extra_styles)
+        at += len(extra_styles)
     lines[at:at] = graphic_events
     with open(dst, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
@@ -206,7 +301,7 @@ def main() -> None:
     with open(plan_path, encoding="utf-8") as fh:
         plan = json.load(fh)
     evs = events(plan)
-    merge(captions, evs, dst)
+    merge(captions, evs, dst, extra_styles=(headline_style_line(),))
     print(f"graphics: {len(plan.get('items', []))} items, {len(evs)} ASS events",
           file=sys.stderr)
 

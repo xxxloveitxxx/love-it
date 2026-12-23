@@ -34,6 +34,9 @@ BACK_COLOR = f("BACK_COLOR", "&H00000000")
 BOLD = int(f("BOLD", "-1"))
 OUTLINE = int(f("OUTLINE", "8"))
 SHADOW = int(f("SHADOW", "0"))
+# Phase-0 caption polish, shared with the Remotion Captions component.
+CAPTION_TRACKING = int(f("CAPTION_TRACKING", "-1") or 0)
+CAPTION_SHADOW = int(f("CAPTION_SHADOW", str(SHADOW)) or 0)
 ALIGNMENT = int(f("ALIGNMENT", "2"))
 MARGIN_V = int(f("MARGIN_V", "480"))
 MARGIN_L = int(f("MARGIN_L", "60"))
@@ -123,9 +126,9 @@ def main() -> None:
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
         "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         f"Style: Default,{FONT},{FONT_SIZE},{PRIMARY},&H000000FF,{OUTLINE_COLOR},{BACK_COLOR},"
-        f"{BOLD},0,0,0,100,100,0,0,1,{OUTLINE},{SHADOW},{ALIGNMENT},{MARGIN_L},{MARGIN_R},{MARGIN_V},1",
+        f"{BOLD},0,0,0,100,100,{CAPTION_TRACKING},0,1,{OUTLINE},{CAPTION_SHADOW},{ALIGNMENT},{MARGIN_L},{MARGIN_R},{MARGIN_V},1",
         f"Style: Emphasis,{FONT},{EMPH_SIZE},{PRIMARY},&H000000FF,{OUTLINE_COLOR},{BACK_COLOR},"
-        f"{EMPH_BOLD},0,0,0,100,100,0,0,1,{EMPH_OUTLINE},{SHADOW},{ALIGNMENT},{MARGIN_L},{MARGIN_R},{MARGIN_V},1",
+        f"{EMPH_BOLD},0,0,0,100,100,{CAPTION_TRACKING},0,1,{EMPH_OUTLINE},{CAPTION_SHADOW},{ALIGNMENT},{MARGIN_L},{MARGIN_R},{MARGIN_V},1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",

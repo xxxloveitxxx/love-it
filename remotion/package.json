@@ -1,0 +1,26 @@
+{
+  "name": "love-it-remotion",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Remotion canvas for the Python-owned short timeline",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "node scripts/render.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.551",
+    "@remotion/fonts": "^4.0.551",
+    "framer-motion": "^12.23.0",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "remotion": "4.0.551"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "typescript": "^5.8.0"
+  }
+}

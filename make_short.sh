@@ -131,6 +131,26 @@ GRAPHICS_TITLE_HOLD="${GRAPHICS_TITLE_HOLD:-5}"
 # drops it. Face geometry comes from the auto-shot pass.
 HEADLINE="${HEADLINE:-auto}"
 FACE_MARGIN_PX="${FACE_MARGIN_PX:-28}"
+# Headline styling: a clean sans base with ONE handwritten, yellow emphasis
+# word and no filled box. Defaults are the Phase-0 look and are shared with
+# the Remotion canvas through timeline.json.
+HEADLINE_FONT_SANS="${HEADLINE_FONT_SANS:-Inter}"
+HEADLINE_HAND_FONT="${HEADLINE_HAND_FONT:-caveat}"
+HEADLINE_KEYWORD="${HEADLINE_KEYWORD:-auto}"
+HEADLINE_TRACKING="${HEADLINE_TRACKING:--2}"
+HEADLINE_SHADOW="${HEADLINE_SHADOW:-2}"
+HEADLINE_OUTLINE="${HEADLINE_OUTLINE:-1}"
+HEADLINE_SIZE="${HEADLINE_SIZE:-64}"
+HEADLINE_HAND_SCALE="${HEADLINE_HAND_SCALE:-1.28}"
+HEADLINE_COLOR="${HEADLINE_COLOR:-#FFFFFF}"
+HEADLINE_KEYWORD_COLOR="${HEADLINE_KEYWORD_COLOR:-#FFE100}"
+# Caption polish: tighter tracking and a soft drop shadow under the outline.
+CAPTION_TRACKING="${CAPTION_TRACKING:--1}"
+CAPTION_SHADOW="${CAPTION_SHADOW:-2}"
+# Which renderer the workflow runs. ffmpeg is the baseline; remotion is the
+# React canvas; both renders them side by side in CI.
+RENDERER="${RENDERER:-ffmpeg}"
+FONT_DIR="${FONT_DIR:-$SCRIPT_DIR/fonts}"
 GRAPHICS_SAFE="${GRAPHICS_SAFE:-reels}"
 GRAPHICS_PROGRESS="${GRAPHICS_PROGRESS:-1}"
 GRAPHICS_LLM="${GRAPHICS_LLM:-0}"
@@ -258,8 +278,9 @@ case "$CAPTION_PRESET" in
         ;;
     pop)
         # Word-by-word look. With WORDS_JSON the spoken word is highlighted;
-        # without it this is a bold uppercase style on regular cues.
-        FONT="DejaVu Sans"; FONT_SIZE=80; PRIMARY="&H00FFFFFF"; OUTLINE_COLOR="&H00000000"; BOLD=-1; OUTLINE=8; SHADOW=0; UPPERCASE=1
+        # without it this is a bold uppercase style on regular cues. Inter is
+        # bundled in fonts/ so a headless runner renders the same glyphs.
+        FONT="Inter"; FONT_SIZE=80; PRIMARY="&H00FFFFFF"; OUTLINE_COLOR="&H00000000"; BOLD=-1; OUTLINE=4; SHADOW=0; UPPERCASE=1
         MARGIN_V=480; MAX_CHARS=16
         ;;
     *) die "bad CAPTION_PRESET: $CAPTION_PRESET" ;;
@@ -725,13 +746,38 @@ PY
     fi
 fi
 
+install_fonts() {
+    # libass reads fonts through fontconfig: a headless runner only sees the
+    # families installed here. Vendor the TTFs in fonts/ and copy them into
+    # the user font dir so the ASS path can find Caveat/Inter with no network.
+    [[ -d "$FONT_DIR" ]] || return 0
+    local dest="${XDG_DATA_HOME:-$HOME/.local/share}/fonts" f base changed=0
+    mkdir -p "$dest"
+    shopt -s nullglob
+    for f in "$FONT_DIR"/*.ttf "$FONT_DIR"/*.otf; do
+        base="$(basename "$f")"
+        if ! cmp -s "$f" "$dest/$base"; then
+            cp "$f" "$dest/$base"
+            changed=1
+        fi
+    done
+    shopt -u nullglob
+    if command -v fc-cache >/dev/null 2>&1; then
+        fc-cache -f >/dev/null 2>&1 || fc-cache >/dev/null 2>&1 || true
+    fi
+    (( changed )) && printf 'fonts: installed %s into %s\n' "$FONT_DIR" "$dest" >&2
+    return 0
+}
+
 words_ass() {
     command -v python3 >/dev/null 2>&1 || die "python3 not found"
+    install_fonts
     local emph_size=$(( EMPHASIS_SIZE > FONT_SIZE ? EMPHASIS_SIZE : FONT_SIZE * 115 / 100 ))
     OUT_W="$OUT_W" OUT_H="$OUT_H" DUR="$DUR" FONT="$FONT" FONT_SIZE="$FONT_SIZE" \
     PRIMARY="$PRIMARY" HILITE="$HILITE" OUTLINE_COLOR="$OUTLINE_COLOR" BACK_COLOR="$BACK_COLOR" \
     BOLD="$BOLD" OUTLINE="$OUTLINE" SHADOW="$SHADOW" ALIGNMENT="$ALIGNMENT" \
     MARGIN_V="$MARGIN_V" MARGIN_L="$MARGIN_L" MARGIN_R="$MARGIN_R" UPPERCASE="$UPPERCASE" \
+    CAPTION_TRACKING="$CAPTION_TRACKING" CAPTION_SHADOW="$CAPTION_SHADOW" \
     EMPHASIS_START="${EMPHASIS_START:-0}" EMPHASIS_END="${EMPHASIS_END:-0}" \
     EMPHASIS_COLOR="$EMPHASIS_COLOR" EMPHASIS_SIZE="$emph_size" \
     EMPHASIS_OUTLINE="$EMPHASIS_OUTLINE" EMPHASIS_BOLD="$EMPHASIS_BOLD" \
@@ -1011,9 +1057,21 @@ if [[ "$GRAPHICS" == "1" ]]; then
         GRAPHICS_LLM_KEY="$GRAPHICS_LLM_KEY" \
         GRAPHICS_TITLE="$GRAPHICS_TITLE" GRAPHICS_TITLE_HOLD="$GRAPHICS_TITLE_HOLD" \
         HEADLINE="$HEADLINE" FACE_TOP="$FACE_TOP" FACE_MARGIN_PX="$FACE_MARGIN_PX" \
+        HEADLINE_FONT_SANS="$HEADLINE_FONT_SANS" HEADLINE_HAND_FONT="$HEADLINE_HAND_FONT" \
+        HEADLINE_KEYWORD="$HEADLINE_KEYWORD" HEADLINE_TRACKING="$HEADLINE_TRACKING" \
+        HEADLINE_SHADOW="$HEADLINE_SHADOW" HEADLINE_OUTLINE="$HEADLINE_OUTLINE" \
+        HEADLINE_SIZE="$HEADLINE_SIZE" HEADLINE_HAND_SCALE="$HEADLINE_HAND_SCALE" \
+        HEADLINE_COLOR="$HEADLINE_COLOR" \
+        HEADLINE_KEYWORD_COLOR="$HEADLINE_KEYWORD_COLOR" \
             python3 "$SCRIPT_DIR/scripts/graphics_plan.py" "$words_for_graphics" "$graphics_plan"
     fi
     [[ -f "$graphics_plan" ]] || die "graphics plan not found: $graphics_plan"
+    HEADLINE_FONT_SANS="$HEADLINE_FONT_SANS" HEADLINE_HAND_FONT="$HEADLINE_HAND_FONT" \
+    HEADLINE_KEYWORD="$HEADLINE_KEYWORD" HEADLINE_TRACKING="$HEADLINE_TRACKING" \
+    HEADLINE_SHADOW="$HEADLINE_SHADOW" HEADLINE_OUTLINE="$HEADLINE_OUTLINE" \
+    HEADLINE_SIZE="$HEADLINE_SIZE" HEADLINE_HAND_SCALE="$HEADLINE_HAND_SCALE" \
+    HEADLINE_COLOR="$HEADLINE_COLOR" \
+    HEADLINE_KEYWORD_COLOR="$HEADLINE_KEYWORD_COLOR" \
     python3 "$SCRIPT_DIR/scripts/graphics_to_ass.py" \
         "$TMP/captions.ass" "$graphics_plan" "$TMP/captions.graphics.ass"
     mv "$TMP/captions.graphics.ass" "$TMP/captions.ass"
@@ -1126,6 +1184,118 @@ render_segment() {
     MOTION="$saved_motion"
     MOTION_STRENGTH="$saved_strength"
 }
+
+if [[ -n "${TIMELINE_OUT:-}" ]]; then
+    echo "=== Timeline clips ==="
+    CLIPS_DIR="${CLIPS_DIR:-clips}"
+    mkdir -p "$CLIPS_DIR"
+    timeline_manifest="$CLIPS_DIR/manifest.tsv"
+    : > "$timeline_manifest"
+    clip_idx=0
+
+    # Same crop/scale/face-following as render_segment, but deliberately
+    # stops BEFORE the ASS overlay pass: Remotion is the canvas and draws the
+    # captions, cards and takeovers from timeline.json.
+    render_timeline_clip() {
+        local s="$1" e="$2" x="$3" target="$4"
+        local d ss vgraph xr xexpr nframes
+        d=$(awk -v a="$s" -v b="$e" 'BEGIN { printf "%.3f", b - a }')
+        ss=$(awk -v a="$START" -v b="$s" 'BEGIN { printf "%.3f", a + b }')
+        nframes=$(awk -v d="$d" -v fps="$FPS" 'BEGIN { n = int(d * fps + 0.5); print (n < 1 ? 1 : n) }')
+        if [[ "$x" == "both" ]]; then
+            vgraph="[0:v]crop=${BOX_W}:${BOX_H}:${BOX_X}:${BOX_Y},split=2[src1][src2];[src1]scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1[fg];[src2]scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=increase,crop=${OUT_W}:${OUT_H},boxblur=20:2,colorlevels=romax=0.5:gomax=0.5:bomax=0.5[bg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,setpts=PTS-STARTPTS,fps=${FPS},tpad=stop_mode=clone:stop=3[v]"
+        else
+            xr=$(clamp_x "$(resolve_x "$x")")
+            xexpr=""
+            if [[ -f "$AUTO_SHOTS_PATH" ]]; then
+                xexpr=$(awk -v s="$s" -v x="$x" '$1 == s && $3 == x { $1 = ""; $2 = ""; $3 = ""; sub(/^[ \t]+/, ""); print; exit }' "$AUTO_SHOTS_PATH")
+            fi
+            if [[ -n "$xexpr" ]]; then
+                vgraph="[0:v]crop=w=${CROP_W}:h=${CROP_H}:x='${BOX_X}+(${xexpr})':y=${CROP_Y},scale=${OUT_W}:${OUT_H}:flags=lanczos,setsar=1,setpts=PTS-STARTPTS,fps=${FPS},tpad=stop_mode=clone:stop=3[v]"
+            else
+                vgraph="[0:v]crop=${CROP_W}:${CROP_H}:$(( BOX_X + xr )):${CROP_Y},scale=${OUT_W}:${OUT_H}:flags=lanczos,setsar=1,setpts=PTS-STARTPTS,fps=${FPS},tpad=stop_mode=clone:stop=3[v]"
+            fi
+        fi
+        printf '  clip %.2f-%.2fs x=%s -> %s\n' "$s" "$e" "$x" "$target" >&2
+        "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
+            -filter_threads 1 -filter_complex_threads 1 \
+            -ss "$ss" -t "$d" -i "$SRC" \
+            -filter_complex "$vgraph" \
+            -map "[v]" -an -frames:v "$nframes" \
+            -c:v libx264 -preset "$PRESET" -crf "$CRF" -pix_fmt yuv420p -r "$FPS" \
+            -threads "$THREADS" -avoid_negative_ts make_zero \
+            "$target"
+    }
+
+    add_timeline_clip() {
+        local s e x target
+        s=$(awk -v v="$1" -v f="$FPS" 'BEGIN { printf "%.4f", int(v * f + 0.5) / f }')
+        e=$(awk -v v="$2" -v f="$FPS" 'BEGIN { printf "%.4f", int(v * f + 0.5) / f }')
+        x="${3:-$SPEAKER_X}"
+        if awk -v a="$s" -v b="$e" 'BEGIN { exit !(b <= a) }'; then
+            return
+        fi
+        clip_idx=$(( clip_idx + 1 ))
+        target="$CLIPS_DIR/seg_$(printf '%03d' "$clip_idx").mp4"
+        render_timeline_clip "$s" "$e" "$x" "$target"
+        printf '%s\t%s\t%s\t%s\n' "$s" "$e" "$x" "$target" >> "$timeline_manifest"
+    }
+
+    if [[ -n "$SHOTS" ]]; then
+        [[ -f "$SHOTS" ]] || die "shot map not found: $SHOTS"
+        grep -vE '^[[:space:]]*(#|$)' "$SHOTS" | tr -d '\r' | sort -n -k1,1 > "$TMP/shots.timeline.sorted" || true
+        prev_end=0.000
+        while read -r a b x; do
+            [[ -n "${a:-}" ]] || continue
+            [[ "$a" =~ ^[0-9]+([.][0-9]+)?$ && "$b" =~ ^[0-9]+([.][0-9]+)?$ ]] || die "bad shot line: $a $b ${x:-}"
+            a=$(awk -v v="$a" 'BEGIN { printf "%.3f", (v < 0 ? 0 : v) }')
+            b=$(awk -v v="$b" -v d="$DUR" 'BEGIN { printf "%.3f", (v > d ? d : v) }')
+            [[ -n "${x:-}" ]] || x="$SPEAKER_X"
+            if awk -v a="$a" -v p="$prev_end" 'BEGIN { exit !(a > p + 0.05) }'; then
+                add_timeline_clip "$prev_end" "$a" "$x"
+            fi
+            if awk -v a="$a" -v p="$prev_end" 'BEGIN { exit !(a < p) }'; then
+                a="$prev_end"
+            fi
+            add_timeline_clip "$a" "$b" "$x"
+            prev_end="$b"
+        done < "$TMP/shots.timeline.sorted"
+        if awk -v p="$prev_end" -v d="$DUR" 'BEGIN { exit !(p < d - 0.05) }'; then
+            add_timeline_clip "$prev_end" "$DUR" "${x:-$SPEAKER_X}"
+        fi
+    else
+        add_timeline_clip 0 "$DUR" "$SPEAKER_X"
+    fi
+
+    # Voice-only track for the React canvas (and the music/SFX mix).
+    "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
+        -ss "$START" -t "$DUR" -i "$SRC" -vn -c:a aac -b:a 192k "$CLIPS_DIR/voice.mp4"
+
+    TIMELINE_OUT="$TIMELINE_OUT" CLIPS_DIR="$CLIPS_DIR" \
+    MANIFEST="$timeline_manifest" PIPELINE_OUT="$CLIPS_DIR/pipeline.json" \
+    SRC_PATH="$SRC" START="$START" DUR="$DUR" OUT_W="$OUT_W" OUT_H="$OUT_H" FPS="$FPS" \
+    BOX_X="$BOX_X" BOX_Y="$BOX_Y" BOX_W="$BOX_W" BOX_H="$BOX_H" \
+    CROP_W="$CROP_W" CROP_H="$CROP_H" CROP_Y="$CROP_Y" MAX_X="$MAX_X" \
+    GRAPHICS_PLAN_PATH="${graphics_plan:-}" WORDS_PATH="${WORDS_JSON:-}" ASS_PATH="$ASS" \
+    FACES_PATH="${AUTO_SHOTS_OUT}.faces.json" SHOTS_PATH="${SHOTS:-}" \
+    HEADLINE_FONT_SANS="$HEADLINE_FONT_SANS" HEADLINE_HAND_FONT="$HEADLINE_HAND_FONT" \
+    HEADLINE_KEYWORD="$HEADLINE_KEYWORD" HEADLINE_TRACKING="$HEADLINE_TRACKING" \
+    HEADLINE_SHADOW="$HEADLINE_SHADOW" HEADLINE_OUTLINE="$HEADLINE_OUTLINE" \
+    HEADLINE_SIZE="$HEADLINE_SIZE" HEADLINE_HAND_SCALE="$HEADLINE_HAND_SCALE" \
+    HEADLINE_COLOR="$HEADLINE_COLOR" HEADLINE_KEYWORD_COLOR="$HEADLINE_KEYWORD_COLOR" \
+    CAPTION_TRACKING="$CAPTION_TRACKING" CAPTION_SHADOW="$CAPTION_SHADOW" \
+    CAPTION_FONT="${FONT:-DejaVu Sans}" CAPTION_SIZE="${FONT_SIZE:-64}" \
+    CAPTION_OUTLINE="${OUTLINE:-5}" CAPTION_MARGIN_V="${MARGIN_V:-225}" \
+    WORDS_PER_PHRASE="$WORDS_PER_PHRASE" WORD_MAX_CHARS="$WORD_MAX_CHARS" PHRASE_PAUSE="$PHRASE_PAUSE" \
+    EMPHASIS="${EMPHASIS:-0}" EMPHASIS_PUNCH="${EMPHASIS_PUNCH:-0.08}" \
+    MUSIC="$MUSIC" MUSIC_FILE="${MUSIC_FILE:-}" SFX="$SFX" EXPLAIN="${EXPLAIN:-0}" \
+    EXPLAIN_OUT="${EXPLAIN_OUT:-explain.json}" \
+    RENDERER="$RENDERER" FONT_DIR="$FONT_DIR" \
+        python3 "$SCRIPT_DIR/scripts/pipeline_manifest.py"
+
+    echo "timeline: wrote $CLIPS_DIR/pipeline.json and $clip_idx clip(s); run scripts/emit_timeline.py to assemble timeline.json" >&2
+    exit 0
+fi
 
 render_list="$TMP/list.txt"
 : > "$render_list"

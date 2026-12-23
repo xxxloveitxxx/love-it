@@ -38,11 +38,68 @@ that goes yellow, and picks the money line for the punch-in. Both
 `words_to_ass.py` and `graphics_plan.py` import it, so a card cannot read
 differently from the caption under it.
 
-`graphics_plan.py` proofreads every card against the transcript and rewrites
-one that carries a word nobody said, using the words actually spoken over
-that card, then logs `graphics: [transcript fallback] <old> -> <new>`. The
-build never stops for a paraphrase. `pick_moment.py` falls back the same way
-when its model is unavailable, so a rules pick still ships a hook.
+`graphics_plan.py` proofreads every stat/callout card against the transcript
+and rewrites one that carries a word nobody said, using the words actually
+spoken over that card, then logs `graphics: [transcript fallback] <old> -> <new>`.
+The editorial HOOK (`GRAPHICS_TITLE`) is not a transcript claim: on a mismatch
+it logs `hook keeps its wording ...` and keeps the hook verbatim. The build
+never stops for a paraphrase. `pick_moment.py` falls back the same way when
+its model is unavailable, so a rules pick still ships a hook.
+
+## Headline card
+
+The hook floats, it is not a black box. The whole line is the clean sans face
+(`HEADLINE_FONT_SANS`, default Inter) in white; exactly one word is the
+semantic core and is the only word in a handwriting face and yellow:
+`HEADLINE_KEYWORD=auto|off`, `HEADLINE_HAND_FONT=caveat|marker`. The picker
+prefers a number, proper noun, or strong verb/noun and tie-breaks to the
+earlier word; it logs `graphics: headline emphasis -> "<word>"`. Tracking is
+`HEADLINE_TRACKING=-2` on the sans run, the hand run keeps its natural spacing.
+The card has no fill: ASS uses `BorderStyle=1`, a dark 1px outline and a
+layered shadow (`HEADLINE_SHADOW`); React uses text-shadow only. Placement
+(`above_head` / `lower_third` from `card.rect`), 2-line word-safe wrap, and the
+drop after the window are unchanged.
+
+## Remotion canvas (Python is the brain)
+
+Python owns every decision: YuNet/Haar faces, RDP smoothing, diarization and
+active-speaker choice, caption grouping, the proofreader, and graphics DATA.
+Remotion is the canvas only. It must never run ONNX or per-frame face
+detection; it reads a JSON blueprint and paints it.
+
+`scripts/emit_timeline.py` runs the existing pipeline and writes
+`timeline.json` plus pre-cropped `clips/*.mp4` (talking-head segments, stop
+before the overlay/ASS pass):
+
+```json
+{
+  "canvas": {"w":1080, "h":1920, "fps":30, "duration_s":18.35},
+  "fonts": {
+    "headline_sans": {"family":"Inter","src":"fonts/Inter-Bold.ttf","tracking":-2,"font_scale":0.828},
+    "headline_hand": {"family":"Caveat","src":"fonts/Caveat.ttf","scale":1.28},
+    "caption": {"family":"Inter","src":"fonts/Inter-Bold.ttf","tracking":-1,"font_scale":0.828,"size":80,"outline":4,"margin_v":480,"wrap_chars":24,"shadow":{"depth":2,"color":"#000000"}}
+  },
+  "audio": {"voice":"clips/voice.mp4","music":{"src":...,"gain_db":...,"duck":true},"sfx":true},
+  "segments": [{"id","start","end","type":"talking_head","clip":"clips/seg_001.mp4","face":{"box":[...],"active_speaker":"host|guest"},"punch_in":{...}|null}],
+  "captions": [{"start","end","words":[{"text","highlight","start","end","stopword"}]}],
+  "cards": [{"id","start","end","text","kind":"hook|stat|callout","emphasis_word","placement","rect","tracking","shadow","transcript_fallback"}],
+  "proofreader_log": [...]
+}
+```
+
+`font_scale` is the measured libass factor (ASS `FontSize` renders at ~0.828
+of a CSS pixel); both renderers apply it so the same JSON looks the same.
+Caption words carry their own start/end so the yellow word follows the spoken
+word like `words_to_ass.py`, with one keyword always lit.
+
+Fonts are bundled, never fetched: vendor the `.ttf` under `fonts/`, install it
+for the ffmpeg/ASS path, and serve the same file to React via `staticFile` and
+`@remotion/fonts` (`loadFont`). CI is headless Linux with no handwriting fonts.
+
+`RENDERER=ffmpeg|remotion|both` selects the path. CI defaults to `both` and
+uploads `short-baseline-ffmpeg` (the untouched `make_short.sh` render) next to
+`short-remotion`; local default stays `ffmpeg` until parity is proven. Run the
+canvas with `npm run render --prefix remotion -- --json timeline.json --out out.mp4`.
 
 `scripts/auto_shots.py cuts.txt out.txt` needs `SRC START DUR BOX_X BOX_Y
 BOX_W BOX_H CROP_W` and reads `YUNET_MODEL` / `./yunet.onnx` for face

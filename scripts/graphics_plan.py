@@ -62,6 +62,23 @@ HEADLINE = f("HEADLINE", "auto").strip().lower()
 FACE_TOP = int(f("FACE_TOP", "0") or 0)
 FACE_MARGIN = int(f("FACE_MARGIN_PX", "28"))
 
+# The headline is one clean sans line with a single handwritten, yellow word.
+# Every default here is the Phase-0 look, so the Remotion canvas reproduces
+# the ffmpeg frame without extra tuning.
+HEADLINE_FONT_SANS = f("HEADLINE_FONT_SANS", "Inter")
+HAND_FONTS = {"caveat": "Caveat", "marker": "Permanent Marker",
+              "permanent marker": "Permanent Marker"}
+HEADLINE_HAND_FONT = HAND_FONTS.get(
+    f("HEADLINE_HAND_FONT", "caveat").strip().lower(), "Caveat")
+HEADLINE_KEYWORD = f("HEADLINE_KEYWORD", "auto").strip().lower()
+HEADLINE_TRACKING = int(f("HEADLINE_TRACKING", "-2") or -2)
+HEADLINE_SHADOW = int(f("HEADLINE_SHADOW", "2") or 0)
+HEADLINE_COLOR = f("HEADLINE_COLOR", "#FFFFFF")
+HEADLINE_KEYWORD_COLOR = f("HEADLINE_KEYWORD_COLOR", "#FFE100")
+HEADLINE_SIZE = int(f("HEADLINE_SIZE", "64") or 64)
+HEADLINE_OUTLINE = int(f("HEADLINE_OUTLINE", "1") or 1)
+HEADLINE_HAND_SCALE = float(f("HEADLINE_HAND_SCALE", "1.28") or 1.28)
+
 ACCENT = "#FFD400"
 CALLOUT_BG = "#101010"
 CALLOUT_ACCENT = "#FF3B30"
@@ -123,6 +140,38 @@ def headline_y(top: int, head_h: int, lower_y: int) -> int:
     return lower_y
 
 
+def headline_placement() -> str:
+    """Where the hook ends up, for the JSON contract."""
+    rects = slots()
+    return ("lower_third" if rects["headline"][1] == rects["lower-third"][1]
+            else "above_head")
+
+
+def headline_emphasis(text: str) -> str:
+    if HEADLINE_KEYWORD == "off":
+        return ""
+    return ct.emphasis_word(text)
+
+
+def headline_card(text: str) -> dict:
+    """The styling contract for a hook card, shared with the React canvas."""
+    word = headline_emphasis(text)
+    return {
+        "kind": "hook",
+        "emphasis_word": word,
+        "placement": headline_placement(),
+        "tracking": HEADLINE_TRACKING,
+        "shadow": {"depth": max(0, HEADLINE_SHADOW), "color": "#000000",
+                   "outline": max(0, HEADLINE_OUTLINE)},
+        "sans_font": HEADLINE_FONT_SANS,
+        "hand_font": HEADLINE_HAND_FONT,
+        "color": HEADLINE_COLOR,
+        "emphasis_color": HEADLINE_KEYWORD_COLOR,
+        "size": HEADLINE_SIZE,
+        "hand_scale": HEADLINE_HAND_SCALE,
+    }
+
+
 def clean(text: str) -> str:
     return ct.clean_text(text)
 
@@ -159,9 +208,11 @@ def rules(words: list[dict]) -> list[dict]:
     title_end = 0.0
     if TITLE and HEADLINE != "off":
         title_end = round(min(DUR, TITLE_HOLD), 2)
+        card = headline_card(clean(TITLE))
         items.append({
             "type": "title", "start": 0.0, "end": title_end, "slot": "headline",
-            "text": clean(TITLE), "color": "#FFFFFF", "motion": "fade",
+            "text": clean(TITLE), "color": card["color"], "motion": "fade",
+            **card, "transcript_fallback": False,
         })
 
     for i, w in enumerate(words):
@@ -282,15 +333,18 @@ def spoken_line(words: list[dict], limit: int, upto: float) -> str:
     return clean(" ".join(picked))
 
 
-def proofread(items: list[dict], words: list[dict]) -> None:
+def proofread(items: list[dict], words: list[dict]) -> list[dict]:
     """Keep graphic copy honest about what the audio says.
 
     Two things go wrong. The planner can put a word on a card that nobody
     said, and transcription can drop a letter ("squash" -> "quash") so the
-    card reads as something else. Both are reported on stderr, and a card
-    carrying a word the transcript never says is rewritten to the words that
-    are actually spoken there: a pipeline that stops for every paraphrase is
-    worse than one that falls back to the transcript and says so.
+    card reads as something else. Both are reported on stderr, and a stat or
+    callout card carrying a word the transcript never says is rewritten to
+    the words that are actually spoken there.
+
+    The HOOK is not a transcript claim: it is editorial copy chosen by the
+    picker. A mismatch is logged, never rewritten, so the headline the
+    workflow asked for survives proofreading.
     """
     heard: dict[str, int] = {}
     for w in words:
@@ -300,6 +354,7 @@ def proofread(items: list[dict], words: list[dict]) -> None:
     invented: list[str] = []
     rare: list[str] = []
     unsupported: list[tuple[dict, list[str]]] = []
+    log: list[dict] = []
     for it in items:
         bad: list[str] = []
         for word in re.findall(r"[A-Za-z][A-Za-z'\u2019-]+", str(it.get("text", ""))):
@@ -312,6 +367,14 @@ def proofread(items: list[dict], words: list[dict]) -> None:
             elif heard[b] == 1:
                 rare.append(word)
         if bad:
+            if it.get("type") == "title":
+                print(f'graphics: hook keeps its wording "{it.get("text", "")}" '
+                      f'({", ".join(bad)} not spoken) - editorial, not rewritten',
+                      file=sys.stderr)
+                it["transcript_fallback"] = False
+                log.append({"card": "title", "original": it.get("text", ""),
+                            "kept": True, "missing": bad})
+                continue
             unsupported.append((it, bad))
 
     if invented:
@@ -324,10 +387,6 @@ def proofread(items: list[dict], words: list[dict]) -> None:
     for it, bad in unsupported:
         original = str(it.get("text", ""))
         budget, upto = max(20, len(original)), float(it.get("end", 0) or 0)
-        if it.get("type") == "title":
-            # The card wraps and shrinks to fit two lines, so let the fallback
-            # reach the end of the spoken sentence instead of stopping early.
-            budget, upto = max(budget, 60), max(upto, 12.0)
         said = spoken_line(words, budget, upto)
         if not said or said.lower() == original.lower():
             continue
@@ -336,6 +395,9 @@ def proofread(items: list[dict], words: list[dict]) -> None:
               file=sys.stderr)
         it["text"] = said
         it["transcript_fallback"] = True
+        log.append({"card": it.get("type", "card"), "original": original,
+                    "rewritten": said, "missing": bad})
+    return log
 
 
 def prompt(words: list[dict], slot_names: list[str]) -> list[dict]:
@@ -440,6 +502,14 @@ def sanitize(items: list[dict], rects: dict[str, list[int]]) -> list[dict]:
             if HEADLINE == "off":
                 continue
             item["slot"] = "headline"
+            card = headline_card(item["text"])
+            for key, value in card.items():
+                item.setdefault(key, value)
+            item["emphasis_word"] = headline_emphasis(item["text"])
+            item["transcript_fallback"] = False
+        else:
+            item["kind"] = item["type"]
+            item["transcript_fallback"] = bool(it.get("transcript_fallback", False))
         kept.append(item)
 
     # One item per slot at a time; the earlier one wins. While the headline
@@ -487,10 +557,17 @@ def main() -> None:
         items = sanitize(rules(words), rects)
         print(f"graphics: rules planned {len(items)} items", file=sys.stderr)
 
-    proofread(items, words)
+    proof_log = proofread(items, words)
+    hook = next((i for i in items if i.get("type") == "title"), None)
+    if hook is not None:
+        word = hook.get("emphasis_word") or ""
+        if word:
+            print(f'graphics: headline emphasis -> "{word}"', file=sys.stderr)
+        else:
+            print("graphics: headline emphasis -> off", file=sys.stderr)
 
     plan = {"version": 1, "duration": round(DUR, 3), "safe": SAFE,
-            "slots": rects, "items": items}
+            "slots": rects, "items": items, "proofreader_log": proof_log}
     with open(dst, "w", encoding="utf-8") as fh:
         json.dump(plan, fh, indent=1)
     for it in items:

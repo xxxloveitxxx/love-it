@@ -1,0 +1,7 @@
+node_modules/
+public/media/
+public/fonts/
+public/timeline.json
+public/props.json
+out/
+*.mp4

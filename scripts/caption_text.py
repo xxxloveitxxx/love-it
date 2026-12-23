@@ -197,6 +197,49 @@ fear pain hurt hard easy hardest best worst real true truth believe belief
 confidence confident fail failed failure win won lose lost build built
 """.split())
 
+# Content words that carry a headline even when they are short. The emphasis
+# picker still prefers a number or a proper noun over these.
+STRONG_WORDS = EMPHASIS_WORDS | frozenset("""
+improve improvement change changed learn learning grow growth mind brain body
+work working money time life live love loss lost gain courage brave strong
+power focus purpose habit habits choice choose decide decision start stop
+wait waiting happy happiness success succeed value values future present
+master world everything nothing anyone someone people self yourself
+""".split())
+
+_CORE = re.compile(r"[A-Za-z0-9][A-Za-z0-9'\u2019:.,%$-]*")
+
+
+def emphasis_word(text: str) -> str:
+    """The single highest-weight word in a headline, or "".
+
+    A number wins, then a proper noun, then a strong verb/noun, then the
+    longest content word. Ties go to the earlier occurrence, so the pick is
+    deterministic. Stopwords are never eligible: emphasising "the" says
+    nothing.
+    """
+    best, best_score = "", -1.0
+    tokens = _CORE.findall(str(text or ""))
+    for i, raw in enumerate(tokens):
+        token = raw.strip(".,;:!?\"'()")
+        b = bare(token)
+        if not b or b in STOPWORDS:
+            continue
+        score = min(len(b), 12) * 0.1
+        if re.search(r"\d", b):
+            score += 2.5
+        if i > 0 and token[:1].isupper():
+            score += 1.2  # proper noun, but not merely the first word
+        if b in STRONG_WORDS:
+            score += 0.8
+        if raw.endswith(("!", "?")):
+            score += 0.4
+        if b.endswith(("ing", "ed")):
+            score -= 0.15
+        if score > best_score + 1e-9:
+            best, best_score = token, score
+    return best
+
 
 def money_line(words: list[dict], dur: float) -> tuple[float, float]:
     """The sentence worth punching in on.
