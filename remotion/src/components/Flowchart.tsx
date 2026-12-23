@@ -78,6 +78,21 @@ const Icon: React.FC<{name?: string; size: number; color: string}> = ({name, siz
       );
     case "chart":
       return <svg {...base}><rect x="18" y="56" width="14" height="26" fill={color} stroke="none" /><rect x="43" y="36" width="14" height="46" fill={color} stroke="none" /><rect x="68" y="20" width="14" height="62" fill={color} stroke="none" /></svg>;
+    case "calendar":
+      return (
+        <svg {...base}>
+          <rect x="16" y="22" width="68" height="66" rx="8" />
+          <line x1="16" y1="42" x2="84" y2="42" />
+          <line x1="34" y1="12" x2="34" y2="31" />
+          <line x1="66" y1="12" x2="66" y2="31" />
+          <line x1="34" y1="57" x2="34" y2="58" />
+          <line x1="50" y1="57" x2="50" y2="58" />
+          <line x1="66" y1="57" x2="66" y2="58" />
+          <line x1="34" y1="73" x2="34" y2="74" />
+          <line x1="50" y1="73" x2="50" y2="74" />
+          <line x1="66" y1="73" x2="66" y2="74" />
+        </svg>
+      );
     case "clock":
       return <svg {...base}><circle cx="50" cy="50" r="36" /><line x1="50" y1="50" x2="50" y2="28" /><line x1="50" y1="50" x2="66" y2="58" /></svg>;
     case "coffee":
