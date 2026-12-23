@@ -89,6 +89,9 @@ env:
   EXPLAIN_PIP: rect
   EXPLAIN_LLM_BASE_URL: https://integrate.api.nvidia.com/v1
   EXPLAIN_LLM_MODEL: qwen/qwen4-35b-a3b
+  EXPLAIN_LLM_TIMEOUT: "55"
+  EXPLAIN_LLM_RETRIES: "1"
+  EXPLAIN_FALLBACK: rules
   PICK_LLM: "1"
   PICK_LLM_BASE_URL: https://integrate.api.nvidia.com/v1
   PICK_LLM_MODEL: qwen/qwen4-35b-a3b
@@ -131,6 +134,7 @@ jobs:
               python3 -m pip install --user --quiet --break-system-packages "$@"
           }
           install "opencv-python-headless<5" numpy faster-whisper pillow
+          python3 -m unittest discover -s tests -p 'test_*.py' -v
           python3 -c 'import os; from faster_whisper import WhisperModel; WhisperModel(os.environ["WHISPER_MODEL"], device="cpu", compute_type="int8"); print("whisper ready")'
           # YuNet is what actually finds faces; Haar cascades see faces in
           # wall photos. 230 kB, pinned to a commit so the crop does not change
@@ -378,6 +382,7 @@ jobs:
         if: env.RENDERER != 'ffmpeg'
         env:
           GRAPHICS_LLM_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.OPENAI_API_KEY }}
+          EXPLAIN_LLM_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.OPENAI_API_KEY }}
         run: |
           set -euo pipefail
           headline=$(python3 -c 'import json; print(json.load(open("pick.json"))["title"])' 2>/dev/null || true)
@@ -387,7 +392,15 @@ jobs:
             --words captions.words.json --srt captions.srt \
             --title "$headline" \
             --out timeline.json --clips-dir clips
-          python3 -c 'import json; t=json.load(open("timeline.json")); print("timeline:", len(t["captions"]), "cues,", len(t["segments"]), "clips")'
+          python3 - <<'PY'
+          import json, os
+          timeline = json.load(open("timeline.json", encoding="utf-8"))
+          takeovers = [s for s in timeline["segments"] if s.get("type") == "graphic_takeover"]
+          print("timeline:", len(timeline["captions"]), "caption cues,",
+                len(timeline["segments"]), "segments,", len(takeovers), "explainer scenes")
+          if os.environ.get("EXPLAIN", "0") == "1" and not takeovers:
+              raise SystemExit("EXPLAIN=1 but the final timeline has no explainer scenes; refusing to ship a captions-only short")
+          PY
 
       - name: Render Remotion canvas
         if: env.RENDERER != 'ffmpeg'
