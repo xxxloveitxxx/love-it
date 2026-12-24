@@ -19,6 +19,7 @@ a 16 kHz WAV and runs scripts/transcribe.py.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -302,6 +303,24 @@ def cards_from_plan(plan: dict, caption_shadow: dict) -> list[dict]:
     return cards
 
 
+def file_fingerprint(path: Path) -> dict | None:
+    path = path.resolve()
+    if not path.is_file():
+        return None
+    stat = path.stat()
+    return {"path": str(path), "size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
+
+
+def sha256_file(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--src", required=True)
@@ -333,6 +352,8 @@ def main() -> None:
 
     words_path = Path(args.words) if args.words else None
     srt_path = Path(args.srt) if args.srt else None
+    if args.reuse_pipeline and (words_path is None or not words_path.is_file()):
+        raise SystemExit("--reuse-pipeline requires an existing --words file to verify the source run")
     if words_path is None or not words_path.is_file():
         words_path = ensure_words(str(src), args.start, end, clips)
         if srt_path is None:
@@ -397,6 +418,28 @@ def main() -> None:
         raise SystemExit("make_short.sh did not write clips/pipeline.json")
     with open(pipeline_path, encoding="utf-8") as fh:
         pipeline = json.load(fh)
+
+    if args.reuse_pipeline:
+        identity = pipeline.get("input") or {}
+        expected = {
+            "source": file_fingerprint(src),
+            "start": round(args.start, 3),
+            "end": round(end, 3),
+            "words": file_fingerprint(words_path),
+            "words_sha256": sha256_file(words_path),
+        }
+        actual = {
+            "source": identity.get("source"),
+            "start": round(float(identity.get("start", -1)), 3),
+            "end": round(float(identity.get("end", -1)), 3),
+            "words": identity.get("words"),
+            "words_sha256": identity.get("words_sha256"),
+        }
+        if actual != expected:
+            raise SystemExit(
+                "reusable pipeline does not match this source, time window, or transcript; "
+                "use a fresh clips directory and run make_short.sh first"
+            )
 
     canvas = pipeline["canvas"]
     crop = pipeline["crop"]
