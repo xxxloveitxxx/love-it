@@ -98,6 +98,15 @@ jobs:
           npm ci --prefix remotion --no-audit --no-fund
           npm run typecheck --prefix remotion
 
+      - name: Verify NVIDIA NIM credentials are configured
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$EXPLAIN_LLM_KEY" || {
+            echo "::error::The NVIDIA_API_KEY Actions secret is not configured."
+            exit 1
+          }
+
       - name: Download and prepare the user-supplied Alex Hormozi source
         run: |
           set -euo pipefail
@@ -142,6 +151,18 @@ jobs:
             TRIM_SILENCE=1 MIN_PAUSE=0.4 AUTO_SHOTS=1 \
             GRAPHICS=0 RENDERER=both MUSIC=off SFX=off \
             bash make_short.sh
+          python - <<'PY'
+          import json
+          plan = json.load(open("explain.json", encoding="utf-8"))
+          if plan.get("llm_status") != "success":
+              raise SystemExit(
+                  "NVIDIA NIM did not return a valid explainer response; "
+                  f"llm_status={plan.get('llm_status')!r}"
+              )
+          print("NVIDIA NIM provider:", plan.get("llm_provider"))
+          print("NVIDIA NIM model:", plan.get("llm_model"))
+          print("LLM planner result:", plan.get("planner"))
+          PY
 
       - name: Emit the shared word-synchronised Remotion timeline
         run: |
