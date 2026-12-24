@@ -642,9 +642,10 @@ def sanitize(spans: list, words: list[dict]) -> list[dict]:
         objects = visual.get("objects") or []
         previous_at = None
         latest_at = span["end"] - MODEL_OBJECT_HOLD_MIN
-        for obj in objects:
+        for index, obj in enumerate(objects):
             earliest_at = span["start"] if previous_at is None else previous_at + MODEL_OBJECT_STAGGER
-            at = min(max(num(obj.get("at"), span["start"]), earliest_at), latest_at)
+            latest_for_object = latest_at - (len(objects) - index - 1) * MODEL_OBJECT_STAGGER
+            at = min(max(num(obj.get("at"), earliest_at), earliest_at), latest_for_object)
             obj["at"] = round(at, 2)
             previous_at = at
         by_id = {obj["id"]: obj for obj in objects}
