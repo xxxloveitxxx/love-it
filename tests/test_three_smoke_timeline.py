@@ -27,10 +27,13 @@ class ThreeSmokeTimelineTests(unittest.TestCase):
         blueprint = timeline["segments"][1]["payload"]["visual_scene"]
         self.assertEqual(
             [item["kind"] for item in blueprint["objects"]],
-            ["molecule", "cell"],
+            ["tornado", "trailer", "wind"],
         )
-        self.assertEqual(blueprint["connections"][0]["relation"], "feeds")
-        self.assertEqual(blueprint["actions"][0]["action"], "activate")
+        self.assertEqual(blueprint["connections"][0]["relation"], "moves_to")
+        self.assertEqual(
+            [(item["target"], item["action"]) for item in blueprint["actions"]],
+            [("tornado", "rotate"), ("trailer", "rise")],
+        )
         self.assertEqual(timeline["canvas"]["fps"], 30)
         self.assertEqual(timeline["explainer_profile"]["rendered"], "map3d")
 
