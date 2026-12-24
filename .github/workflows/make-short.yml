@@ -85,7 +85,8 @@ env:
   SFX: "on"
   EXPLAIN: "1"
   EXPLAIN_LLM: "1"
-  EXPLAIN_FRAMES: "3"
+  # NVIDIA NIM transcript-only mode is the tested stable path; image payloads have returned 503.
+  EXPLAIN_FRAMES: "0"
   # Route each transcript to the renderer that best explains it.
   EXPLAIN_MODE: auto
   EXPLAIN_BG: black
