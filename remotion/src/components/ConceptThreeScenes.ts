@@ -556,7 +556,7 @@ function makeStepJourney(width: number, height: number): ConceptSceneBundle {
 type BlueprintRuntimeObject = {
   id: string;
   data: any;
-  group: THREE.Group;
+  group: any;
   x: number;
   y: number;
   z: number;
@@ -569,7 +569,7 @@ const BLUEPRINT_COLORS: Record<string, string> = {
   green: "#76b88b", red: "#d9574c",
 };
 
-function makeBlueprintAsset(kind: string, customParts: any[] = []): THREE.Group {
+function makeBlueprintAsset(kind: string, customParts: any[] = []): any {
   const root = new THREE.Group();
   const material = (color: string, metalness = 0.22, roughness = 0.42) =>
     new THREE.MeshStandardMaterial({
@@ -577,7 +577,7 @@ function makeBlueprintAsset(kind: string, customParts: any[] = []): THREE.Group 
       emissive: color, emissiveIntensity: 0.035,
     });
   const add = (
-    geometry: THREE.BufferGeometry,
+    geometry: any,
     color: string,
     position: [number, number, number] = [0, 0, 0],
     scale: [number, number, number] = [1, 1, 1],
