@@ -103,10 +103,10 @@ The content-specific scene is still transcript-grounded: labels and numbers come
 
 ## 4.1 Multimodal subject-specific 3D blueprints
 
-When `EXPLAIN_MODE=auto` and `NVIDIA_API_KEY` (or `EXPLAIN_LLM_KEY`) is configured, `scripts/explain_plan.py` sends the word-timed transcript and a small set of frames sampled from the selected source clip to NVIDIA NIM.
+When `EXPLAIN_MODE=auto` and `NVIDIA_API_KEY` (or `EXPLAIN_LLM_KEY`) is configured, `scripts/explain_plan.py` sends the word-timed transcript to NVIDIA NIM and can optionally include sampled frames from the selected source clip.
 
 - `EXPLAIN_LLM_BASE_URL` defaults to `https://integrate.api.nvidia.com/v1`; `EXPLAIN_LLM_MODEL` defaults to `nvidia/nemotron-3.5-super-vl-120b-a12b`. This Nemotron 3.5 Super VL NIM model accepts text, image, and sampled video-frame inputs and supports structured output.
-- `EXPLAIN_FRAMES` controls source-frame sampling (0–4; default 3). Set 0 to disable frame context.
+- `EXPLAIN_FRAMES` controls source-frame sampling (0–4; default 3). Set 0 for transcript-only inference; this is the current integration-test mode while hosted image requests are unreliable.
 - `EXPLAIN_VIDEO` and `EXPLAIN_VIDEO_START` are supplied by `make_short.sh`; frame timestamps follow the same selected clip timebase as word timing.
 - The model can return a `model` scene containing 2–4 objects, bounded custom parts, connections, actions and word-timed steps. Built-in object families include people, phones, laptops, books, vehicles, houses, plants, cells, molecules, atoms, coins, rockets, instruments and simple primitives.
 - The validator checks object labels against spoken words, rejects unsupported object IDs and action types, requires every relation/action to include an evidence phrase whose meaningful words occur in the transcript, and drops scenes without a valid connection or state change.
