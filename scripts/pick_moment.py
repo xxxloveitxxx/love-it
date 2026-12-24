@@ -22,7 +22,7 @@ The best few candidates can then be handed to an LLM to choose between, since
 are only a filter. Without a key the top-scoring window wins.
 
 Env: PICK_FROM (0) search from this second on, PICK_TOL (0.2) how far the
-     length may stray from the target, PICK_SHORTLIST (8) candidates kept,
+     length may stray from the target, PICK_SHORTLIST (5) candidates kept,
      PICK_LLM (1) ask an LLM to choose, PICK_LLM_BASE_URL, PICK_LLM_MODEL,
      PICK_LLM_KEY, PICK_LLM_TIMEOUT
 """
@@ -49,7 +49,7 @@ TOL = float(f("PICK_TOL", "0.2"))
 # Cutting at 60.0 because the clock says so is what leaves a clip hanging on
 # "doesn't have quite as much effect to suppress".
 SLACK = float(f("PICK_SLACK", "8"))
-SHORTLIST = int(f("PICK_SHORTLIST", "8"))
+SHORTLIST = int(f("PICK_SHORTLIST", "5"))
 # Silence a speaker leaves after a sentence; less than this and the "sentence"
 # was probably whisper guessing at punctuation mid-thought.
 END_PAUSE = float(f("PICK_END_PAUSE", "0.25"))
@@ -111,7 +111,9 @@ def sentences(words: list[dict], pause: float = 0.55) -> list[dict]:
     for i, w in enumerate(words):
         cur.append(w)
         gap = words[i + 1]["s"] - w["e"] if i + 1 < len(words) else 9.9
-        if w["w"].endswith(TERMINAL) or gap > pause:
+        # Pauses help score pacing, but they are not sentence boundaries.
+        # A clip must begin after actual terminal punctuation, not merely silence.
+        if terminal(w["w"]):
             parts.append(cur)
             cur = []
     if cur:
@@ -400,6 +402,14 @@ def main() -> None:
 
     total = words[-1]["e"] - words[0]["s"]
     if total <= target * (1 + TOL):
+        # Do not ship a source that ends mid-thought. Trim trailing speech back
+        # to the last terminal punctuation; fail if the source has none.
+        last_terminal = next((i for i in range(len(words) - 1, -1, -1)
+                              if terminal(words[i]["w"])), None)
+        if last_terminal is None:
+            raise SystemExit("pick: source has no terminal punctuation; cannot choose a complete clip")
+        words = words[:last_terminal + 1]
+        total = words[-1]["e"] - words[0]["s"]
         result = {"start": words[0]["s"], "end": words[-1]["e"],
                   "duration": total, "score": 0.0,
                   "title": ask_title(" ".join(w["w"] for w in words)),
@@ -423,12 +433,6 @@ def main() -> None:
                 dur = sents[j - 1]["end"] - sents[i]["start"]
                 if best is None or abs(dur - target) < abs(best["duration"] - target):
                     best = score_window(sents, i, j, target)
-        if best is None:
-            for i in range(len(sents)):
-                for j in range(i + 1, len(sents) + 1):
-                    dur = sents[j - 1]["end"] - sents[i]["start"]
-                    if best is None or abs(dur - target) < abs(best["duration"] - target):
-                        best = score_window(sents, i, j, target)
         cands = [best] if best else []
     if not cands:
         raise SystemExit("pick: could not build a window")
