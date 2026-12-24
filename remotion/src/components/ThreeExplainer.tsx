@@ -368,11 +368,13 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
   const title = String(scene.title || (mode === "map3d" ? "A changing landscape" : "The evidence trail"));
   const titleLines = Array.isArray(scene.title_lines) ? scene.title_lines : [title];
   const conceptText = [title, kicker, ...(Array.isArray(scene.steps) ? scene.steps.map((item: any) => item.text || "") : [])].join(" ").toLowerCase();
-  const footer = /guitar|ukulele|banjo|fretboard/.test(conceptText)
-    ? "STRINGS // PRACTICE // 20-HOUR TARGET"
-    : /complex|attainable|task|potential|incompetence/.test(conceptText)
-      ? "COMPLEXITY // COMPONENTS // PROGRESSION"
-      : mode === "map3d" ? "3D JOURNEY // MILESTONES // OUTCOME" : "DOSSIER // EVIDENCE // TIMELINE";
+  const footer = /inaction|incompetence/.test(conceptText)
+    ? "POTENTIAL // INACTION // INCOMPETENCE"
+    : /guitar|ukulele|banjo|fretboard/.test(conceptText)
+      ? "STRINGS // PRACTICE // 20-HOUR TARGET"
+      : /complex|attainable|task|potential/.test(conceptText)
+        ? "COMPLEXITY // COMPONENTS // PROGRESSION"
+        : mode === "map3d" ? "3D JOURNEY // MILESTONES // OUTCOME" : "DOSSIER // EVIDENCE // TIMELINE";
   const beats = Array.isArray(scene.steps) ? scene.steps : Array.isArray(scene.nodes) ? scene.nodes : [];
   const visibleBeats = beats.filter((beat: any, index: number) => {
     const at = Number(beat.at);
