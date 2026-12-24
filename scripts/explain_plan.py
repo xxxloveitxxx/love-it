@@ -70,7 +70,7 @@ MAX_ELEMENTS = 4
 MODEL_KINDS = {
     "person", "phone", "laptop", "book", "car", "house", "tree", "plant",
     "brain", "cell", "molecule", "atom", "coin", "rocket", "gear", "guitar",
-    "globe", "building", "bottle", "box", "sphere", "cylinder", "cone",
+    "globe", "building", "bottle", "clock", "box", "sphere", "cylinder", "cone",
     "ring", "battery", "custom",
 }
 MODEL_RELATIONS = {
@@ -206,6 +206,9 @@ def prompt(words: list[dict], transcript: str, frame_count: int = 0) -> str:
         f"  Allowed relations: {', '.join(sorted(MODEL_RELATIONS))}. "
         f"Allowed actions: {', '.join(sorted(MODEL_ACTIONS))}.\n"
         "  Layout sides: left, center, right. Every object needs a spoken-word label. "
+        "Use the exact spoken noun, not a synonym or generic replacement: if the transcript says "
+        "'guy', label it 'guy', not 'person'. For spoken time spans such as hours or decades, "
+        "use kind=clock. "
         "Every connection and action MUST include an 'evidence' phrase quoted from the transcript. "
         "The phrase must include both connected object labels (or the action target label), and every "
 "meaningful word must have been spoken. Unsupported links/actions are dropped. "
