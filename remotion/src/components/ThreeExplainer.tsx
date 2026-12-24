@@ -409,7 +409,7 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
         </div>
       ) : null}
       {Array.isArray(scene.visual_scene?.objects) && scene.visual_scene.objects.length > 0 ? (
-        <div style={{position: "absolute", left: 72, right: 72, bottom: 342, display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 12}}>
+        <div style={{position: "absolute", left: 72, right: 72, bottom: 365, display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 12}}>
           {scene.visual_scene.objects.map((object: any) => (
             <div key={object.id} style={{
               padding: "8px 14px", borderRadius: 5,
@@ -421,7 +421,33 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
           ))}
         </div>
       ) : null}
-      <div style={{position: "absolute", left: 72, bottom: 270, color: "rgba(235,241,241,.74)", fontFamily: "monospace", fontSize: 18, letterSpacing: 3}}>
+      {Array.isArray(scene.visual_scene?.connections) && scene.visual_scene.connections.length > 0 ? (
+        <div style={{position: "absolute", left: 72, right: 72, bottom: 285, display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 10}}>
+          {scene.visual_scene.connections.map((link: any, index: number) => (
+            <div key={"link-" + index} style={{
+              padding: "7px 12px", borderRadius: 4,
+              border: "1px solid rgba(105,198,191,.45)",
+              background: "rgba(5,26,34,.78)", color: "#d5f0e9",
+              fontFamily: "Inter", fontSize: 19, fontWeight: 650,
+              letterSpacing: 0.4,
+            }}>{String(link.evidence || link.relation || "").slice(0, 52).toUpperCase()}</div>
+          ))}
+        </div>
+      ) : null}
+      {Array.isArray(scene.visual_scene?.actions) && scene.visual_scene.actions.length > 0 ? (
+        <div style={{position: "absolute", left: 72, right: 72, bottom: 220, display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 10}}>
+          {scene.visual_scene.actions.map((action: any, index: number) => (
+            <div key={"action-" + index} style={{
+              padding: "6px 11px", borderRadius: 4,
+              border: "1px solid rgba(224,148,111,.45)",
+              background: "rgba(38,18,17,.74)", color: "#f2d1b3",
+              fontFamily: "Inter", fontSize: 17, fontWeight: 650,
+              letterSpacing: 0.35,
+            }}>{String(action.evidence || action.action || "").slice(0, 52).toUpperCase()}</div>
+          ))}
+        </div>
+      ) : null}
+      <div style={{position: "absolute", left: 72, bottom: 155, color: "rgba(235,241,241,.74)", fontFamily: "monospace", fontSize: 17, letterSpacing: 2.5}}>
         {footer}
       </div>
     </div>
