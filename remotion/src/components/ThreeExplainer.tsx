@@ -10,7 +10,7 @@ type SceneProps = {
   treatment?: "clean" | "cinematic" | "noir";
   spanStart?: number;
 };
-type SceneBundle = {scene: any; camera: any; update: (time: number, progress?: number) => void};
+type SceneBundle = {scene: any; camera: any; update: (time: number, progress?: number, clipTime?: number) => void};
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const colorAt = (height: number, dark: boolean) => {
@@ -322,10 +322,12 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.05;
       renderer.setClearColor(mode === "map3d" ? "#073442" : "#080f1d", 1);
-      const conceptBundle = mode === "map3d" ? makeConceptScene(width, height, scene) : null;
+      const conceptBundle = (mode === "map3d" || scene.visual_scene)
+        ? makeConceptScene(width, height, scene, treatment)
+        : null;
       bundleRef.current = mode === "map3d"
         ? conceptBundle || makeMapScene(width, height, treatment)
-        : makeNoirScene(width, height);
+        : conceptBundle || makeNoirScene(width, height);
       rendererRef.current = renderer;
       bundleRef.current.update(0);
       renderer.render(bundleRef.current.scene, bundleRef.current.camera);
@@ -359,7 +361,7 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
       return Number.isFinite(at) && at > 0 ? localTime >= at : frame / fps >= (index + 1) * 0.8;
     }).length;
     const progress = beats.length ? Math.max(0.08, visible / beats.length) : clamp01(frame / fps / 6);
-    bundle.update(frame / fps, progress);
+    bundle.update(frame / fps, progress, localTime);
     renderer.render(bundle.scene, bundle.camera);
   }, [frame, fps, spanStart, scene]);
 
@@ -368,8 +370,10 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
   const title = String(scene.title || (mode === "map3d" ? "A changing landscape" : "The evidence trail"));
   const titleLines = Array.isArray(scene.title_lines) ? scene.title_lines : [title];
   const conceptText = [title, kicker, ...(Array.isArray(scene.steps) ? scene.steps.map((item: any) => item.text || "") : [])].join(" ").toLowerCase();
-  const isConceptScene = /inaction|incompetence|guitar|ukulele|banjo|fretboard|complex|attainable|task|potential/.test(conceptText);
-  const footer = /inaction|incompetence/.test(conceptText)
+  const isConceptScene = Boolean(scene.visual_scene) || /inaction|incompetence|guitar|ukulele|banjo|fretboard|complex|attainable|task|potential/.test(conceptText);
+  const footer = scene.visual_scene
+    ? "SUBJECT // RELATIONSHIP // STATE CHANGE"
+    : /inaction|incompetence/.test(conceptText)
     ? "POTENTIAL // INACTION // INCOMPETENCE"
     : /guitar|ukulele|banjo|fretboard/.test(conceptText)
       ? "STRINGS // PRACTICE // 20-HOUR TARGET"
@@ -401,6 +405,19 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
               borderRadius: 7, color: "#f4f0e5", fontFamily: "Inter",
               fontWeight: 700, fontSize: 28, letterSpacing: 0.5,
             }}>{label.toUpperCase()}</div>
+          ))}
+        </div>
+      ) : null}
+      {Array.isArray(scene.visual_scene?.objects) && scene.visual_scene.objects.length > 0 ? (
+        <div style={{position: "absolute", left: 72, right: 72, bottom: 342, display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 12}}>
+          {scene.visual_scene.objects.map((object: any) => (
+            <div key={object.id} style={{
+              padding: "8px 14px", borderRadius: 5,
+              border: "1px solid rgba(225,198,139,.42)",
+              background: "rgba(7,18,28,.72)", color: "#f4e8cb",
+              fontFamily: "Inter", fontSize: 20, fontWeight: 700,
+              letterSpacing: 1.2, textTransform: "uppercase",
+            }}>{String(object.label || "").slice(0, 26)}</div>
           ))}
         </div>
       ) : null}
