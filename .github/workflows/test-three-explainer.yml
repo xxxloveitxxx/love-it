@@ -30,7 +30,13 @@ jobs:
     env:
       EXPLAIN: "1"
       EXPLAIN_MODE: auto
-      EXPLAIN_LLM: "0"
+      EXPLAIN_LLM: "1"
+      EXPLAIN_LLM_BASE_URL: https://integrate.api.nvidia.com/v1
+      EXPLAIN_LLM_MODEL: qwen/qwen4-35b-a3b
+      EXPLAIN_LLM_TIMEOUT: "120"
+      EXPLAIN_LLM_RETRIES: "2"
+      EXPLAIN_FRAMES: "3"
+      EXPLAIN_LLM_KEY: ${{ secrets.NVIDIA_API_KEY }}
       EXPLAIN_FALLBACK: rules
       GRAPHICS: "0"
       RENDERER: both
@@ -132,7 +138,7 @@ jobs:
           set -euo pipefail
           SRC=source-clip.mp4 SRT=captions.srt WORDS_JSON=captions.words.json \
             START=0 END="$CLIP_DUR" DUR="$CLIP_DUR" \
-            EXPLAIN=1 EXPLAIN_MODE=auto EXPLAIN_LLM=0 EXPLAIN_OUT=explain.json \
+            EXPLAIN=1 EXPLAIN_MODE=auto EXPLAIN_LLM=1 EXPLAIN_OUT=explain.json \
             TRIM_SILENCE=1 MIN_PAUSE=0.4 AUTO_SHOTS=1 \
             GRAPHICS=0 RENDERER=both MUSIC=off SFX=off \
             bash make_short.sh
@@ -140,7 +146,7 @@ jobs:
       - name: Emit the shared word-synchronised Remotion timeline
         run: |
           set -euo pipefail
-          EXPLAIN=1 EXPLAIN_MODE=auto EXPLAIN_LLM=0 EXPLAIN_OUT=explain.json \
+          EXPLAIN=1 EXPLAIN_MODE=auto EXPLAIN_LLM=1 EXPLAIN_OUT=explain.json \
             TRIM_SILENCE=1 MIN_PAUSE=0.4 AUTO_SHOTS=1 \
             RENDERER=remotion MUSIC=off SFX=off \
             python scripts/emit_timeline.py \
