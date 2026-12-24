@@ -59,8 +59,8 @@ env:
   CLIP_START_SEC: "0"
   CLIP_SECONDS: "40"
   OUT_NAME: short.mp4
-  # ffmpeg keeps the baseline path; both also renders the Remotion canvas.
-  RENDERER: both
+  # Remotion is the delivery renderer; FFmpeg prepares source clips and audio.
+  RENDERER: remotion
   SELECT: "1"
   WHISPER_MODEL: small
   WHISPER_SELECT_MODEL: base
@@ -345,7 +345,7 @@ jobs:
             -vn -ac 1 -ar 16000 -c:a pcm_s16le audio.wav
           python3 scripts/transcribe.py audio.wav captions.srt
 
-      - name: Render
+      - name: Prepare reusable clips and normalized voice track
         env:
           GRAPHICS_LLM_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.OPENAI_API_KEY }}
           EXPLAIN_LLM_KEY: ${{ secrets.NVIDIA_API_KEY }}
@@ -379,6 +379,9 @@ jobs:
           SPEAKER_X="$SPEAKER_X" \
           OUT="$OUT_NAME" \
           ASS="${RUNNER_TEMP:-/tmp}/captions.ass" \
+          AUTO_SHOTS_OUT=clips/shots.auto.txt \
+          TIMELINE_OUT=timeline.json \
+          CLIPS_DIR=clips \
           ./make_short.sh
 
       - name: Emit timeline for the Remotion canvas
@@ -394,7 +397,7 @@ jobs:
             --start "$CLIP_START" --end "$CLIP_END" \
             --words captions.words.json --srt captions.srt \
             --title "$headline" \
-            --out timeline.json --clips-dir clips
+            --out timeline.json --clips-dir clips --reuse-pipeline
           python3 - <<'PY'
           import json, os, subprocess
           timeline = json.load(open("timeline.json", encoding="utf-8"))
@@ -405,7 +408,7 @@ jobs:
               raise SystemExit("EXPLAIN=1 but the final timeline has no explainer scenes; refusing to ship a captions-only short")
           baseline = float(subprocess.check_output([
               "ffprobe", "-v", "error", "-show_entries", "format=duration",
-              "-of", "csv=p=0", os.environ["OUT_NAME"]
+              "-of", "csv=p=0", "clips/voice.mp4"
           ], text=True).strip())
           canvas = float(timeline["canvas"]["duration_s"])
           if abs(canvas - baseline) > 0.25:
@@ -413,7 +416,7 @@ jobs:
                   f"timeline duration ({canvas:.3f}s) does not match the FFmpeg baseline "
                   f"({baseline:.3f}s); refusing to ship mismatched captions/explainers"
               )
-          print(f"timeline duration matches FFmpeg baseline: {canvas:.3f}s")
+          print(f"timeline duration matches prepared voice track: {canvas:.3f}s")
           PY
 
       - name: Render Remotion canvas
@@ -426,14 +429,6 @@ jobs:
             --json "$PWD/timeline.json" \
             --out "$PWD/short-remotion.mp4" \
             --concurrency=2
-
-      - name: Upload short
-        uses: actions/upload-artifact@v4
-        with:
-          name: short-baseline-ffmpeg
-          path: ${{ env.OUT_NAME }}
-          if-no-files-found: error
-          retention-days: 7
 
       - name: Upload Remotion short
         if: env.RENDERER != 'ffmpeg'
@@ -458,6 +453,8 @@ jobs:
             graphics.json
             explain.json
             timeline.json
-            pipeline.json
+            clips/pipeline.json
+            clips/manifest.tsv
+            clips/voice.mp4
           if-no-files-found: ignore
           retention-days: 7
