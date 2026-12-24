@@ -45,7 +45,7 @@ def f(name: str, default: str) -> str:
 DUR = float(f("DUR", "60"))
 URL = f("EXPLAIN_LLM_BASE_URL", "https://integrate.api.nvidia.com/v1").rstrip("/")
 MODEL = f("EXPLAIN_LLM_MODEL", "qwen/qwen4-35b-a3b")
-KEY = f("EXPLAIN_LLM_KEY", f("NVIDIA_API_KEY", f("OPENAI_API_KEY", "")))
+KEY = f("EXPLAIN_LLM_KEY", f("NVIDIA_API_KEY", ""))
 TIMEOUT = float(f("EXPLAIN_LLM_TIMEOUT", "55"))
 RETRIES = max(0, min(3, int(f("EXPLAIN_LLM_RETRIES", "1"))))
 LLM_ENABLED = f("EXPLAIN_LLM", "1") != "0"
