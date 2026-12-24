@@ -48,7 +48,7 @@ Shared stages:
 1. Resolve source and select the clip.
 2. Transcribe the selected window and preserve word-level timestamps.
 3. Apply one edit decision list for silence/filler trimming. Remap every word, caption, scene and SFX cue through the same EDL.
-4. Build a deterministic beat sheet from transcript evidence. Every scene label and number must be supported by the transcript or explicitly supplied source material.
+4. Build a deterministic beat sheet from transcript evidence. In multimodal mode, also sample up to four source frames for visual context. Every model label must be transcript-grounded; each relationship and action must carry a transcript evidence phrase; every number must be spoken or explicitly supplied source material.
 5. Select a visual profile (`drawn`, `map3d`, `noir3d`, or `map3d` with noir treatment).
 6. Render scenes against the same timeline.
 7. Apply shared captions, original voice audio or explicitly requested generated narration, music/SFX mixing and final mux.
@@ -100,6 +100,19 @@ The `map3d` Remotion path may render a content-specific concept scene instead of
 - **Other topics:** add a dedicated archetype when the subject is recognizable. If the planner cannot identify a meaningful subject-specific visual, fall back to Drawn rather than guessing with an unrelated map.
 
 The content-specific scene is still transcript-grounded: labels and numbers come from the spoken words, while the 3D object is a visual metaphor rather than a new factual assertion.
+
+## 4.1 Multimodal subject-specific 3D blueprints
+
+When `EXPLAIN_MODE=auto` and `EXPLAIN_LLM_KEY` (or `OPENAI_API_KEY`) is configured, `scripts/explain_plan.py` sends the word-timed transcript and a small set of frames sampled from the selected source clip to a vision-capable chat-completions model.
+
+- `EXPLAIN_LLM_MODEL` defaults to `gpt-4o-mini`; configure a model that accepts image inputs and JSON-mode chat completions.
+- `EXPLAIN_FRAMES` controls source-frame sampling (0–4; default 3). Set 0 to disable frame context.
+- `EXPLAIN_VIDEO` and `EXPLAIN_VIDEO_START` are supplied by `make_short.sh`; frame timestamps follow the same selected clip timebase as word timing.
+- The model can return a `model` scene containing 2–4 objects, bounded custom parts, connections, actions and word-timed steps. Built-in object families include people, phones, laptops, books, vehicles, houses, plants, cells, molecules, atoms, coins, rockets, instruments and simple primitives.
+- The validator checks object labels against spoken words, rejects unsupported object IDs and action types, requires every relation/action to include an evidence phrase whose meaningful words occur in the transcript, and drops scenes without a valid connection or state change.
+- A validated model scene can promote an otherwise unclassified topic to the 3D renderer. Geographic/noir profile selection remains available; an explicit `EXPLAIN_MODE` override still wins.
+
+Without a compatible LLM key, the existing deterministic fallback remains active. It is useful for known patterns and regression safety, but it does **not** promise custom object-level explanations for arbitrary subjects. Do not describe the pipeline as universal: unfamiliar ideas can still be rejected or rendered as a simpler diagram when the model cannot ground a clear visual.
 
 ## 5. Map 3D profile — geography and spatial explanations
 
@@ -209,13 +222,14 @@ the Three.js layer only renders the 3D scene at a requested frame.
 
 Completed integration:
 1. Unified style spec and deterministic mode router.
-2. Three.js dependency, map/noir renderers, and frame-driven guitar-learning, complexity-to-steps, and generic process scenes.
-3. Planner converts sanitized scene spans to `map3d` / `noir3d` timeline segments.
+2. Three.js dependency, map/noir renderers, frame-driven concept scenes, and a model-authored object-graph renderer for multimodal subject-specific 3D blueprints.
+3. Planner converts sanitized scene spans—including evidenced model-authored object graphs—to `map3d` / `noir3d` timeline segments.
 4. Remotion composes the 3D scenes with existing podcast voice, captions, speaker PiP and final mux.
 5. CI tests both 3D renderer smoke scenes and the supplied Alex Hormozi skill-building sample in auto mode, including assertions for separate guitar and complex-task scene plans.
 
 Next improvements after the end-to-end render passes:
-1. Replace the illustrative procedural island with verified satellite/terrain assets and explicit geographic coordinates for map stories.
+1. Expand the built-in object library and introduce reusable rigged assets for subjects too detailed for primitive assembly.
+2. Replace the illustrative procedural island with verified satellite/terrain assets and explicit geographic coordinates for map stories.
 2. Add a reusable tabletop map-sheet mode and realistic hero-prop assets.
 3. Add data-driven Noir scene templates for specific investigations, ports, server rooms, offices and evidence walls.
 4. Add visual-regression thresholds, console/WebGL log capture, and seek-order tests at the final encoded MP4 stage.
