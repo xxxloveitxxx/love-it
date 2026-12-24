@@ -40,7 +40,7 @@ class AutoShotSpeakerSelectionTests(unittest.TestCase):
         import numpy as np
         frame = np.zeros((240, 320), dtype=np.uint8)
         self.assertEqual(
-            auto_shots.mouth_motion(frame, None, (40, 30, 100, 100, 0.9)),
+            auto_shots.mouth_motion(frame, None, (40, 30, 100, 100, 0.9), 1.0),
             0.0,
         )
 
