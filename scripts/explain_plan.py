@@ -401,6 +401,26 @@ def find_word(words: list[dict], token: str, start: int = 0) -> int | None:
     return None
 
 
+def find_inaction_phrase(words: list[dict], start: int = 0) -> tuple[int, int] | None:
+    """Find 'inaction', including Whisper's common split 'an action' transcript."""
+    exact = find_word(words, "inaction", start)
+    if exact is not None:
+        return exact, exact
+
+    for index in range(max(0, start), len(words) - 1):
+        first = norm(words[index]["w"])
+        second = norm(words[index + 1]["w"])
+        if first not in {"an", "a"} or second != "action":
+            continue
+        context_start = max(0, index - 6)
+        context = {norm(item["w"]) for item in words[context_start:index + 2]}
+        # Only fuse the split when it sits in the explicit "potential wasted"
+        # thesis; do not reinterpret ordinary references to taking an action.
+        if {"potential", "wasted"} <= context:
+            return index, index + 1
+    return None
+
+
 def fallback_scenes(words: list[dict]) -> list[dict]:
     """Create safe, deterministic explainers from explicit spoken evidence."""
     if not words:
@@ -526,11 +546,13 @@ def fallback_scenes(words: list[dict]) -> list[dict]:
     # Contrast the short's opening thesis with a visual comparison, not a title card:
     # a large unused potential core versus a smaller mechanism that is at least moving.
     potential_i = find_word(words, "potential")
-    inaction_i = find_word(words, "inaction",
-                           (potential_i + 1) if potential_i is not None else 0)
+    inaction_span = find_inaction_phrase(
+        words, (potential_i + 1) if potential_i is not None else 0,
+    )
+    inaction_i, inaction_end_i = inaction_span if inaction_span else (None, None)
     incompetence_i = find_word(words, "incompetence",
                                (inaction_i + 1) if inaction_i is not None else 0)
-    if potential_i is not None and inaction_i is not None and incompetence_i is not None:
+    if potential_i is not None and inaction_i is not None and inaction_end_i is not None and incompetence_i is not None:
         start = max(0.5, float(words[potential_i]["s"]) - 1.0)
         end = min(tail, float(words[incompetence_i]["e"]) + 1.0)
         if end - start < MIN_SPAN:
@@ -552,7 +574,7 @@ def fallback_scenes(words: list[dict]) -> list[dict]:
                                                min(len(words) - 1, potential_i + 2))},
                         {"at": float(words[inaction_i]["s"]), "icon": "clock",
                          "text": spoken_phrase(words, max(0, inaction_i - 1),
-                                               inaction_i)},
+                                               inaction_end_i)},
                         {"at": float(words[incompetence_i]["s"]), "icon": "chart",
                          "text": spoken_phrase(words, max(0, incompetence_i - 1),
                                                incompetence_i)},
