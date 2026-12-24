@@ -108,7 +108,7 @@ class ExplainerFallbackTests(unittest.TestCase):
 
     def test_model_blueprint_is_grounded_and_sanitized(self):
         words = [
-            {"w": token, "s": 5.0 + index * 0.3, "e": 5.2 + index * 0.3}
+            {"w": token, "s": 5.0 + index * 0.6, "e": 5.2 + index * 0.6}
             for index, token in enumerate(
                 "The quantum particle emits a signal that activates the detector".split()
             )
@@ -159,13 +159,13 @@ class ExplainerFallbackTests(unittest.TestCase):
 
     def test_model_scene_promotes_unclassified_topic_to_3d(self):
         words = [
-            {"w": token, "s": 2.0 + index * 0.32, "e": 2.25 + index * 0.32}
+            {"w": token, "s": 2.0 + index * 0.65, "e": 2.3 + index * 0.65}
             for index, token in enumerate(
                 "The quantum particle emits a signal that activates the detector".split()
             )
         ]
         raw = [{
-            "start": 2.0, "end": 6.0,
+            "start": 2.0, "end": 6.8,
             "scene": {
                 "type": "model", "title": "A particle activates the detector",
                 "kicker": "THE SIGNAL",
