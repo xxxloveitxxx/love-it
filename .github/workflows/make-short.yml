@@ -350,6 +350,7 @@ jobs:
         env:
           GRAPHICS_LLM_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.OPENAI_API_KEY }}
           EXPLAIN_LLM_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          EXPLAIN_RAW_OUT: explain.raw.json
         run: |
           set -euo pipefail
           words=""
@@ -389,6 +390,7 @@ jobs:
         env:
           GRAPHICS_LLM_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.OPENAI_API_KEY }}
           EXPLAIN_LLM_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          EXPLAIN_RAW_OUT: explain.raw.json
         run: |
           set -euo pipefail
           headline=$(python3 -c 'import json; print(json.load(open("pick.json"))["title"])' 2>/dev/null || true)
@@ -452,6 +454,7 @@ jobs:
             shots.auto.txt
             graphics.json
             explain.json
+            explain.raw.json
             timeline.json
             clips/pipeline.json
             clips/manifest.tsv
