@@ -1331,6 +1331,7 @@ if [[ -n "${TIMELINE_OUT:-}" ]]; then
         EXPLAIN_MIN="$EXPLAIN_MIN" EXPLAIN_MAX="$EXPLAIN_MAX" \
         EXPLAIN_VIDEO="$SRC" EXPLAIN_VIDEO_START="$START" \
         EXPLAIN_FRAMES="$EXPLAIN_FRAMES" EXPLAIN_FFMPEG="$FFMPEG" \
+        EXPLAIN_RAW_OUT="${EXPLAIN_RAW_OUT:-}" \
             python3 "$SCRIPT_DIR/scripts/explain_plan.py" "$words_for_explain" "$EXPLAIN_OUT"
     fi
 
@@ -1519,6 +1520,7 @@ if [[ "$EXPLAIN" == "1" ]]; then
         EXPLAIN_MIN="$EXPLAIN_MIN" EXPLAIN_MAX="$EXPLAIN_MAX" \
         EXPLAIN_VIDEO="$SRC" EXPLAIN_VIDEO_START="$START" \
         EXPLAIN_FRAMES="$EXPLAIN_FRAMES" EXPLAIN_FFMPEG="$FFMPEG" \
+        EXPLAIN_RAW_OUT="${EXPLAIN_RAW_OUT:-}" \
             python3 "$SCRIPT_DIR/scripts/explain_plan.py" "$words_for_explain" "$explain_plan_file"
     fi
     [[ -f "$explain_plan_file" ]] || die "explain plan not found: $explain_plan_file"
