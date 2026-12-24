@@ -38,7 +38,7 @@ set -euo pipefail
 #                     python3 + opencv-python-headless<5. Writes
 #                     AUTO_SHOTS_OUT (shots.auto.txt, hand-editable; edit x
 #                     and the tracked path is dropped for that shot).
-#   MAX_UPSCALE=2.5   if the speaker crop would be enlarged more than this,
+#   MAX_UPSCALE=2.7   if the speaker crop would be enlarged more than this,
 #                     auto shots use the sharper "both" layout instead
 #   LOUDNORM=1        two-pass loudness normalisation to LOUDNORM_I (-14 LUFS)
 #   WORDS_JSON=f.json word-by-word captions from per-word timings
@@ -108,7 +108,7 @@ BAR_LIMIT="${BAR_LIMIT:-20}"
 AUTO_SHOTS="${AUTO_SHOTS:-0}"
 AUTO_SHOTS_OUT="${AUTO_SHOTS_OUT:-shots.auto.txt}"
 AUTO_SHOTS_PATH="${AUTO_SHOTS_OUT}.path"
-MAX_UPSCALE="${MAX_UPSCALE:-2.5}"
+MAX_UPSCALE="${MAX_UPSCALE:-2.7}"
 LOUDNORM="${LOUDNORM:-1}"
 LOUDNORM_I="${LOUDNORM_I:--14}"
 WORDS_JSON="${WORDS_JSON:-}"
@@ -218,6 +218,7 @@ CAPTION_MARGIN_V="${CAPTION_MARGIN_V:-}"
 # WORDS_PER_PHRASE / WORD_MAX_CHARS (the character budget is soft, so a
 # phrase is never split one letter over the limit).
 WORDS_PER_PHRASE="${WORDS_PER_PHRASE:-6}"
+WORD_MAX_CHARS_WAS_SET="${WORD_MAX_CHARS+x}"
 WORD_MAX_CHARS="${WORD_MAX_CHARS:-24}"
 PHRASE_PAUSE="${PHRASE_PAUSE:-0.35}"
 POP_SCALE="${POP_SCALE:-100}"
@@ -284,6 +285,7 @@ case "$CAPTION_PRESET" in
         # bundled in fonts/ so a headless runner renders the same glyphs.
         FONT="Inter"; FONT_SIZE=80; PRIMARY="&H00FFFFFF"; OUTLINE_COLOR="&H00000000"; BOLD=-1; OUTLINE=4; SHADOW=0; UPPERCASE=1
         MARGIN_V=480; MAX_CHARS=16
+        if [[ "$WORD_MAX_CHARS_WAS_SET" != "x" ]]; then WORD_MAX_CHARS=16; fi
         ;;
     *) die "bad CAPTION_PRESET: $CAPTION_PRESET" ;;
 esac
@@ -1305,7 +1307,9 @@ if [[ -n "${TIMELINE_OUT:-}" ]]; then
 
     # Voice-only track for the React canvas (and the music/SFX mix).
     "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
-        -ss "$START" -t "$DUR" -i "$SRC" -vn -c:a aac -b:a 192k "$CLIPS_DIR/voice.mp4"
+        -ss "$START" -t "$DUR" -i "$SRC" -vn \
+        -af "loudnorm=I=${LOUDNORM_I}:TP=-1.5:LRA=11,aresample=44100" \
+        -ar 44100 -ac 2 -c:a aac -b:a 192k "$CLIPS_DIR/voice.mp4"
 
     # TRIM_SILENCE replaces WORDS_JSON with a file inside this script's
     # temporary directory. The timeline assembler runs after this process
