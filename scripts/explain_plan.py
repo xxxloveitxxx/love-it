@@ -663,7 +663,7 @@ def merge_model_spans(left: dict, right: dict) -> dict | None:
 
 def repair_feedback(raw: list, diagnostics: list[dict]) -> str:
     """Ask the planner to correct validation failures from its first attempt."""
-    reasons = "\\n".join(
+    reasons = "\n".join(
         f"- scene {item.get('index', '?')}: "
         f"{', '.join(item.get('reasons') or ['not_accepted'])}"
         for item in diagnostics
@@ -672,9 +672,9 @@ def repair_feedback(raw: list, diagnostics: list[dict]) -> str:
         "Your previous explainer plan was rejected by validation. Return a corrected plan "
         "in the same JSON format. Copy evidence word for word from the transcript, use "
         "only spoken objects and relationships, and do not invent facts or timing. "
-        "Keep the useful parts of the prior plan and correct the listed issues.\\n"
-        f"Validation feedback:\\n{reasons}\\n"
-        f"Previous plan (truncated):\\n{json.dumps(raw, ensure_ascii=False)[:4000]}"
+        "Keep the useful parts of the prior plan and correct the listed issues.\n"
+        f"Validation feedback:\n{reasons}\n"
+        f"Previous plan (truncated):\n{json.dumps(raw, ensure_ascii=False)[:4000]}"
     )
 
 
