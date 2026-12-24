@@ -44,27 +44,30 @@ def main() -> None:
                 "pip": None,
             },
             {
-                "id": "smoke_blueprint", "start": 3.7, "end": 7.4,
+                "id": "smoke_vehicle_blueprint", "start": 3.7, "end": 7.4,
                 "type": "graphic_takeover", "graphic": "map3d",
                 "payload": {
-                    "type": "map3d", "kicker": "MODEL BLUEPRINT // RENDER TEST",
-                    "title": "How a signal reaches a cell",
-                    "title_lines": ["How a signal reaches", "a cell"],
+                    "type": "map3d", "kicker": "VEHICLE BLUEPRINT // RENDER TEST",
+                    "title": "A tornado lifts a trailer",
+                    "title_lines": ["A tornado lifts", "a trailer"],
                     "treatment": "cinematic",
                     "steps": [
-                        {"text": "SIGNAL", "at": 4.0, "icon": "wave"},
-                        {"text": "CELL", "at": 5.4, "icon": "star"},
+                        {"text": "TORNADO", "at": 4.0, "icon": "wind"},
+                        {"text": "TRAILER", "at": 4.7, "icon": "truck"},
+                        {"text": "FLYING AIR", "at": 5.5, "icon": "arrow"},
                     ],
                     "visual_scene": {
                         "objects": [
-                            {"id": "signal", "kind": "molecule", "label": "signal", "side": "left", "at": 4.0},
-                            {"id": "cell", "kind": "cell", "label": "cell", "side": "right", "at": 5.4},
+                            {"id": "tornado", "kind": "tornado", "label": "tornado", "side": "left", "at": 4.0},
+                            {"id": "trailer", "kind": "trailer", "label": "semi-truck trailer", "side": "center", "at": 4.7},
+                            {"id": "air", "kind": "wind", "label": "air", "side": "right", "at": 5.5},
                         ],
                         "connections": [
-                            {"from": "signal", "to": "cell", "relation": "feeds"},
+                            {"from": "trailer", "to": "air", "relation": "moves_to"},
                         ],
                         "actions": [
-                            {"at": 5.4, "target": "cell", "action": "activate"},
+                            {"at": 4.2, "target": "tornado", "action": "rotate"},
+                            {"at": 5.5, "target": "trailer", "action": "rise"},
                         ],
                     },
                 },
