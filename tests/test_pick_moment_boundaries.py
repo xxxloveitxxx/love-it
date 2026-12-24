@@ -26,7 +26,7 @@ class PickMomentBoundaryTests(unittest.TestCase):
             word("it", 2.4, 2.55),
             word("continues.", 2.55, 3.0),
         ]
-        result = pick_moment.sentences(words, pause=0.4)
+        result = pick_moment.sentences(words)
         self.assertEqual(len(result), 1)
         self.assertIn("and it continues.", result[0]["text"])
 
