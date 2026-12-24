@@ -895,9 +895,15 @@ function makeVisualBlueprintScene(
         if (action?.action === "transform") entry.group.rotation.x = smooth((clipTime - action.at) / 0.8) * 0.55;
         entry.materials.forEach((mat: any) => {
           if ("emissiveIntensity" in mat) {
-            const active = actions.some((item: any) => item.object === entry &&
-              ["activate", "reveal", "transform"].includes(item.action) && clipTime >= Number(item.at));
-            mat.emissiveIntensity = active ? 0.22 + 0.55 * (0.5 + 0.5 * Math.sin(time * 2.1)) : 0.035;
+            const activeAction = actions.find((item: any) => item.object === entry &&
+              ["activate", "reveal", "transform", "connect", "block"].includes(item.action) &&
+              clipTime >= Number(item.at));
+            if (mat.emissive && typeof mat.emissive.set === "function") {
+              mat.emissive.set(activeAction?.action === "block" ? "#df514b" : mat.color);
+            }
+            mat.emissiveIntensity = activeAction
+              ? 0.22 + 0.55 * (0.5 + 0.5 * Math.sin(time * 2.1))
+              : 0.035;
           }
         });
       });
