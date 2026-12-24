@@ -675,6 +675,64 @@ function makeBlueprintAsset(kind: string, customParts: any[] = []): any {
         cylinder("#9cabb0", [x, -0.34, z + 0.015], [0.23, 0.18, 0.23], [0, 0, Math.PI / 2]);
       }
       break;
+    case "trailer": {
+      // Freight trailer: a long cargo box, underframe, landing gear and tandem wheels.
+      box("#c6d0d2", [0, 0.38, 0], [2.95, 1.45, 1.3]);
+      box("#8d9fa5", [0, -0.43, 0], [3.05, 0.14, 1.34]);
+      box("#e2e6e4", [0, 0.38, 0.66], [2.78, 1.25, 0.035]);
+      box("#aebdc1", [0, 1.12, 0], [3.0, 0.09, 1.34]);
+      for (const x of [0.72, 1.12]) for (const z of [-0.56, 0.56]) {
+        cylinder("#17232b", [x, -0.7, z], [0.48, 0.18, 0.48], [0, 0, Math.PI / 2]);
+        cylinder("#9aa8ab", [x, -0.7, z + 0.02], [0.2, 0.19, 0.2], [0, 0, Math.PI / 2]);
+      }
+      box("#6d7d83", [-1.18, -0.67, 0], [0.1, 0.48, 0.1]);
+      break;
+    }
+    case "truck": {
+      // A tractor unit plus a box trailer, shown as one recognizable vehicle.
+      box("#c6d0d2", [0.62, 0.35, 0], [2.15, 1.35, 1.22]);
+      box("#477e96", [-1.0, 0.02, 0], [1.0, 0.72, 1.18]);
+      box("#86b5c0", [-1.13, 0.58, -0.04], [0.78, 0.75, 1.0]);
+      box("#203d50", [-1.13, 0.6, 0.48], [0.64, 0.5, 0.025]);
+      for (const x of [-1.18, -0.62, 0.72, 1.12]) for (const z of [-0.53, 0.53]) {
+        cylinder("#17232b", [x, -0.48, z], [0.42, 0.17, 0.42], [0, 0, Math.PI / 2]);
+      }
+      break;
+    }
+    case "tornado": {
+      // Broad cloud base narrowing into a rotating funnel.
+      cone("#829eaa", [0, 0.15, 0], [1.45, 2.45, 1.35], [Math.PI, 0, 0]);
+      torus("#c0ccd0", [0, 1.06, 0], [1.75, 0.48, 0.85]);
+      torus("#91aeb8", [0, 0.58, 0], [1.05, 0.36, 0.62]);
+      torus("#6e98a8", [0, 0.12, 0], [0.62, 0.25, 0.42]);
+      cylinder("#849ba6", [0, -0.78, 0], [0.16, 0.72, 0.16]);
+      break;
+    }
+    case "wind": {
+      // Flowing air is shown as several moving, translucent-looking stream rings.
+      const gust = new THREE.MeshStandardMaterial({
+        color: "#77b9c7", emissive: "#347f99", emissiveIntensity: 0.34,
+        transparent: true, opacity: 0.78, roughness: 0.35,
+      });
+      for (let i = 0; i < 4; i += 1) {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.5, 0.045, 10, 48),
+          gust.clone(),
+        );
+        ring.position.set((i - 1.5) * 0.16, (i - 1.5) * 0.32, 0);
+        ring.scale.set(1.5 - i * 0.16, 0.7 + i * 0.12, 1);
+        ring.rotation.set(0.35, 0, (i % 2 ? 1 : -1) * 0.28);
+        root.add(ring);
+      }
+      break;
+    }
+    case "aircraft": {
+      cylinder("#bfcbd0", [0, 0, 0], [0.38, 3.0, 0.38], [0, 0, Math.PI / 2]);
+      box("#c8d4d6", [0, 0, 0], [3.2, 0.12, 0.62]);
+      box("#92aab3", [-1.12, 0, 0], [0.72, 0.1, 0.3]);
+      cone("#d3dadd", [1.55, 0, 0], [0.42, 0.58, 0.42], [0, 0, -Math.PI / 2]);
+      break;
+    }
     case "house":
       box("#c18e66", [0, 0, 0], [1.8, 1.45, 1.45]);
       cone("#813f38", [0, 1.02, 0], [1.55, 1.25, 1.3]);
@@ -944,7 +1002,9 @@ function makeVisualBlueprintScene(
         entry.group.scale.setScalar(Math.max(0.01, scale));
         entry.group.rotation.y = action?.action === "rotate"
           ? Math.max(0, clipTime - action.at) * 0.72
-          : Math.sin(time * 0.24 + index) * 0.035;
+          : entry.data.kind === "tornado" || entry.data.kind === "wind"
+            ? time * (entry.data.kind === "tornado" ? 0.38 : 0.22)
+            : Math.sin(time * 0.24 + index) * 0.035;
         if (action?.action === "transform") entry.group.rotation.x = smooth((clipTime - action.at) / 0.8) * 0.55;
         entry.materials.forEach((mat: any) => {
           if ("emissiveIntensity" in mat) {
