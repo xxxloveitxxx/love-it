@@ -77,7 +77,7 @@ env:
   GRAPHICS_MAX: "6"
   GRAPHICS_LLM: "0"
   GRAPHICS_LLM_BASE_URL: https://integrate.api.nvidia.com/v1
-  GRAPHICS_LLM_MODEL: qwen/qwen4-35b-a3b
+  GRAPHICS_LLM_MODEL: nvidia/nemotron-3.5-super-vl-120b-a12b
   HEADLINE: auto
   EMPHASIS: "1"
   EMPHASIS_PUNCH: "0.08"
@@ -91,13 +91,13 @@ env:
   EXPLAIN_BG: black
   EXPLAIN_PIP: rect
   EXPLAIN_LLM_BASE_URL: https://integrate.api.nvidia.com/v1
-  EXPLAIN_LLM_MODEL: qwen/qwen4-35b-a3b
+  EXPLAIN_LLM_MODEL: nvidia/nemotron-3.5-super-vl-120b-a12b
   EXPLAIN_LLM_TIMEOUT: "55"
   EXPLAIN_LLM_RETRIES: "1"
   EXPLAIN_FALLBACK: rules
   PICK_LLM: "1"
   PICK_LLM_BASE_URL: https://integrate.api.nvidia.com/v1
-  PICK_LLM_MODEL: qwen/qwen4-35b-a3b
+  PICK_LLM_MODEL: nvidia/nemotron-3.5-super-vl-120b-a12b
 
 jobs:
   render:
