@@ -187,6 +187,36 @@ def piecewise(times, xs, t0, limit=70):
     return expr
 
 
+
+def mouth_motion(gray, previous_gray, box):
+    """Frame-to-frame activity in the mouth region of one detected face.
+
+    YuNet confidence measures whether something looks like a face, not
+    whether that person is speaking. Compare the lower central face region
+    across samples instead. The score is deliberately only a tie-breaker:
+    camera movement and facial expressions can also create motion.
+    """
+    if previous_gray is None:
+        return 0.0
+    x, y, w, h = (int(round(v)) for v in box[:4])
+    if w < 12 or h < 12:
+        return 0.0
+    # Mouth ROI: central 64% of the face, lower 38%.
+    x0 = max(0, x + int(w * 0.18))
+    x1 = min(gray.shape[1], x + int(w * 0.82))
+    y0 = max(0, y + int(h * 0.58))
+    y1 = min(gray.shape[0], y + int(h * 0.96))
+    if x1 - x0 < 4 or y1 - y0 < 4:
+        return 0.0
+    current = cv2.resize(gray[y0:y1, x0:x1], (24, 12))
+    previous = cv2.resize(previous_gray[y0:y1, x0:x1], (24, 12))
+    return float(cv2.absdiff(current, previous).mean())
+
+
+def add_mouth_activity(boxes, gray, previous_gray):
+    return [tuple(box) + (mouth_motion(gray, previous_gray, box),)
+            for box in boxes]
+
 def pick_subject(boxes, subject):
     """Where the middle of the crop goes, and whether to trust it yet.
 
@@ -196,20 +226,26 @@ def pick_subject(boxes, subject):
     else is talking" - chasing every miss is what makes the crop ping-pong
     between two speakers. Cuts reset the subject, so a new shot re-frames.
     """
+    # A face detector's confidence is not a speaking score. Prefer visible
+    # lower-face motion (a rough lip-motion proxy), then face area. This works
+    # across sources without relying on a named host or fixed screen position.
+    best = max(boxes, key=lambda b: (b[5] if len(b) > 5 else 0.0,
+                                    b[2] * b[3]))
+    best_x = best[0] + best[2] / 2
     if subject is None:
-        # Confidence first: the biggest box is not always the speaker, and
-        # Haar/YuNet both score a wall photo lower than a real face. Buckets
-        # keep near-equal scores from overriding size, so the nearer of two
-        # people at a desk wins.
-        best = max(boxes, key=lambda b: (int(b[4] * 5), b[2] * b[3]))
-        centre = best[0] + best[2] / 2
-        return centre, centre, True
+        return best_x, best_x, True
 
     fw = float(np.mean([b[2] for b in boxes]))
     tol = max(0.5 * fw, 0.10 * CROP_W)
     near = min(boxes, key=lambda b: abs(b[0] + b[2] / 2 - subject))
     subject_x = near[0] + near[2] / 2
-    if abs(subject_x - subject) > tol:
+    current_motion = near[5] if len(near) > 5 else 0.0
+    candidate_motion = best[5] if len(best) > 5 else 0.0
+    # Switch only when another face has clearly more mouth-region movement;
+    # the moving crop is smoothed downstream to avoid a hard snap.
+    if abs(best_x - subject_x) > tol and candidate_motion > max(3.0, current_motion * 1.6):
+        subject_x = best_x
+    elif abs(subject_x - subject) > tol:
         return subject, subject, False
 
     lo = min(b[0] for b in boxes)
@@ -280,6 +316,7 @@ def main():
     ftop, fbot, fcx = [], [], []
     subject = None
     shot = 0
+    previous_gray = None
     for i, fr in enumerate(frames):
         t = i / SAMPLE_FPS
         # A cut re-frames from scratch: whoever is in the new shot is the
@@ -287,12 +324,14 @@ def main():
         while shot + 1 < len(shots) and t >= shots[shot][1] - 1e-6:
             shot += 1
             subject = None
+        gray = cv2.equalizeHist(cv2.cvtColor(fr, cv2.COLOR_BGR2GRAY))
         if yunet is not None:
             boxes = detect_yunet(yunet, fr, scale)
         else:
-            gray = cv2.equalizeHist(cv2.cvtColor(fr, cv2.COLOR_BGR2GRAY))
             boxes = [(x / scale, y / scale, w / scale, h / scale, 1.0)
                      for (x, y, w, h) in detect_faces(gray, cascades, min_size)]
+        boxes = add_mouth_activity(boxes, gray, previous_gray)
+        previous_gray = gray
         if len(boxes) > 1:
             # A stray false positive on a bookshelf must not drag the framing
             # across the frame: keep only faces close in size to the biggest.
