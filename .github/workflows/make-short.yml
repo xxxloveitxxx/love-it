@@ -370,7 +370,6 @@ jobs:
           END="$CLIP_END" \
           SRT_OFFSET=0 \
           AUTO_SHOTS=1 \
-          AUTO_SHOTS_OUT=shots.auto.txt \
           WORDS_JSON=captions.words.json \
           GRAPHICS_TITLE="$headline" \
           NO_CAPTIONS="$no_caps" \
@@ -413,7 +412,7 @@ jobs:
           canvas = float(timeline["canvas"]["duration_s"])
           if abs(canvas - baseline) > 0.25:
               raise SystemExit(
-                  f"timeline duration ({canvas:.3f}s) does not match the FFmpeg baseline "
+                  f"timeline duration ({canvas:.3f}s) does not match the prepared voice track "
                   f"({baseline:.3f}s); refusing to ship mismatched captions/explainers"
               )
           print(f"timeline duration matches prepared voice track: {canvas:.3f}s")
