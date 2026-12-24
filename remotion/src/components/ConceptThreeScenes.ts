@@ -575,7 +575,7 @@ export function makeConceptScene(
   const geoCount = Array.from(tokens).filter((token) => GEO_TERMS.has(token)).length;
   if (geoCount >= 2) return null;
 
-  if (tokens.has("inaction") && tokens.has("incompetence")) {
+  const inactionSignal = tokens.has("inaction") ||\n    (tokens.has("potential") && tokens.has("wasted") && tokens.has("action"));\n  if (inactionSignal && tokens.has("incompetence")) {
     return makePotentialContrast(width, height);
   }
   if (tokens.has("guitar") || tokens.has("ukulele") || tokens.has("banjo") || tokens.has("fretboard")) {
