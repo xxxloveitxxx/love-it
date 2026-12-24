@@ -716,9 +716,12 @@ def sanitize(
             if kind == "model":
                 visual_reasons: list[str] = []
                 visual_raw = scene.get("visual_scene")
-                start, end = infer_model_scene_bounds(visual_raw, words, start, end)
+                start, end, align_to_words = infer_model_scene_bounds(
+                    visual_raw, words, start, end,
+                )
                 visual = sanitize_visual_scene(
-                    visual_raw, vocab, start, end, visual_reasons, words=words,
+                    visual_raw, vocab, start, end, visual_reasons,
+                    words=words if align_to_words else None,
                 )
                 if not visual:
                     record["reasons"].extend(visual_reasons or ["invalid_visual_scene"])
@@ -1040,43 +1043,68 @@ def action_word_index(words: list[dict], action: str, first: int, last: int) -> 
 
 def infer_model_scene_bounds(
     raw: object, words: list[dict], start: float, end: float,
-) -> tuple[float, float]:
-    """Re-anchor a scene to the words that actually name and animate its objects."""
+) -> tuple[float, float, bool]:
+    """Re-anchor only when model evidence needs repair; preserve valid model timings."""
     if not isinstance(raw, dict) or not words:
-        return start, end
+        return start, end, False
     objects = [item for item in raw.get("objects", []) if isinstance(item, dict)]
     links = [item for item in raw.get("connections", []) if isinstance(item, dict)]
     actions = [item for item in raw.get("actions", []) if isinstance(item, dict)]
     by_id = {str(item.get("id", "")): item for item in objects}
+    vocab = {norm(word["w"]) for word in words}
     located = []
-    for item in objects:
-        mention = find_label_span(words, str(item.get("label", "")),
-                                  num(item.get("at"), None))
-        if mention:
-            located.append(mention)
+    needs_repair = False
+
     for link in links:
         left, right = by_id.get(str(link.get("from", ""))), by_id.get(str(link.get("to", "")))
         if not left or not right:
             continue
+        evidence = str(link.get("evidence", ""))
+        evidence_terms = set(content_words(evidence))
+        labels_present = all(
+            all(token_is_spoken(term, evidence_terms) for term in content_words(label))
+            for label in (str(left.get("label", "")), str(right.get("label", "")))
+        )
+        if phrase_grounded(evidence, vocab) and labels_present:
+            continue
+        needs_repair = True
         anchor = (num(left.get("at"), start) + num(right.get("at"), start)) / 2
         match = find_transcript_evidence(
             words, [str(left.get("label", "")), str(right.get("label", ""))],
-            str(link.get("evidence", "")), anchor,
+            evidence, anchor,
         )
         if match:
             located.append(match)
+
     for action in actions:
         target = by_id.get(str(action.get("target", "")))
         if not target:
             continue
+        evidence = str(action.get("evidence", ""))
+        evidence_terms = set(content_words(evidence))
+        target_present = all(
+            token_is_spoken(term, evidence_terms)
+            for term in content_words(str(target.get("label", "")))
+        )
+        if phrase_grounded(evidence, vocab) and target_present:
+            continue
+        needs_repair = True
         match = find_transcript_evidence(
-            words, [str(target.get("label", ""))], str(action.get("evidence", "")),
+            words, [str(target.get("label", ""))], evidence,
             num(action.get("at"), start),
         )
         if match:
             located.append(match)
-    if not located:
-        return start, end
+
+    if not needs_repair or not located:
+        return start, end, False
+
+    # Include the real spoken object mentions so the graph reveals on cue.
+    for item in objects:
+        mention = find_label_span(words, str(item.get("label", "")),
+                                  num(item.get("at"), start))
+        if mention:
+            located.append(mention)
     first = min(row["first"] for row in located)
     last = max(row["last"] for row in located)
     tail = max(float(word["e"]) for word in words)
@@ -1087,8 +1115,8 @@ def infer_model_scene_bounds(
     if adjusted_end - adjusted_start < MODEL_MIN_SPAN:
         adjusted_end = min(tail, adjusted_start + MODEL_MIN_SPAN)
     if adjusted_end - adjusted_start < MODEL_MIN_SPAN:
-        return start, end
-    return round(adjusted_start, 2), round(adjusted_end, 2)
+        return start, end, False
+    return round(adjusted_start, 2), round(adjusted_end, 2), True
 
 
 def find_word(words: list[dict], token: str, start: int = 0) -> int | None:
