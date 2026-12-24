@@ -11,6 +11,12 @@ os.environ.setdefault("BOX_W", "1920")
 os.environ.setdefault("BOX_H", "1080")
 os.environ.setdefault("CROP_W", "608")
 
+try:
+    import cv2
+    import numpy
+except ImportError:
+    raise unittest.SkipTest("auto-shot tests require OpenCV and NumPy")
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 import auto_shots
 
