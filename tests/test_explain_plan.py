@@ -224,6 +224,36 @@ class ExplainerFallbackTests(unittest.TestCase):
         self.assertEqual(len(run.call_args_list), 2)
         self.assertIn("4.600", run.call_args_list[0].args[0])
 
+    def test_llm_request_includes_sampled_frames_as_image_inputs(self):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return json.dumps({
+                    "choices": [{"message": {"content": json.dumps({"spans": []})}}]
+                }).encode("utf-8")
+
+        frame = "ZmFrZS1qcGVn"
+        with patch.object(ep, "extract_video_frames", return_value=[(3.0, frame)]):
+            with patch.object(ep.urllib.request, "urlopen", return_value=FakeResponse()) as request:
+                result = ep.ask(sample_words(), "source.mp4", 12.0)
+
+        self.assertEqual(result, [])
+        request_body = json.loads(request.call_args.args[0].data.decode("utf-8"))
+        content = request_body["messages"][1]["content"]
+        image_parts = [part for part in content if part.get("type") == "image_url"]
+        self.assertEqual(len(image_parts), 1)
+        self.assertEqual(
+            image_parts[0]["image_url"]["url"],
+            "data:image/jpeg;base64," + frame,
+        )
+        self.assertEqual(image_parts[0]["image_url"]["detail"], "low")
+        self.assertIn("sampled frames", content[0]["text"].lower())
+
     def test_visual_planner_prompt_requires_explanatory_objects_and_actions(self):
         text = ep.prompt(sample_words(), ep.spoken(sample_words())[2], 2).lower()
         self.assertIn("2-4 related objects", text)
