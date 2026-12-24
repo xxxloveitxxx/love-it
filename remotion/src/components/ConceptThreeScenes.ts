@@ -440,7 +440,7 @@ function makeTaskBreakdown(width: number, height: number): ConceptSceneBundle {
       new THREE.BoxGeometry(0.88, 0.13, 0.9),
       new THREE.MeshStandardMaterial({color: palette[index], roughness: 0.62, metalness: 0.1}),
     );
-    platform.position.set(position[0], 0.08, position[2]);
+    platform.position.set(position[0], position[1] - 0.455, position[2]);
     platform.scale.setScalar(0.01);
     scene.add(platform);
     return platform;
