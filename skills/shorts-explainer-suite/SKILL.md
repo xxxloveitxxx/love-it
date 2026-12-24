@@ -105,7 +105,7 @@ The content-specific scene is still transcript-grounded: labels and numbers come
 
 When `EXPLAIN_MODE=auto` and `NVIDIA_API_KEY` (or `EXPLAIN_LLM_KEY`) is configured, `scripts/explain_plan.py` sends the word-timed transcript and a small set of frames sampled from the selected source clip to NVIDIA NIM.
 
-- `EXPLAIN_LLM_BASE_URL` defaults to `https://integrate.api.nvidia.com/v1`; `EXPLAIN_LLM_MODEL` defaults to `qwen/qwen4-35b-a3b`. This Qwen4 NIM model accepts text and image inputs and supports structured output.
+- `EXPLAIN_LLM_BASE_URL` defaults to `https://integrate.api.nvidia.com/v1`; `EXPLAIN_LLM_MODEL` defaults to `nvidia/nemotron-3.5-super-vl-120b-a12b`. This Nemotron 3.5 Super VL NIM model accepts text, image, and sampled video-frame inputs and supports structured output.
 - `EXPLAIN_FRAMES` controls source-frame sampling (0–4; default 3). Set 0 to disable frame context.
 - `EXPLAIN_VIDEO` and `EXPLAIN_VIDEO_START` are supplied by `make_short.sh`; frame timestamps follow the same selected clip timebase as word timing.
 - The model can return a `model` scene containing 2–4 objects, bounded custom parts, connections, actions and word-timed steps. Built-in object families include people, phones, laptops, books, vehicles, houses, plants, cells, molecules, atoms, coins, rockets, instruments and simple primitives.
