@@ -697,7 +697,10 @@ def sanitize(
                     {"at": obj["at"], "text": obj["label"], "icon": "star"}
                     for obj in visual["objects"][:MAX_ELEMENTS]
                 ]
-            if len(rows) < 2:
+            has_explanatory_model_action = (
+                kind == "model" and bool(visual.get("actions"))
+            )
+            if len(rows) < 2 and not has_explanatory_model_action:
                 record["reasons"].append("fewer_than_two_grounded_steps")
                 if diagnostics is not None:
                     diagnostics.append(record)
@@ -900,8 +903,7 @@ GENERIC_ENTITY_ALIASES = [
     (("car",), "car"), (("house",), "house"), (("building",), "building"),
     (("bottle",), "bottle"), (("money",), "coin"), (("coin",), "coin"),
     (("guy",), "person"), (("person",), "person"), (("people",), "person"),
-    (("decade",), "clock"), (("hours",), "clock"), (("hour",), "clock"),
-    (("days",), "clock"), (("day",), "clock"),
+    (("decade",), "clock"),
 ]
 
 GENERIC_RELATION_CUES = {
