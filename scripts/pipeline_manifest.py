@@ -8,9 +8,11 @@ turns words + graphics plan + this geometry into timeline.json.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
+from pathlib import Path
 
 E = os.environ.get
 
@@ -25,9 +27,38 @@ def num(name: str, default: float = 0.0) -> float:
         return default
 
 
+def file_fingerprint(value: str) -> dict | None:
+    if not value:
+        return None
+    path = Path(value).resolve()
+    if not path.is_file():
+        return None
+    stat = path.stat()
+    return {"path": str(path), "size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
+
+
+def sha256_file(value: str) -> str | None:
+    if not value or not Path(value).is_file():
+        return None
+    digest = hashlib.sha256()
+    with open(value, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def main() -> None:
     duration = num("DUR")
+    input_source = E("INPUT_SOURCE", "")
+    input_words = E("INPUT_WORDS", "")
     payload = {
+        "input": {
+            "source": file_fingerprint(input_source),
+            "start": num("INPUT_START"),
+            "end": num("INPUT_END"),
+            "words": file_fingerprint(input_words),
+            "words_sha256": sha256_file(input_words),
+        },
         "renderer": E("RENDERER", "ffmpeg"),
         "source": E("SRC_PATH", ""),
         "start": num("START"),
