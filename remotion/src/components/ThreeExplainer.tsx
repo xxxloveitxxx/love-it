@@ -368,6 +368,7 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
   const title = String(scene.title || (mode === "map3d" ? "A changing landscape" : "The evidence trail"));
   const titleLines = Array.isArray(scene.title_lines) ? scene.title_lines : [title];
   const conceptText = [title, kicker, ...(Array.isArray(scene.steps) ? scene.steps.map((item: any) => item.text || "") : [])].join(" ").toLowerCase();
+  const isConceptScene = /inaction|incompetence|guitar|ukulele|banjo|fretboard|complex|attainable|task|potential/.test(conceptText);
   const footer = /inaction|incompetence/.test(conceptText)
     ? "POTENTIAL // INACTION // INCOMPETENCE"
     : /guitar|ukulele|banjo|fretboard/.test(conceptText)
@@ -390,7 +391,7 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
         <div style={{fontSize: 27, letterSpacing: 5, color: mode === "map3d" ? "#f1d786" : "#f07960", marginBottom: 17}}>{kicker}</div>
         {titleLines.map((line: string, i: number) => <div key={i} style={{fontSize: 67, lineHeight: 1.06, maxWidth: 780}}>{line}</div>)}
       </div>
-      {labels.length > 0 ? (
+      {labels.length > 0 && !(mode === "map3d" && isConceptScene) ? (
         <div style={{position: "absolute", left: 72, right: 72, top: 1250, display: "flex", flexDirection: "column", gap: 13}}>
           {labels.map((label: string, i: number) => (
             <div key={i} style={{
