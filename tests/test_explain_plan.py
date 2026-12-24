@@ -162,6 +162,51 @@ class ExplainerFallbackTests(unittest.TestCase):
         self.assertEqual(len(scene["visual_scene"]["actions"]), 1)
         self.assertEqual(scene["visual_scene"]["actions"][0]["action"], "activate")
 
+    def test_clock_blueprint_is_grounded_and_sanitized(self):
+        words = [
+            {"w": token, "s": 1.0 + index * 0.45, "e": 1.2 + index * 0.45}
+            for index, token in enumerate(
+                "A guy spent a decade delaying the first 20 hours".split()
+            )
+        ]
+        raw = [{
+            "start": 1.0, "end": 5.5,
+            "scene": {
+                "type": "model",
+                "title": "The first 20 hours",
+                "kicker": "THE DELAY",
+                "visual_scene": {
+                    "objects": [
+                        {"id": "decade", "kind": "clock", "label": "decade",
+                         "side": "left", "at": 2.0},
+                        {"id": "hours", "kind": "clock", "label": "first 20 hours",
+                         "side": "right", "at": 3.5},
+                    ],
+                    "connections": [{
+                        "from": "decade", "to": "hours", "relation": "blocks",
+                        "evidence": "decade delaying the first 20 hours",
+                    }],
+                    "actions": [{
+                        "at": 3.5, "target": "hours", "action": "block",
+                        "evidence": "delaying the first 20 hours",
+                    }],
+                },
+                "steps": [
+                    {"at": 2.0, "icon": "clock", "text": "decade"},
+                    {"at": 3.5, "icon": "clock", "text": "first 20 hours"},
+                ],
+            },
+        }]
+        plan = ep.sanitize(raw, words)
+        self.assertIn("clock", ep.MODEL_KINDS)
+        self.assertEqual(len(plan), 1)
+        self.assertEqual(
+            [obj["kind"] for obj in plan[0]["scene"]["visual_scene"]["objects"]],
+            ["clock", "clock"],
+        )
+        self.assertEqual(len(plan[0]["scene"]["visual_scene"]["connections"]), 1)
+        self.assertEqual(len(plan[0]["scene"]["visual_scene"]["actions"]), 1)
+
     def test_model_scene_promotes_unclassified_topic_to_3d(self):
         words = [
             {"w": token, "s": 2.0 + index * 0.65, "e": 2.3 + index * 0.65}
