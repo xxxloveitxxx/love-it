@@ -207,6 +207,110 @@ class ExplainerFallbackTests(unittest.TestCase):
         self.assertEqual(len(plan[0]["scene"]["visual_scene"]["connections"]), 1)
         self.assertEqual(len(plan[0]["scene"]["visual_scene"]["actions"]), 1)
 
+    def test_person_label_is_normalized_to_spoken_noun(self):
+        words = [
+            {"w": token, "s": 1.0 + index * 0.4, "e": 1.2 + index * 0.4}
+            for index, token in enumerate("A guy learns guitar in twenty hours".split())
+        ]
+        raw = [{
+            "start": 1.0, "end": 5.0,
+            "scene": {
+                "type": "model", "title": "A guy learns guitar",
+                "kicker": "THE CLAIM",
+                "visual_scene": {
+                    "objects": [
+                        {"id": "person", "kind": "person", "label": "person",
+                         "side": "left", "at": 1.0},
+                        {"id": "guitar", "kind": "guitar", "label": "guitar",
+                         "side": "right", "at": 2.0},
+                    ],
+                    "connections": [{
+                        "from": "person", "to": "guitar", "relation": "supports",
+                        "evidence": "guy learns guitar",
+                    }],
+                    "actions": [{"at": 2.0, "target": "guitar", "action": "activate",
+                                 "evidence": "learns guitar"}],
+                },
+            },
+        }]
+        plan = ep.sanitize(raw, words)
+        self.assertEqual(len(plan), 1)
+        self.assertEqual(plan[0]["scene"]["visual_scene"]["objects"][0]["label"], "guy")
+
+    def test_late_model_object_reveals_are_spaced_instead_of_rejecting_scene(self):
+        words = [
+            {"w": token, "s": 10.0 + index * 0.5, "e": 10.2 + index * 0.5}
+            for index, token in enumerate("guitar clock website twenty hours".split())
+        ]
+        raw = [{
+            "start": 10.0, "end": 25.0,
+            "scene": {
+                "type": "model", "title": "Learning in twenty hours",
+                "kicker": "THE RESULT",
+                "visual_scene": {
+                    "objects": [
+                        {"id": "guitar", "kind": "guitar", "label": "guitar",
+                         "side": "left", "at": 10.0},
+                        {"id": "clock", "kind": "clock", "label": "twenty hours",
+                         "side": "center", "at": 24.5},
+                        {"id": "website", "kind": "custom", "label": "website",
+                         "side": "right", "at": 25.0, "parts": [
+                             {"shape": "box", "position": [0, 0, 0],
+                              "scale": [0.6, 0.4, 0.1], "color": "blue"},
+                             {"shape": "box", "position": [0, 0.3, 0],
+                              "scale": [0.6, 0.4, 0.1], "color": "blue"},
+                         ]},
+                    ],
+                    "connections": [{
+                        "from": "clock", "to": "guitar", "relation": "feeds",
+                        "evidence": "twenty hours guitar",
+                    }],
+                    "actions": [{"at": 25.0, "target": "website", "action": "activate",
+                                 "evidence": "activate website"}],
+                },
+            },
+        }]
+        plan = ep.sanitize(raw, words)
+        self.assertEqual(len(plan), 1)
+        objects = plan[0]["scene"]["visual_scene"]["objects"]
+        self.assertEqual(len(objects), 3)
+        self.assertTrue(all(a["at"] < b["at"] for a, b in zip(objects, objects[1:])))
+
+    def test_short_overlapping_model_beats_merge_into_one_visual_scene(self):
+        words = [
+            {"w": token, "s": 0.5 + index * 0.3, "e": 0.7 + index * 0.3}
+            for index, token in enumerate("guy competent twenty hours people decade delaying".split())
+        ]
+        def model(start, end, title, label, second_label, second_id):
+            return {
+                "start": start, "end": end,
+                "scene": {
+                    "type": "model", "title": title, "kicker": "THE IDEA",
+                    "visual_scene": {
+                        "objects": [
+                            {"id": "person", "kind": "person", "label": "guy",
+                             "side": "left", "at": start},
+                            {"id": second_id, "kind": "clock", "label": second_label,
+                             "side": "right", "at": start + 1.0},
+                        ],
+                        "connections": [{
+                            "from": "person", "to": second_id, "relation": "blocks",
+                            "evidence": f"guy {second_label}",
+                        }],
+                        "actions": [{"at": start + 1.0, "target": second_id,
+                                     "action": "block", "evidence": second_label}],
+                    },
+                },
+            }
+        raw = [
+            model(0.5, 4.8, "Competence in twenty hours", "guy", "twenty hours", "hours"),
+            model(2.5, 5.3, "A decade of delay", "guy", "decade", "decade"),
+        ]
+        plan = ep.sanitize(raw, words)
+        self.assertEqual(len(plan), 1)
+        self.assertGreaterEqual(len(plan[0]["scene"]["visual_scene"]["objects"]), 3)
+        self.assertTrue(plan[0]["scene"]["title"].startswith("Competence"))
+
     def test_model_scene_promotes_unclassified_topic_to_3d(self):
         words = [
             {"w": token, "s": 2.0 + index * 0.65, "e": 2.3 + index * 0.65}
