@@ -446,8 +446,10 @@ def sanitize_visual_scene(
         evidence_terms = set(content_words(evidence))
         labels_are_present = (
             source in objects_by_id and target in objects_by_id
-            and set(content_words(objects_by_id[source]["label"])) <= evidence_terms
-            and set(content_words(objects_by_id[target]["label"])) <= evidence_terms
+            and all(token_is_spoken(word, evidence_terms)
+                    for word in content_words(objects_by_id[source]["label"]))
+            and all(token_is_spoken(word, evidence_terms)
+                    for word in content_words(objects_by_id[target]["label"]))
         )
         if (source in ids and target in ids and source != target
                 and relation in MODEL_RELATIONS and phrase_grounded(evidence, vocab)
@@ -491,7 +493,9 @@ def token_is_spoken(token: str, vocab: set[str]) -> bool:
     token = norm(token)
     if token in vocab:
         return True
-    variants = set()
+    variants = {token + "s", token + "es"}
+    if len(token) > 3 and token.endswith("y"):
+        variants.add(token[:-1] + "ies")
     if len(token) > 5 and token.endswith("ies"):
         variants.add(token[:-3] + "y")
     if len(token) > 5 and token.endswith("ing"):
