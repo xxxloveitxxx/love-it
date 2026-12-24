@@ -87,6 +87,9 @@ MAX_MODEL_OBJECTS = 4
 MAX_MODEL_PARTS = 8
 MAX_MODEL_LINKS = 4
 MAX_MODEL_ACTIONS = 8
+MODEL_OBJECT_LEAD_MAX = 0.55
+MODEL_OBJECT_HOLD_MIN = 1.15
+MODEL_OBJECT_STAGGER = 0.45
 VIDEO_FRAMES = max(0, min(4, int(f("EXPLAIN_FRAMES", "3"))))
 VIDEO_FFMPEG = f("EXPLAIN_FFMPEG", "ffmpeg")
 
@@ -327,8 +330,14 @@ def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float
     objects: list[dict] = []
     ids: set[str] = set()
     sides = {"left", "center", "right"}
-    for item in raw["objects"][:MAX_MODEL_OBJECTS]:
-        if not isinstance(item, dict):
+    raw_objects = [item for item in raw["objects"][:MAX_MODEL_OBJECTS]
+                   if isinstance(item, dict)]
+    raw_objects.sort(key=lambda item: num(item.get("at"), start))
+    previous_at = None
+    latest_object_at = end - MODEL_OBJECT_HOLD_MIN
+    if latest_object_at < start:
+        return None
+    for index, item in enumerate(raw_objects):
             continue
         object_id = re.sub(r"[^a-z0-9_]", "", str(item.get("id", "")).lower())[:18]
         kind = str(item.get("kind", "")).lower()
@@ -338,7 +347,14 @@ def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float
         side = str(item.get("side", "center")).lower()
         if side not in sides:
             side = "center"
-        at = min(max(num(item.get("at"), start), start), end - 0.25)
+        # Bring late reveals forward so the scene is not empty at the
+        # beginning and each important object remains visible long enough.
+        earliest_at = start if previous_at is None else previous_at + MODEL_OBJECT_STAGGER
+        latest_at = min(latest_object_at, start + MODEL_OBJECT_LEAD_MAX) if previous_at is None else latest_object_at
+        if earliest_at > latest_at:
+            return None
+        at = min(max(num(item.get("at"), start), earliest_at), latest_at)
+        previous_at = at
         obj = {"id": object_id, "kind": kind, "label": label, "side": side,
                "at": round(at, 2)}
         if kind == "custom":
@@ -404,7 +420,8 @@ def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float
         )
         if (target in ids and name in MODEL_ACTIONS and phrase_grounded(evidence, vocab)
                 and target_is_present):
-            at = min(max(num(action.get("at"), start), start), end - 0.2)
+            object_at = objects_by_id[target]["at"]
+            at = min(max(num(action.get("at"), object_at), object_at), end - 0.55)
             actions.append({
                 "at": round(at, 2), "target": target, "action": name,
                 "evidence": evidence,
@@ -512,10 +529,8 @@ def sanitize(spans: list, words: list[dict]) -> list[dict]:
             for prev, cur in zip(rows, rows[1:]):
                 if cur["at"] <= prev["at"]:
                     cur["at"] = round(prev["at"] + 0.4, 2)
-            if kind == "model" and len(rows) < 2:
-                # Model scenes must expose at least two word-synchronised beats.
-                # Derive them from the already-grounded object labels rather
-                # than leaving a visually static model with no explanatory cue.
+            if kind == "model":
+                # Keep progress beats aligned with the sanitized object reveals.
                 rows = [
                     {"at": obj["at"], "text": obj["label"], "icon": "star"}
                     for obj in visual["objects"][:MAX_ELEMENTS]
