@@ -103,16 +103,16 @@ The content-specific scene is still transcript-grounded: labels and numbers come
 
 ## 4.1 Multimodal subject-specific 3D blueprints
 
-When `EXPLAIN_MODE=auto` and `EXPLAIN_LLM_KEY` (or `OPENAI_API_KEY`) is configured, `scripts/explain_plan.py` sends the word-timed transcript and a small set of frames sampled from the selected source clip to a vision-capable chat-completions model.
+When `EXPLAIN_MODE=auto` and `NVIDIA_API_KEY` (or `EXPLAIN_LLM_KEY`) is configured, `scripts/explain_plan.py` sends the word-timed transcript and a small set of frames sampled from the selected source clip to NVIDIA NIM.
 
-- `EXPLAIN_LLM_MODEL` defaults to `gpt-4o-mini`; configure a model that accepts image inputs and JSON-mode chat completions.
+- `EXPLAIN_LLM_BASE_URL` defaults to `https://integrate.api.nvidia.com/v1`; `EXPLAIN_LLM_MODEL` defaults to `qwen/qwen4-35b-a3b`. This Qwen4 NIM model accepts text and image inputs and supports structured output.
 - `EXPLAIN_FRAMES` controls source-frame sampling (0–4; default 3). Set 0 to disable frame context.
 - `EXPLAIN_VIDEO` and `EXPLAIN_VIDEO_START` are supplied by `make_short.sh`; frame timestamps follow the same selected clip timebase as word timing.
 - The model can return a `model` scene containing 2–4 objects, bounded custom parts, connections, actions and word-timed steps. Built-in object families include people, phones, laptops, books, vehicles, houses, plants, cells, molecules, atoms, coins, rockets, instruments and simple primitives.
 - The validator checks object labels against spoken words, rejects unsupported object IDs and action types, requires every relation/action to include an evidence phrase whose meaningful words occur in the transcript, and drops scenes without a valid connection or state change.
 - A validated model scene can promote an otherwise unclassified topic to the 3D renderer. Geographic/noir profile selection remains available; an explicit `EXPLAIN_MODE` override still wins.
 
-Without a compatible LLM key, the existing deterministic fallback remains active. It is useful for known patterns and regression safety, but it does **not** promise custom object-level explanations for arbitrary subjects. Do not describe the pipeline as universal: unfamiliar ideas can still be rejected or rendered as a simpler diagram when the model cannot ground a clear visual.
+The GitHub Actions pipeline passes the existing `secrets.NVIDIA_API_KEY` secret into `EXPLAIN_LLM_KEY`; the integration workflow fails if that secret is missing or the NIM request does not return a valid response. Without a compatible LLM key, the existing deterministic fallback remains active. It is useful for known patterns and regression safety, but it does **not** promise custom object-level explanations for arbitrary subjects. Do not describe the pipeline as universal: unfamiliar ideas can still be rejected or rendered as a simpler diagram when the model cannot ground a clear visual.
 
 ## 5. Map 3D profile — geography and spatial explanations
 
