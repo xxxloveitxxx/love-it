@@ -294,6 +294,8 @@ class ExplainerFallbackTests(unittest.TestCase):
             plan = json.loads(destination.read_text(encoding="utf-8"))
             self.assertEqual(plan["visual_profile"]["recommended"], "drawn")
             self.assertEqual(plan["visual_profile"]["rendered"], "drawn")
+            self.assertEqual(plan["llm_status"], "disabled")
+            self.assertEqual(plan["llm_provider"], "nvidia_nim")
 
     def test_explicit_map3d_mode_uses_threejs_scene_segments(self):
         words = sample_words()
