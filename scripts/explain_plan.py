@@ -44,7 +44,7 @@ def f(name: str, default: str) -> str:
 
 DUR = float(f("DUR", "60"))
 URL = f("EXPLAIN_LLM_BASE_URL", "https://integrate.api.nvidia.com/v1").rstrip("/")
-MODEL = f("EXPLAIN_LLM_MODEL", "qwen/qwen4-35b-a3b")
+MODEL = f("EXPLAIN_LLM_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b")
 KEY = f("EXPLAIN_LLM_KEY", f("NVIDIA_API_KEY", ""))
 TIMEOUT = float(f("EXPLAIN_LLM_TIMEOUT", "55"))
 RETRIES = max(0, min(3, int(f("EXPLAIN_LLM_RETRIES", "1"))))
@@ -273,7 +273,8 @@ def ask(words: list[dict], video_path: str = "", video_start: float = 0.0) -> li
         })
     body = json.dumps({
         "model": MODEL,
-        "temperature": 0,
+        "temperature": 0.6,
+        "top_p": 0.95,
         "max_tokens": 8192,
         "stream": False,
         "chat_template_kwargs": {"enable_thinking": False},
