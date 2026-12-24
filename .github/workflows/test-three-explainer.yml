@@ -36,7 +36,7 @@ jobs:
       EXPLAIN_LLM_MODEL: nvidia/nemotron-3.5-super-vl-120b-a12b
       EXPLAIN_LLM_TIMEOUT: "120"
       EXPLAIN_LLM_RETRIES: "2"
-      EXPLAIN_FRAMES: "3"
+      EXPLAIN_FRAMES: "0"
       EXPLAIN_LLM_KEY: ${{ secrets.NVIDIA_API_KEY }}
       EXPLAIN_FALLBACK: rules
       GRAPHICS: "0"
@@ -108,7 +108,7 @@ jobs:
             exit 1
           }
 
-      - name: Probe NVIDIA NIM text-only inference
+      - name: Probe NVIDIA Nemotron transcript-only inference
         continue-on-error: true
         run: |
           python - <<'PY'
@@ -198,11 +198,12 @@ jobs:
           print("NVIDIA NIM model:", plan.get("llm_model"))
           print("LLM status:", plan.get("llm_status"))
           print("LLM planner result:", plan.get("planner"))
+          print("LLM input mode:", plan.get("llm_input_mode"))
           if plan.get("llm_status") != "success":
               print(
-                  "::warning::Nemotron vision request failed; continuing with the "
-                  "explicitly labelled deterministic fallback so downstream rendering "
-                  "and 3D smoke tests can still be exercised."
+                  "::warning::Nemotron transcript-only planning failed; continuing with "
+                  "the explicitly labelled deterministic fallback so downstream "
+                  "rendering and 3D smoke tests can still be exercised."
               )
           PY
 
@@ -307,10 +308,13 @@ jobs:
           print("Final explainer LLM status:", status)
           print("Planner:", plan.get("planner"))
           print("Model:", plan.get("llm_model"))
-          if status != "success":
+          print("Input mode:", plan.get("llm_input_mode"))
+          if plan.get("llm_input_mode") != "transcript_only":
+              raise SystemExit("Expected transcript-only planning with EXPLAIN_FRAMES=0")
+          if status != "success" or plan.get("planner") != "llm":
               raise SystemExit(
                   "End-to-end rendering completed, but Nemotron did not author "
-                  "the explainer plan. See the NIM response diagnostic in the job log."
+                  "a valid transcript-only explainer plan. See the NIM response diagnostic."
               )
           PY
 
