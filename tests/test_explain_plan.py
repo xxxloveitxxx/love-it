@@ -208,6 +208,7 @@ class ExplainerFallbackTests(unittest.TestCase):
                             ep.main()
             plan = json.loads(destination.read_text(encoding="utf-8"))
         self.assertEqual(plan["planner"], "llm")
+        self.assertIn(plan["llm_input_mode"], {"transcript_only", "transcript_and_frames"})
         self.assertEqual(plan["visual_profile"]["recommended"], "map3d")
         self.assertEqual(plan["visual_profile"]["rendered"], "map3d")
         self.assertTrue(plan["spans"][0]["scene"].get("visual_scene"))
@@ -264,6 +265,31 @@ class ExplainerFallbackTests(unittest.TestCase):
         )
         self.assertEqual(image_parts[0]["image_url"]["detail"], "low")
         self.assertIn("sampled frames", content[0]["text"].lower())
+
+    def test_transcript_only_request_sends_no_video_frames(self):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return json.dumps({
+                    "choices": [{"message": {"content": json.dumps({"spans": []})}}]
+                }).encode("utf-8")
+
+        with patch.object(ep, "VIDEO_FRAMES", 0):
+            with patch.object(ep.urllib.request, "urlopen", return_value=FakeResponse()) as request:
+                result = ep.ask(sample_words(), "source.mp4", 12.0)
+
+        self.assertEqual(result, [])
+        request_body = json.loads(request.call_args.args[0].data.decode("utf-8"))
+        content = request_body["messages"][1]["content"]
+        self.assertEqual(len(content), 1)
+        self.assertEqual(content[0]["type"], "text")
+        self.assertNotIn("sampled frames", content[0]["text"].lower())
+        self.assertFalse(any(part.get("type") == "image_url" for part in content))
 
     def test_visual_planner_prompt_requires_explanatory_objects_and_actions(self):
         text = ep.prompt(sample_words(), ep.spoken(sample_words())[2], 2).lower()
