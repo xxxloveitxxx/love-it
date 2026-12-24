@@ -269,8 +269,9 @@ function makeTaskBreakdown(width: number, height: number): ConceptSceneBundle {
       emissiveIntensity: 0.26,
     });
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), material);
-    const initial = new THREE.Vector3(...position);
-    const final = new THREE.Vector3(...endPositions[index]);
+    const initial = new THREE.Vector3(position[0], position[1], position[2]);
+    const end = endPositions[index];
+    const final = new THREE.Vector3(end[0], end[1], end[2]);
     const initialRotation = new THREE.Euler(0.22 * (index % 2), 0.32 * (index % 3), 0.18 * (index % 2));
     mesh.position.copy(initial);
     mesh.rotation.copy(initialRotation);
@@ -286,8 +287,10 @@ function makeTaskBreakdown(width: number, height: number): ConceptSceneBundle {
 
   const wires: THREE.Mesh[] = [];
   for (let index = 0; index < startPositions.length - 1; index += 1) {
-    const a = new THREE.Vector3(...startPositions[index]);
-    const b = new THREE.Vector3(...startPositions[index + 1]);
+    const aPosition = startPositions[index];
+    const bPosition = startPositions[index + 1];
+    const a = new THREE.Vector3(aPosition[0], aPosition[1], aPosition[2]);
+    const b = new THREE.Vector3(bPosition[0], bPosition[1], bPosition[2]);
     const curve = new THREE.CatmullRomCurve3([
       a, a.clone().lerp(b, 0.35).add(new THREE.Vector3(0.5 * (index % 2 ? -1 : 1), 0.45, 0.2)),
       b,
