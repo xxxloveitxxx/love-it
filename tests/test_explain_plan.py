@@ -106,6 +106,124 @@ class ExplainerFallbackTests(unittest.TestCase):
         self.assertIn("an action", thesis["steps"][1]["text"].lower())
         self.assertIn("incompetence", thesis["steps"][2]["text"].lower())
 
+    def test_model_blueprint_is_grounded_and_sanitized(self):
+        words = [
+            {"w": token, "s": 5.0 + index * 0.3, "e": 5.2 + index * 0.3}
+            for index, token in enumerate(
+                "The quantum particle emits a signal that activates the detector".split()
+            )
+        ]
+        raw = {
+            "start": 5.0, "end": 9.0,
+            "scene": {
+                "type": "model",
+                "title": "A particle activates the detector",
+                "kicker": "THE SIGNAL",
+                "visual_scene": {
+                    "objects": [
+                        {"id": "particle", "kind": "sphere", "label": "particle",
+                         "side": "left", "at": 5.2},
+                        {"id": "detector", "kind": "custom", "label": "detector",
+                         "side": "right", "at": 6.5, "parts": [
+                             {"shape": "box", "position": [0, 0, 0],
+                              "scale": [1.0, 1.2, 0.3], "color": "blue"},
+                             {"shape": "torus", "position": [0, 0.5, 0.2],
+                              "scale": [0.7, 0.7, 0.2], "color": "amber"},
+                         ]},
+                    ],
+                    "connections": [
+                        {"from": "particle", "to": "detector", "relation": "feeds"},
+                        {"from": "missing", "to": "detector", "relation": "blocks"},
+                    ],
+                    "actions": [
+                        {"at": 6.5, "target": "detector", "action": "activate"},
+                        {"at": 7.0, "target": "missing", "action": "grow"},
+                        {"at": 7.1, "target": "particle", "action": "teleport"},
+                    ],
+                },
+                "steps": [
+                    {"at": 5.2, "icon": "star", "text": "quantum particle"},
+                    {"at": 6.5, "icon": "phone", "text": "signal detector"},
+                ],
+            },
+        }
+        plan = ep.sanitize([raw], words)
+        self.assertEqual(len(plan), 1)
+        scene = plan[0]["scene"]
+        self.assertEqual(scene["type"], "model")
+        self.assertEqual([obj["id"] for obj in scene["visual_scene"]["objects"]],
+                         ["particle", "detector"])
+        self.assertEqual(len(scene["visual_scene"]["connections"]), 1)
+        self.assertEqual(len(scene["visual_scene"]["actions"]), 1)
+        self.assertEqual(scene["visual_scene"]["actions"][0]["action"], "activate")
+
+    def test_model_scene_promotes_unclassified_topic_to_3d(self):
+        words = [
+            {"w": token, "s": 2.0 + index * 0.32, "e": 2.25 + index * 0.32}
+            for index, token in enumerate(
+                "The quantum particle emits a signal that activates the detector".split()
+            )
+        ]
+        raw = [{
+            "start": 2.0, "end": 6.0,
+            "scene": {
+                "type": "model", "title": "A particle activates the detector",
+                "kicker": "THE SIGNAL",
+                "visual_scene": {
+                    "objects": [
+                        {"id": "particle", "kind": "sphere", "label": "particle",
+                         "side": "left", "at": 2.2},
+                        {"id": "detector", "kind": "custom", "label": "detector",
+                         "side": "right", "at": 4.0, "parts": [
+                             {"shape": "box", "position": [0, 0, 0],
+                              "scale": [1, 1, 0.3], "color": "blue"},
+                             {"shape": "torus", "position": [0, 0.5, 0],
+                              "scale": [0.7, 0.7, 0.2], "color": "amber"},
+                         ]},
+                    ],
+                    "connections": [{"from": "particle", "to": "detector", "relation": "feeds"}],
+                    "actions": [{"at": 4.0, "target": "detector", "action": "activate"}],
+                },
+                "steps": [
+                    {"at": 2.2, "icon": "star", "text": "quantum particle"},
+                    {"at": 4.0, "icon": "star", "text": "signal detector"},
+                ],
+            },
+        }]
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "words.json"
+            destination = Path(directory) / "explain.json"
+            source.write_text(json.dumps(words), encoding="utf-8")
+            with patch.dict(os.environ, {"EXPLAIN_MODE": "auto", "EXPLAIN_VIDEO": ""}):
+                with patch.object(sys, "argv", ["explain_plan.py", str(source), str(destination)]):
+                    with patch.object(ep, "KEY", "test-key"), patch.object(ep, "LLM_ENABLED", True):
+                        with patch.object(ep, "ask", return_value=raw):
+                            ep.main()
+            plan = json.loads(destination.read_text(encoding="utf-8"))
+        self.assertEqual(plan["planner"], "llm")
+        self.assertEqual(plan["visual_profile"]["recommended"], "map3d")
+        self.assertEqual(plan["visual_profile"]["rendered"], "map3d")
+        self.assertTrue(plan["spans"][0]["scene"].get("visual_scene"))
+
+    def test_video_frame_sampler_embeds_small_frames(self):
+        fake = type("Result", (), {"returncode": 0, "stdout": b"\\xff\\xd8sample-jpeg", "stderr": b""})()
+        with patch.object(ep.os.path, "isfile", return_value=True):
+            with patch.object(ep.subprocess, "run", return_value=fake) as run:
+                with patch.object(ep, "VIDEO_FRAMES", 2):
+                    frames = ep.extract_video_frames("source.mp4", 10.0, 3.0)
+        self.assertEqual(len(frames), 2)
+        self.assertEqual(frames[0][0], 1.6)
+        self.assertEqual(frames[1][0], 5.0)
+        self.assertEqual(len(run.call_args_list), 2)
+        self.assertIn("4.600", run.call_args_list[0].args[0])
+
+    def test_visual_planner_prompt_requires_explanatory_objects_and_actions(self):
+        text = ep.prompt(sample_words(), ep.spoken(sample_words())[2], 2).lower()
+        self.assertIn("2-4 related objects", text)
+        self.assertIn("never use a generic step staircase", text)
+        self.assertIn("sampled frames", text)
+        self.assertIn("visual_scene", text)
+
     def test_scenes_are_timed_and_do_not_overlap(self):
         words = sample_words()
         plan = ep.sanitize(ep.fallback_scenes(words), words)
