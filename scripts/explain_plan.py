@@ -406,16 +406,15 @@ def sanitize_visual_scene(
         # makes an otherwise good scene fail validation.
         remaining = max(0, len(raw_objects) - index - 1)
         latest_at = latest_object_at - remaining * MODEL_OBJECT_STAGGER
-        if index == 0:
+        mention = find_label_span(words, label, num(item.get("at"), start)) if words else None
+        if index == 0 and not mention:
             latest_at = min(latest_at, start + MODEL_OBJECT_LEAD_MAX)
         if earliest_at > latest_at:
             reject_object("no_reveal_window")
             continue
         at = min(max(num(item.get("at"), earliest_at), earliest_at), latest_at)
-        if words:
-            mention = find_label_span(words, label, at)
-            if mention:
-                at = min(max(mention["start"], earliest_at), latest_at)
+        if mention:
+            at = min(max(mention["start"], earliest_at), latest_at)
         obj = {"id": object_id, "kind": kind, "label": label, "side": side,
                "at": round(at, 2)}
         if kind == "custom":
@@ -502,7 +501,8 @@ def sanitize_visual_scene(
         evidence_terms = set(content_words(evidence))
         target_is_present = (
             target in objects_by_id
-            and set(content_words(objects_by_id[target]["label"])) <= evidence_terms
+            and all(token_is_spoken(term, evidence_terms)
+                    for term in content_words(objects_by_id[target]["label"]))
         )
         if (target in ids and name in MODEL_ACTIONS and phrase_grounded(evidence, vocab)
                 and target_is_present):
