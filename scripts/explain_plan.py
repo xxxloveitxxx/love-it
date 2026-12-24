@@ -554,17 +554,56 @@ def sanitize(spans: list, words: list[dict]) -> list[dict]:
 
     out.sort(key=lambda s: s["start"])
     kept: list[dict] = []
+
+    def retime(span: dict) -> None:
+        scene = span["scene"]
+        visual = scene.get("visual_scene") or {}
+        objects = visual.get("objects") or []
+        previous_at = None
+        latest_at = span["end"] - MODEL_OBJECT_HOLD_MIN
+        for obj in objects:
+            earliest_at = span["start"] if previous_at is None else previous_at + MODEL_OBJECT_STAGGER
+            at = min(max(num(obj.get("at"), span["start"]), earliest_at), latest_at)
+            obj["at"] = round(at, 2)
+            previous_at = at
+        by_id = {obj["id"]: obj for obj in objects}
+        for action in visual.get("actions") or []:
+            target = by_id.get(action.get("target"))
+            if target:
+                action["at"] = round(min(max(num(action.get("at"), target["at"]),
+                                             target["at"]), span["end"] - 0.55), 2)
+        if scene.get("type") == "model" and objects:
+            scene["steps"] = [
+                {"at": obj["at"], "text": obj["label"], "icon": "star"}
+                for obj in objects[:MAX_ELEMENTS]
+            ]
+        else:
+            for key in ("nodes", "steps", "items"):
+                for row in scene.get(key, []):
+                    row["at"] = round(min(max(num(row.get("at"), span["start"]),
+                                              span["start"]), span["end"] - 0.3), 2)
+
     for span in out:
-        if kept:
-            earliest = round(kept[-1]["end"] + 0.4, 2)
-            if span["start"] < earliest:
+        if kept and span["start"] < kept[-1]["end"] + 0.4:
+            previous = kept[-1]
+            # Preserve both useful beats when their overlap can be divided
+            # into two readable scenes. The old approach pushed the later
+            # scene forward, then discarded it for falling below MIN_SPAN.
+            boundary = (previous["end"] + span["start"]) / 2
+            previous_end = round(boundary - 0.2, 2)
+            next_start = round(boundary + 0.2, 2)
+            if (previous_end - previous["start"] >= 2.5
+                    and span["end"] - next_start >= 2.5):
+                previous["end"] = previous_end
+                span["start"] = next_start
+                retime(previous)
+                retime(span)
+            else:
+                earliest = round(previous["end"] + 0.4, 2)
                 span["start"] = earliest
                 if span["end"] - span["start"] < MIN_SPAN:
                     continue
-                for key in ("nodes", "steps", "items"):
-                    for row in span["scene"].get(key, []):
-                        row["at"] = round(min(max(row["at"], span["start"]),
-                                              span["end"] - 0.3), 2)
+                retime(span)
         kept.append(span)
     return kept[:MAX_SPANS]
 
