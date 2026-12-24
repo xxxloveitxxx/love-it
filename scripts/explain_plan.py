@@ -22,9 +22,11 @@ Env: DUR, EXPLAIN_SPANS, EXPLAIN_MIN, EXPLAIN_MAX, EXPLAIN_LLM,
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -53,7 +55,7 @@ MIN_SPAN = float(f("EXPLAIN_MIN", "3.5"))
 # Match the nine-second ceiling already advertised in the LLM prompt.
 MAX_SPAN = float(f("EXPLAIN_MAX", "9.0"))
 
-TYPES = ("fill", "tree", "flow", "bars")
+TYPES = ("fill", "tree", "flow", "bars", "model")
 SHAPES = ("tank", "battery", "gauge")
 ICONS = (
     "brain moon sun battery bolt coffee clock heart flame drop bed phone eye "
@@ -64,6 +66,28 @@ MAX_TITLE = 42
 MAX_KICKER = 18
 MAX_TEXT = 34
 MAX_ELEMENTS = 4
+MODEL_KINDS = {
+    "person", "phone", "laptop", "book", "car", "house", "tree", "plant",
+    "brain", "cell", "molecule", "atom", "coin", "rocket", "gear", "guitar",
+    "globe", "building", "bottle", "box", "sphere", "cylinder", "cone",
+    "ring", "battery", "custom",
+}
+MODEL_RELATIONS = {
+    "connects", "feeds", "blocks", "contains", "transforms", "supports",
+    "compares", "causes", "moves_to", "branches_to",
+}
+MODEL_ACTIONS = {
+    "reveal", "pulse", "rotate", "move_forward", "grow", "shrink",
+    "split", "connect", "activate", "block", "transform", "rise",
+}
+PRIMITIVE_SHAPES = {"box", "sphere", "cylinder", "cone", "torus"}
+PART_COLORS = {"teal", "blue", "amber", "coral", "silver", "white", "green", "red"}
+MAX_MODEL_OBJECTS = 4
+MAX_MODEL_PARTS = 8
+MAX_MODEL_LINKS = 4
+MAX_MODEL_ACTIONS = 8
+VIDEO_FRAMES = max(0, min(4, int(f("EXPLAIN_FRAMES", "3"))))
+VIDEO_FFMPEG = f("EXPLAIN_FFMPEG", "ffmpeg")
 
 STOP = {
     "the", "and", "that", "this", "with", "your", "you", "for", "are", "but",
@@ -141,60 +165,117 @@ def spoken(words: list[dict]) -> tuple[set[str], set[str], str]:
     return vocab, digits, "\n".join(lines)
 
 
-def prompt(words: list[dict], transcript: str) -> str:
+def prompt(words: list[dict], transcript: str, frame_count: int = 0) -> str:
+    frame_note = (
+        f"\nYou are also given {frame_count} sampled frames from the actual source video. "
+        "Use them to understand the subject, visible objects, setting and continuity. "
+        "Do not simply redraw the speaker or add unrelated stock-looking decoration. "
+        "The spoken claim remains the source of truth; frames are visual context.\n"
+        if frame_count else ""
+    )
     return (
-        "You are a motion-graphics director for a vertical short. The speaker is "
-        "talking to camera; you decide where the video should stop showing his "
-        "face and instead DRAW the idea, so the viewer understands it.\n\n"
-        "A scene is a drawing, not a caption. Never write a bullet list of his "
-        "sentence - build the picture he is describing.\n\n"
-        "SCENE TYPES\n"
-        "fill  something builds up, fills, drains or runs out over time.\n"
-        '  {"type":"fill","kicker":"ADENOSINE","title":"Builds up while you are awake",'
-        '"shape":"tank","from":0,"to":9,"max":12,"unit":"h","label":"hours awake"}\n'
-        "  shape: tank (liquid rising), battery (segments), gauge (dial).\n"
-        "  If he gives no number, use from 0, to 100, max 100, unit \"\" and "
-        '"hide_value":true - the vessel still fills as he talks.\n'
-        "tree  one thing with several effects or consequences branching off it.\n"
-        '  {"type":"tree","kicker":"WHAT IT DOES","title":"Adenosine slows you down",'
-        '"center":"adenosine","center_icon":"brain","nodes":['
-        '{"at":12.0,"icon":"moon","text":"you feel sleepy"},'
-        '{"at":14.5,"icon":"battery","text":"body feels fatigued"}]}\n'
-        "flow  a sequence: first this, then that.\n"
-        '  {"type":"flow","kicker":"THE FIX","title":"How you clear it","steps":['
-        '{"at":20.0,"icon":"coffee","text":"caffeine blocks it"},'
-        '{"at":23.0,"icon":"bed","text":"sleep clears it"}]}\n'
-        "bars  quantities side by side.\n"
-        '  {"type":"bars","kicker":"RESULTS","title":"Retention","items":['
-        '{"at":30.0,"icon":"chart","text":"before","value":20,"max":60},'
-        '{"at":33.0,"icon":"chart","text":"after","value":60,"max":60}]}\n\n'
-        f"ICONS you may use: {' '.join(ICONS)}.\n\n"
-        "RULES\n"
-        f"- At most {MAX_SPANS} scenes. Each 3.5 to 9 seconds. Do not overlap.\n"
-        "- Choose the type from what he is SAYING. Listing three effects = tree. "
-        "Numbers going up = fill or bars. An order of events = flow.\n"
-        "- 'at' is the second an element is said, absolute seconds, inside the span "
-        "and in order.\n"
-        "- Leave about half a second of the speaker between two scenes.\n"
-        "- Every text must reuse HIS words, 2-5 words, as short as a label. Do not "
-        "add facts, causes or numbers he did not say.\n"
-        "- kicker is 1-2 words, title at most 42 characters, both from his meaning.\n"
-        f"- 'value'/'max' must be numbers he actually says.\n\n"
-        "Reply with JSON only: {\"spans\":[{\"start\":0.0,\"end\":0.0,"
-        "\"scene\":{...}}]}. An empty list is fine when nothing deserves a scene.\n\n"
+        "You are an expert explainer director and 3D storyboard artist for vertical shorts. "
+        "Interpret the meaning of the spoken video, not just its keywords.\n\n"
+        "Your job is to replace a few important talking-head moments with visual explanations. "
+        "Each scene must teach the claim through objects, spatial relationships and visible state changes. "
+        "It is NOT enough to put the sentence on screen, show floating cubes, or show generic stairs.\n\n"
+        "CHOOSE THE RIGHT VISUAL LANGUAGE\n"
+        "- Prefer a MODEL scene when the idea can be made clearer with recognizable physical objects. "
+        "Build 2-4 related objects and show how they interact. Use the actual subject whenever possible.\n"
+        "- Use fill/tree/flow/bars only when a vessel, branching relationship, ordered process or numeric "
+        "comparison is genuinely the clearest explanation.\n"
+        "- Never use a geographic map for a non-geographic topic. Never use a generic step staircase "
+        "as a substitute for understanding the subject.\n\n"
+        "MODEL SCENE FORMAT\n"
+        '  {"type":"model","kicker":"THE MECHANISM","title":"How the signal reaches the phone",'
+        '"visual_scene":{"objects":['
+        '{"id":"signal","kind":"molecule","label":"signal","side":"left","at":8.2},'
+        '{"id":"phone","kind":"phone","label":"phone","side":"right","at":10.1}],'
+        '"connections":[{"from":"signal","to":"phone","relation":"feeds"}],'
+        '"actions":[{"at":10.1,"target":"phone","action":"activate"}]},'
+        '"steps":[{"at":8.2,"icon":"wave","text":"signal"},'
+        '{"at":10.1,"icon":"phone","text":"phone"}]}\n'
+        f"  Allowed model kinds: {', '.join(sorted(MODEL_KINDS))}. "
+        "Choose a kind that actually resembles the subject.\n"
+        "  For a subject without a matching kind, use kind=custom with 2-8 parts that assemble a recognizable "
+        "silhouette. Each part: {shape:box|sphere|cylinder|cone|torus, position:[x,y,z], "
+        "scale:[x,y,z], color:teal|blue|amber|coral|silver|white|green|red}. "
+        "Coordinates stay roughly between -1 and 1; scales between 0.1 and 1.5. "
+        "Do not add tiny decorative details.\n"
+        f"  Allowed relations: {', '.join(sorted(MODEL_RELATIONS))}. "
+        f"Allowed actions: {', '.join(sorted(MODEL_ACTIONS))}.\n"
+        "  Layout sides: left, center, right. Every object needs a spoken-word label. "
+        "Connections must explain a relationship that the speaker actually describes. "
+        "Actions should happen on the word timing where the change is described.\n\n"
+        "OTHER SCENE TYPES\n"
+        "fill: a quantity visibly builds, drains or runs out; use only numbers spoken.\n"
+        "tree: one cause with several spoken effects.\n"
+        "flow: a sequence of actual spoken stages.\n"
+        "bars: compare quantities only when the speaker gives both values.\n\n"
+        f"ICONS: {' '.join(ICONS)}.\n\n"
+        "GROUNDING AND TIMING RULES\n"
+        f"- At most {MAX_SPANS} scenes. Each lasts {MIN_SPAN:.1f}-{MAX_SPAN:.1f}s. Do not overlap.\n"
+        "- Use absolute clip seconds for start, end and every 'at'. All beats must land inside their scene.\n"
+        "- For model scenes use 2-4 objects and at least one meaningful relationship or state change. "
+        "Do not invent specifications, mechanisms, causation, statistics, places or facts.\n"
+        "- All visible labels must reuse words or short phrases that were actually spoken. "
+        "Do not invent a label just because the object is a plausible illustration.\n"
+        "- The 3D object may be a visual metaphor, but it must map directly to the actual claim. "
+        "If you cannot make that mapping clear, choose a simpler diagram or return no scene.\n"
+        "- Keep title <= 42 characters and kicker <= 18 characters.\n"
+        "- Include at least two timed steps for every scene.\n\n"
+        "Reply with JSON only: {\"spans\":[{\"start\":0.0,\"end\":0.0,\"scene\":{...}}]}. "
+        "An empty list is better than a misleading visual.\n\n"
+        f"{frame_note}"
         f"TRANSCRIPT (seconds:word)\n{transcript}\n"
     )
 
 
-def ask(words: list[dict]) -> list[dict] | None:
+def extract_video_frames(video_path: str, duration: float, offset: float = 0.0) -> list[tuple[float, str]]:
+    """Sample a few low-resolution source frames for visual grounding."""
+    if not video_path or not os.path.isfile(video_path) or duration <= 0 or VIDEO_FRAMES <= 0:
+        return []
+    samples = [0.16, 0.5, 0.84][:VIDEO_FRAMES]
+    frames: list[tuple[float, str]] = []
+    for fraction in samples:
+        at = max(0.0, min(duration - 0.08, duration * fraction))
+        command = [
+            VIDEO_FFMPEG, "-y", "-nostdin", "-hide_banner", "-loglevel", "error",
+            "-ss", f"{offset + at:.3f}", "-i", video_path, "-frames:v", "1",
+            "-vf", "scale=640:-2", "-q:v", "5", "-f", "image2pipe",
+            "-vcodec", "mjpeg", "pipe:1",
+        ]
+        try:
+            result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    check=False, timeout=15)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            print(f"explain: could not sample source frame ({exc})", file=sys.stderr)
+            continue
+        if result.returncode == 0 and result.stdout:
+            frames.append((round(at, 2), base64.b64encode(result.stdout).decode("ascii")))
+    return frames
+
+
+def ask(words: list[dict], video_path: str = "", video_start: float = 0.0) -> list[dict] | None:
     _, _, transcript = spoken(words)
+    duration = max((float(word["e"]) for word in words), default=0.0)
+    frames = extract_video_frames(video_path, duration, video_start)
+    user_content: list[dict] = [{"type": "text", "text": prompt(words, transcript, len(frames))}]
+    for at, encoded in frames:
+        user_content.append({
+            "type": "text", "text": f"Source frame at {at:.2f}s (visual context only):",
+        })
+        user_content.append({
+            "type": "image_url",
+            "image_url": {"url": f"data:image/jpeg;base64,{encoded}", "detail": "low"},
+        })
     body = json.dumps({
         "model": MODEL,
         "temperature": 0,
         "response_format": {"type": "json_object"},
         "messages": [
             {"role": "system", "content": "You reply with JSON only, no prose."},
-            {"role": "user", "content": prompt(words, transcript)},
+            {"role": "user", "content": user_content},
         ],
     }).encode()
     req = urllib.request.Request(
@@ -208,7 +289,7 @@ def ask(words: list[dict]) -> list[dict] | None:
             content = payload["choices"][0]["message"]["content"].strip()
             fence = chr(96) * 3
             if content.startswith(fence):
-                content = re.sub(r"^" + re.escape(fence) + r"(?:json)?\s*|\s*" +
+                content = re.sub(r"^" + re.escape(fence) + r"(?:json)?\\s*|\\s*" +
                                  re.escape(fence) + r"$", "", content, flags=re.I).strip()
             if not content.startswith("{"):
                 content = content[content.find("{"):]
@@ -227,6 +308,79 @@ def ask(words: list[dict]) -> list[dict] | None:
         time.sleep(min(1.5 * (attempt + 1), 4.0))
 
     return None
+
+
+def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float) -> dict | None:
+    """Validate a model-authored, transcript-grounded 3D object graph."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("objects"), list):
+        return None
+    objects: list[dict] = []
+    ids: set[str] = set()
+    sides = {"left", "center", "right"}
+    for item in raw["objects"][:MAX_MODEL_OBJECTS]:
+        if not isinstance(item, dict):
+            continue
+        object_id = re.sub(r"[^a-z0-9_]", "", str(item.get("id", "")).lower())[:18]
+        kind = str(item.get("kind", "")).lower()
+        label = clean(item.get("label", ""))[:MAX_TEXT].strip()
+        if not object_id or object_id in ids or kind not in MODEL_KINDS or not grounded(label, vocab):
+            continue
+        side = str(item.get("side", "center")).lower()
+        if side not in sides:
+            side = "center"
+        at = min(max(num(item.get("at"), start), start), end - 0.25)
+        obj = {"id": object_id, "kind": kind, "label": label, "side": side,
+               "at": round(at, 2)}
+        if kind == "custom":
+            parts = []
+            for part in (item.get("parts") or [])[:MAX_MODEL_PARTS]:
+                if not isinstance(part, dict) or part.get("shape") not in PRIMITIVE_SHAPES:
+                    continue
+                position = part.get("position")
+                scale = part.get("scale")
+                if not isinstance(position, list) or len(position) != 3 or not isinstance(scale, list) or len(scale) != 3:
+                    continue
+                try:
+                    pos = [round(max(-1.5, min(1.5, float(v))), 3) for v in position]
+                    size = [round(max(0.1, min(1.5, float(v))), 3) for v in scale]
+                except (TypeError, ValueError):
+                    continue
+                color = str(part.get("color", "teal")).lower()
+                parts.append({
+                    "shape": part["shape"], "position": pos, "scale": size,
+                    "color": color if color in PART_COLORS else "teal",
+                })
+            if len(parts) < 2:
+                continue
+            obj["parts"] = parts
+        ids.add(object_id)
+        objects.append(obj)
+
+    if len(objects) < 2:
+        return None
+
+    connections = []
+    for link in (raw.get("connections") or [])[:MAX_MODEL_LINKS]:
+        if not isinstance(link, dict):
+            continue
+        source, target = str(link.get("from", "")), str(link.get("to", ""))
+        relation = str(link.get("relation", "")).lower()
+        if source in ids and target in ids and source != target and relation in MODEL_RELATIONS:
+            connections.append({"from": source, "to": target, "relation": relation})
+    actions = []
+    for action in (raw.get("actions") or [])[:MAX_MODEL_ACTIONS]:
+        if not isinstance(action, dict):
+            continue
+        target = str(action.get("target", ""))
+        name = str(action.get("action", "")).lower()
+        if target in ids and name in MODEL_ACTIONS:
+            at = min(max(num(action.get("at"), start), start), end - 0.2)
+            actions.append({"at": round(at, 2), "target": target, "action": name})
+    if not connections and not actions:
+        # A scene with objects but no relation or state change is decoration.
+        return None
+    return {"objects": objects, "connections": connections, "actions": actions}
+
 
 def grounded(text: str, vocab: set[str]) -> bool:
     """At least one real word of the label has to have been spoken."""
@@ -284,7 +438,13 @@ def sanitize(spans: list, words: list[dict]) -> list[dict]:
                 "hide_value": hide,
             })
         else:
-            key = {"tree": "nodes", "flow": "steps", "bars": "items"}[kind]
+            if kind == "model":
+                visual = sanitize_visual_scene(scene.get("visual_scene"), vocab, start, end)
+                if not visual:
+                    continue
+                out_scene["visual_scene"] = visual
+            key = {"tree": "nodes", "flow": "steps", "bars": "items",
+                   "model": "steps"}[kind]
             rows = []
             for item in (scene.get(key) or [])[:MAX_ELEMENTS]:
                 if not isinstance(item, dict):
@@ -295,8 +455,10 @@ def sanitize(spans: list, words: list[dict]) -> list[dict]:
                 at = min(max(num(item.get("at"), start), start), end - 0.3)
                 row = {"at": round(at, 2), "text": text,
                        "icon": str(item.get("icon", "")).lower()}
+                fallback_icons = {"tree": "star", "flow": "arrow", "bars": "chart",
+                                  "model": "star"}
                 if row["icon"] not in ICONS:
-                    row["icon"] = {"tree": "star", "flow": "arrow", "bars": "chart"}[kind]
+                    row["icon"] = fallback_icons[kind]
                 if kind == "bars":
                     val = num(item.get("value"), -1)
                     if f"{val:g}" not in digits:
@@ -308,14 +470,20 @@ def sanitize(spans: list, words: list[dict]) -> list[dict]:
             for prev, cur in zip(rows, rows[1:]):
                 if cur["at"] <= prev["at"]:
                     cur["at"] = round(prev["at"] + 0.4, 2)
-            if len(rows) < 2:
+            if len(rows) < (0 if kind == "model" else 2):
                 continue
-            out_scene[key] = rows
+            if rows:
+                out_scene[key] = rows
             if kind == "tree":
                 center = clean(scene.get("center", ""))[:MAX_TEXT].strip()
                 out_scene["center"] = center if grounded(center, vocab) else ""
                 cicon = str(scene.get("center_icon", "")).lower()
                 out_scene["center_icon"] = cicon if cicon in ICONS else "brain"
+            if kind == "model" and not rows:
+                out_scene["steps"] = [
+                    {"at": obj["at"], "text": obj["label"], "icon": "star"}
+                    for obj in visual["objects"][:MAX_ELEMENTS]
+                ]
 
         if not out_scene["title"] and not out_scene["kicker"]:
             continue
@@ -601,8 +769,10 @@ def main() -> None:
 
     spans: list[dict] = []
     planner = "none"
+    video_path = f("EXPLAIN_VIDEO", "")
+    video_start = num(f("EXPLAIN_VIDEO_START", "0"), 0.0)
     if KEY and LLM_ENABLED and words:
-        raw = ask(words)
+        raw = ask(words, video_path, video_start)
         spans = sanitize(raw or [], words)
         if raw is not None:
             print(f"explain: LLM proposed {len(raw)} scenes, kept {len(spans)}",
@@ -621,6 +791,15 @@ def main() -> None:
                   file=sys.stderr)
         else:
             print("explain: no grounded visual opportunities found", file=sys.stderr)
+
+    # A validated object graph is stronger evidence for a topic-specific 3D
+    # takeover than the static keyword router. It can promote any non-geographic
+    # topic to 3D without hard-coding its nouns in explainer_mode.py.
+    has_model_scene = any(span["scene"].get("visual_scene") for span in spans)
+    if requested_mode == "auto" and has_model_scene and visual_profile["recommended"] == "drawn":
+        visual_profile["recommended"] = "map3d"
+        visual_profile["treatment"] = "cinematic"
+        visual_profile["reason"] = "transcript-and-frame storyboard contains a validated subject-specific 3D object graph"
 
     # Convert the transcript-grounded scene plan into the selected visual
     # renderer only after sanitization, so every label/number keeps the existing
