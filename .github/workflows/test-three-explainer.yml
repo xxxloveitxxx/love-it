@@ -190,7 +190,9 @@ jobs:
             EXPLAIN_RAW_OUT=explain.raw.json \
             EXPLAIN=1 EXPLAIN_MODE=auto EXPLAIN_LLM=1 EXPLAIN_OUT=explain.json \
             TRIM_SILENCE=1 MIN_PAUSE=0.4 AUTO_SHOTS=1 \
-            GRAPHICS=0 RENDERER=both MUSIC=off SFX=off \
+            AUTO_SHOTS_OUT=clips/shots.auto.txt \
+            TIMELINE_OUT=timeline.json CLIPS_DIR=clips \
+            GRAPHICS=0 RENDERER=remotion MUSIC=off SFX=off \
             bash make_short.sh
           python - <<'PY'
           import json
@@ -217,7 +219,7 @@ jobs:
             python scripts/emit_timeline.py \
               --src source-clip.mp4 --start 0 --end "$CLIP_DUR" \
               --words captions.words.json --srt captions.srt \
-              --out timeline.json --clips-dir clips
+              --out timeline.json --clips-dir clips --reuse-pipeline
           python - <<'PY'
           import json
           t = json.load(open("timeline.json", encoding="utf-8"))
