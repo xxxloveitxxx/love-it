@@ -662,6 +662,10 @@ if [[ "$TRIM_SILENCE" == "1" ]]; then
 fi
 
 if [[ -z "$SHOTS" && "$AUTO_SHOTS" == "1" ]]; then
+    # AUTO_SHOTS_OUT is often clips/shots.auto.txt. Ensure its parent exists
+    # before invoking the detector; otherwise it fails on write and the
+    # pipeline silently falls back to a static SPEAKER_X crop.
+    mkdir -p "$(dirname "$AUTO_SHOTS_OUT")"
     echo "=== Auto shots ==="
     if awk -v o="$OUT_H" -v c="$CROP_H" -v m="$MAX_UPSCALE" 'BEGIN { exit !(o / c > m) }'; then
         printf 'low-res source (speaker crop would be enlarged %.1fx > %s): using the sharper "both" layout\n' \
