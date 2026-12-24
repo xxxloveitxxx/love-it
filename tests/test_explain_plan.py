@@ -224,6 +224,10 @@ class ExplainerFallbackTests(unittest.TestCase):
         self.assertEqual(len(run.call_args_list), 2)
         self.assertIn("4.600", run.call_args_list[0].args[0])
 
+    def test_default_provider_is_nvidia_nim_qwen4_vision(self):
+        self.assertEqual(ep.URL, "https://integrate.api.nvidia.com/v1")
+        self.assertEqual(ep.MODEL, "qwen/qwen4-35b-a3b")
+
     def test_llm_request_includes_sampled_frames_as_image_inputs(self):
         class FakeResponse:
             def __enter__(self):
@@ -244,6 +248,11 @@ class ExplainerFallbackTests(unittest.TestCase):
 
         self.assertEqual(result, [])
         request_body = json.loads(request.call_args.args[0].data.decode("utf-8"))
+        self.assertEqual(request_body["model"], ep.MODEL)
+        self.assertEqual(request_body["max_tokens"], 8192)
+        self.assertFalse(request_body["stream"])
+        self.assertEqual(request_body["chat_template_kwargs"], {"enable_thinking": False})
+        self.assertEqual(request_body["response_format"], {"type": "json_object"})
         content = request_body["messages"][1]["content"]
         image_parts = [part for part in content if part.get("type") == "image_url"]
         self.assertEqual(len(image_parts), 1)
