@@ -371,7 +371,7 @@ jobs:
           SRT_OFFSET=0 \
           AUTO_SHOTS=1 \
           AUTO_SHOTS_OUT=shots.auto.txt \
-          WORDS_JSON="$words" \
+          WORDS_JSON=captions.words.json \
           GRAPHICS_TITLE="$headline" \
           NO_CAPTIONS="$no_caps" \
           TRIM_SILENCE="$trim" \
