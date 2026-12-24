@@ -1,8 +1,8 @@
 import * as THREE from "three";
 
 export type ConceptSceneBundle = {
-  scene: THREE.Scene;
-  camera: THREE.Camera;
+  scene: any;
+  camera: any;
   update: (time: number, progress?: number) => void;
 };
 
@@ -12,7 +12,7 @@ const smooth = (value: number) => {
   return t * t * (3 - 2 * t);
 };
 
-function addLighting(scene: THREE.Scene, warm = false) {
+function addLighting(scene: any, warm = false) {
   scene.add(new THREE.HemisphereLight(warm ? "#d8e5f1" : "#b7c9df", "#141c2c", 1.5));
   const key = new THREE.DirectionalLight(warm ? "#ffd09a" : "#f2f6ff", 2.7);
   key.position.set(-6, 10, 9);
@@ -46,7 +46,7 @@ function makeGuitarPractice(width: number, height: number): ConceptSceneBundle {
   );
   ring.position.set(0, -0.55, -1.35);
   scene.add(ring);
-  const hourMarkers: THREE.Mesh[] = [];
+  const hourMarkers: any[] = [];
   for (let i = 0; i < 20; i += 1) {
     const angle = -Math.PI * 0.85 + (i / 19) * Math.PI * 1.7;
     const marker = new THREE.Mesh(
@@ -123,7 +123,7 @@ function makeGuitarPractice(width: number, height: number): ConceptSceneBundle {
   bridge.position.set(0, -2.55, 0.52);
   guitar.add(bridge);
 
-  const frets: THREE.Mesh[] = [];
+  const frets: any[] = [];
   for (let i = 0; i < 15; i += 1) {
     const fret = new THREE.Mesh(
       new THREE.BoxGeometry(0.56, 0.035, 0.035),
@@ -137,7 +137,7 @@ function makeGuitarPractice(width: number, height: number): ConceptSceneBundle {
     frets.push(fret);
   }
 
-  const strings: THREE.Mesh[] = [];
+  const strings: any[] = [];
   for (let i = 0; i < 6; i += 1) {
     const string = new THREE.Mesh(
       new THREE.CylinderGeometry(0.012 + i * 0.0014, 0.012 + i * 0.0014, 7.65, 8),
@@ -197,7 +197,7 @@ function makeGuitarPractice(width: number, height: number): ConceptSceneBundle {
     update: (time: number, progress = 0.25) => {
       const p = clamp01(progress);
       hourMarkers.forEach((marker, index) => {
-        const material = marker.material as THREE.MeshStandardMaterial;
+        const material = marker.material as any;
         const active = index < Math.round(p * hourMarkers.length);
         material.color.set(active ? "#f1cf83" : "#5e7181");
         material.emissive.set(active ? "#e19b3d" : "#000000");
@@ -209,7 +209,7 @@ function makeGuitarPractice(width: number, height: number): ConceptSceneBundle {
         string.rotation.z = Math.sin(time * 8 + index * 0.7) * 0.004;
       });
       frets.forEach((fret, index) => {
-        const material = fret.material as THREE.MeshStandardMaterial;
+        const material = fret.material as any;
         const active = index < Math.round(p * frets.length);
         material.emissive.set(active ? "#b87531" : "#000000");
         material.emissiveIntensity = active ? 0.2 : 0;
@@ -240,9 +240,9 @@ function makeTaskBreakdown(width: number, height: number): ConceptSceneBundle {
   scene.add(floor);
   const grid = new THREE.GridHelper(22, 22, "#40546b", "#25384a");
   grid.position.y = -0.09;
-  (Array.isArray(grid.material) ? grid.material : [grid.material]).forEach((material: THREE.Material) => {
+  (Array.isArray(grid.material) ? grid.material : [grid.material]).forEach((material: any) => {
     material.transparent = true;
-    (material as THREE.Material & {opacity: number}).opacity = 0.2;
+    (material as any).opacity = 0.2;
   });
   scene.add(grid);
 
@@ -257,7 +257,7 @@ function makeTaskBreakdown(width: number, height: number): ConceptSceneBundle {
     [2.05, 3.36, -2.08], [2.7, 3.84, -2.6],
   ];
   const palette = ["#4c6379", "#58738a", "#63859b", "#6e93a4", "#849c9b", "#c39a62", "#dcad68", "#f0c77c"];
-  const blocks: Array<{mesh: THREE.Mesh; initial: THREE.Vector3; final: THREE.Vector3; initialRotation: THREE.Euler; material: THREE.MeshStandardMaterial}> = [];
+  const blocks: Array<{mesh: any; initial: any; final: any; initialRotation: any; material: any}> = [];
 
   startPositions.forEach((position, index) => {
     const size = 0.78 + (index % 3) * 0.08;
@@ -285,7 +285,7 @@ function makeTaskBreakdown(width: number, height: number): ConceptSceneBundle {
     blocks.push({mesh, initial, final, initialRotation, material});
   });
 
-  const wires: THREE.Mesh[] = [];
+  const wires: any[] = [];
   for (let index = 0; index < startPositions.length - 1; index += 1) {
     const aPosition = startPositions[index];
     const bPosition = startPositions[index + 1];
@@ -351,7 +351,7 @@ function makeTaskBreakdown(width: number, height: number): ConceptSceneBundle {
         block.material.emissiveIntensity = 0.26 + unfold * 0.36;
       });
       wires.forEach((wire, index) => {
-        const material = wire.material as THREE.MeshBasicMaterial;
+        const material = wire.material as any;
         material.opacity = 0.78 * (1 - unfold);
         wire.visible = material.opacity > 0.025;
       });
@@ -385,7 +385,7 @@ function makeStepJourney(width: number, height: number): ConceptSceneBundle {
   floor.position.y = -0.14;
   scene.add(floor);
 
-  const platforms: THREE.Mesh[] = [];
+  const platforms: any[] = [];
   for (let i = 0; i < 5; i += 1) {
     const platform = new THREE.Mesh(
       new THREE.BoxGeometry(1.0, 0.48, 1.2),
