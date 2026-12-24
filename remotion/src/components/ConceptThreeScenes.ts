@@ -772,6 +772,22 @@ function makeBlueprintAsset(kind: string, customParts: any[] = []): any {
       cylinder("#d6b56f", [0, 0.95, 0], [0.34, 0.18, 0.34]);
       for (let i = 0; i < 3; i += 1) box("#8fc5a7", [0, -0.45 + i * 0.42, 0.54], [0.68, 0.18, 0.05]);
       break;
+    case "sun":
+      sphere("#efb95f", [0, 0, 0], [1.05, 1.05, 1.05]);
+      torus("#f6d38a", [0, 0, 0], [1.42, 1.42, 1]);
+      for (let i = 0; i < 12; i += 1) {
+        const angle = (i / 12) * Math.PI * 2;
+        box("#e8ac55", [Math.sin(angle) * 1.35, Math.cos(angle) * 1.35, 0],
+          [0.13, 0.42, 0.12], [0, 0, -angle]);
+      }
+      break;
+    case "bed":
+      box("#5d4650", [0, -0.42, 0], [2.2, 0.28, 1.55]);
+      box("#d5d8d2", [0, -0.12, 0], [2.1, 0.3, 1.48]);
+      box("#8f6a58", [-0.96, 0.48, -0.02], [0.16, 1.35, 1.58]);
+      box("#efe5d1", [-0.52, 0.12, 0.42], [0.68, 0.22, 0.46]);
+      box("#6d8b9a", [0.42, 0.05, -0.12], [1.0, 0.16, 1.18]);
+      break;
     case "gear":
       root.add(makeGear(0.95, "#65aeb0"));
       break;
@@ -983,6 +999,15 @@ export function makeConceptScene(
   const geoCount = Array.from(tokens).filter((token) => GEO_TERMS.has(token)).length;
   if (geoCount >= 2) return null;
 
+  // A validated Nemotron object graph is the semantic storyboard. It must
+  // take precedence over keyword presets so the renderer cannot replace a
+  // model-authored explanation with an unrelated generic staircase or card.
+  if (sceneData.visual_scene &&
+      Array.isArray(sceneData.visual_scene.objects) &&
+      sceneData.visual_scene.objects.length > 0) {
+    return makeVisualBlueprintScene(width, height, sceneData, treatment);
+  }
+  // Purpose-built visuals are fallbacks for scenes without a validated graph.
   const inactionSignal = tokens.has("inaction") ||
     (tokens.has("potential") && tokens.has("wasted") && tokens.has("action"));
   if (inactionSignal && tokens.has("incompetence")) {
@@ -994,14 +1019,6 @@ export function makeConceptScene(
   if (["complex", "attainable", "incompetence", "potential", "overwhelm", "overwhelming", "task",
     "competence", "skill", "learning", "learn", "mastery"].some((token) => tokens.has(token))) {
     return makeTaskBreakdown(width, height);
-  }
-  // Prefer a purpose-built subject scene over a generic LLM-authored object
-  // graph when the narration names a subject with a dedicated visual treatment.
-  if (tokens.has("guitar") || tokens.has("ukulele") || tokens.has("banjo") || tokens.has("fretboard")) {
-    return makeGuitarPractice(width, height);
-  }
-  if (sceneData.visual_scene) {
-    return makeVisualBlueprintScene(width, height, sceneData, treatment);
   }
   if (sceneData.semantic_type === "flow" || sceneData.semantic_type === "tree") {
     return makeStepJourney(width, height);
