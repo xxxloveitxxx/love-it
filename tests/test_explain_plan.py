@@ -209,7 +209,7 @@ class ExplainerFallbackTests(unittest.TestCase):
 
     def test_person_label_is_normalized_to_spoken_noun(self):
         words = [
-            {"w": token, "s": 1.0 + index * 0.4, "e": 1.2 + index * 0.4}
+            {"w": token, "s": 1.0 + index * 0.8, "e": 1.2 + index * 0.8}
             for index, token in enumerate("A guy learns guitar in twenty hours".split())
         ]
         raw = [{
@@ -239,7 +239,7 @@ class ExplainerFallbackTests(unittest.TestCase):
 
     def test_late_model_object_reveals_are_spaced_instead_of_rejecting_scene(self):
         words = [
-            {"w": token, "s": 10.0 + index * 0.5, "e": 10.2 + index * 0.5}
+            {"w": token, "s": 10.0 + index * 2.8, "e": 10.2 + index * 2.8}
             for index, token in enumerate("guitar clock website twenty hours".split())
         ]
         raw = [{
@@ -266,7 +266,7 @@ class ExplainerFallbackTests(unittest.TestCase):
                         "evidence": "twenty hours guitar",
                     }],
                     "actions": [{"at": 25.0, "target": "website", "action": "activate",
-                                 "evidence": "activate website"}],
+                                 "evidence": "website"}],
                 },
             },
         }]
@@ -278,7 +278,7 @@ class ExplainerFallbackTests(unittest.TestCase):
 
     def test_short_overlapping_model_beats_merge_into_one_visual_scene(self):
         words = [
-            {"w": token, "s": 0.5 + index * 0.3, "e": 0.7 + index * 0.3}
+            {"w": token, "s": 0.5 + index * 0.8, "e": 0.7 + index * 0.8}
             for index, token in enumerate("guy competent twenty hours people decade delaying".split())
         ]
         def model(start, end, title, label, second_label, second_id):
