@@ -424,5 +424,57 @@ class ExplainerFallbackTests(unittest.TestCase):
             self.assertEqual(len(plan["spans"]), 3)
 
 
+    def test_model_scene_reveals_subjects_early_and_holds_them_on_screen(self):
+        words = [
+            {"w": token, "s": 1.0 + index * 0.45, "e": 1.2 + index * 0.45}
+            for index, token in enumerate(
+                "The particle emits a signal that activates the detector".split()
+            )
+        ]
+        raw = [{
+            "start": 1.0, "end": 5.5,
+            "scene": {
+                "type": "model",
+                "title": "A particle activates the detector",
+                "kicker": "THE SIGNAL",
+                "visual_scene": {
+                    "objects": [
+                        {"id": "particle", "kind": "sphere", "label": "particle",
+                         "side": "left", "at": 2.8},
+                        {"id": "detector", "kind": "custom", "label": "detector",
+                         "side": "right", "at": 5.3, "parts": [
+                             {"shape": "box", "position": [0, 0, 0],
+                              "scale": [1.0, 1.2, 0.3], "color": "blue"},
+                             {"shape": "torus", "position": [0, 0.5, 0.2],
+                              "scale": [0.7, 0.7, 0.2], "color": "amber"},
+                         ]},
+                    ],
+                    "connections": [{
+                        "from": "particle", "to": "detector", "relation": "feeds",
+                        "evidence": "particle activates detector",
+                    }],
+                    "actions": [{
+                        "at": 5.3, "target": "detector", "action": "activate",
+                        "evidence": "activates the detector",
+                    }],
+                },
+                "steps": [
+                    {"at": 2.8, "icon": "star", "text": "particle"},
+                    {"at": 5.3, "icon": "star", "text": "detector"},
+                ],
+            },
+        }]
+        plan = ep.sanitize(raw, words)
+        self.assertEqual(len(plan), 1)
+        scene = plan[0]["scene"]
+        objects = scene["visual_scene"]["objects"]
+        self.assertEqual([obj["at"] for obj in objects], [1.55, 4.35])
+        self.assertEqual([step["at"] for step in scene["steps"]], [1.55, 4.35])
+        self.assertGreaterEqual(plan[0]["end"] - objects[-1]["at"], 1.15)
+        self.assertGreaterEqual(
+            scene["visual_scene"]["actions"][0]["at"], objects[-1]["at"]
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
