@@ -281,6 +281,10 @@ def write_faces(out_path, shots, times, ftop, fbot, fcx):
 
 def main():
     cuts_path, out_path = sys.argv[1], sys.argv[2]
+    # The output commonly lives under clips/, which may not exist yet on a
+    # fresh pipeline run. Create it before writing maps or face metadata.
+    out_dir = os.path.dirname(os.path.abspath(out_path))
+    os.makedirs(out_dir, exist_ok=True)
     shots = []
     with open(cuts_path) as fh:
         for line in fh:
