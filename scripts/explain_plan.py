@@ -697,8 +697,9 @@ def sanitize(spans: list, words: list[dict]) -> list[dict]:
                           file=sys.stderr)
                     continue
                 retime(span)
-        if span["end"] - span["start"] < MIN_SPAN:
-            print("explain: dropped standalone short scene after overlap resolution",
+        if (span["scene"].get("type") == "model"
+                and span["end"] - span["start"] < MIN_SPAN):
+            print("explain: dropped standalone short model scene after overlap resolution",
                   file=sys.stderr)
             continue
         kept.append(span)
