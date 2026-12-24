@@ -87,6 +87,25 @@ class ExplainerFallbackTests(unittest.TestCase):
         self.assertIn("inaction", thesis["steps"][1]["text"].lower())
         self.assertIn("incompetence", thesis["steps"][2]["text"].lower())
 
+    def test_split_an_action_transcription_still_plans_the_inaction_scene(self):
+        opening = "More potential is wasted through an action than incompetence."
+        tokens = opening.split()
+        step = 4.2 / len(tokens)
+        opening_words = [
+            {"w": token, "s": round(0.5 + i * step, 3),
+             "e": round(0.5 + (i + 0.85) * step, 3)}
+            for i, token in enumerate(tokens)
+        ]
+        words = opening_words + sample_words()
+        words.sort(key=lambda item: item["s"])
+        plan = ep.sanitize(ep.fallback_scenes(words), words)
+        thesis = next(span["scene"] for span in plan
+                      if "potential" in span["scene"].get("title", "").lower())
+        self.assertEqual(thesis["type"], "flow")
+        self.assertEqual(len(thesis["steps"]), 3)
+        self.assertIn("an action", thesis["steps"][1]["text"].lower())
+        self.assertIn("incompetence", thesis["steps"][2]["text"].lower())
+
     def test_scenes_are_timed_and_do_not_overlap(self):
         words = sample_words()
         plan = ep.sanitize(ep.fallback_scenes(words), words)
