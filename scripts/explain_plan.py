@@ -813,19 +813,21 @@ def main() -> None:
 
     spans: list[dict] = []
     planner = "none"
+    llm_status = "disabled" if not LLM_ENABLED else ("missing_key" if not KEY else "not_run")
     video_path = f("EXPLAIN_VIDEO", "")
     video_start = num(f("EXPLAIN_VIDEO_START", "0"), 0.0)
     if KEY and LLM_ENABLED and words:
         raw = ask(words, video_path, video_start)
+        llm_status = "success" if raw is not None else "error"
         spans = sanitize(raw or [], words)
         if raw is not None:
-            print(f"explain: LLM proposed {len(raw)} scenes, kept {len(spans)}",
+            print(f"explain: NVIDIA NIM returned {len(raw)} scenes; kept {len(spans)}",
                   file=sys.stderr)
         if spans:
             planner = "llm"
     elif not KEY or not LLM_ENABLED:
-        reason = "EXPLAIN_LLM=0" if not LLM_ENABLED else "no EXPLAIN_LLM_KEY"
-        print(f"explain: LLM unavailable ({reason})", file=sys.stderr)
+        reason = "EXPLAIN_LLM=0" if not LLM_ENABLED else "no NVIDIA_API_KEY / EXPLAIN_LLM_KEY"
+        print(f"explain: NVIDIA NIM unavailable ({reason})", file=sys.stderr)
 
     if not spans and FALLBACK == "rules" and words:
         spans = sanitize(fallback_scenes(words), words)
@@ -867,6 +869,9 @@ def main() -> None:
         "version": 3,
         "duration": round(DUR, 2),
         "planner": planner,
+        "llm_status": llm_status,
+        "llm_provider": "nvidia_nim" if URL.startswith("https://integrate.api.nvidia.com") else "openai_compatible",
+        "llm_model": MODEL,
         "visual_profile": visual_profile,
         "spans": spans,
     }
