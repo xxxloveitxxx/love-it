@@ -9,20 +9,20 @@ description: "Unified multi-style explainer production system for podcast Shorts
 
 Use one editorial and timing pipeline with multiple visual treatments. Do not maintain separate transcription, caption, audio-mastering, or delivery systems for each style.
 
-The suite has three visual profiles:
+The suite has three renderer profiles, with multiple content-specific 3D scene families:
 
-1. **Drawn** — the existing Remotion explainer: gauges, flowcharts, timelines and stat visuals. This remains the production-ready default.
-2. **Map 3D** — the mixed-media map style: satellite/relief plates, tabletop blueprint maps, routes, aircraft and die-cut stickers, 3D hero props, and geographic set-pieces.
-3. **Noir 3D** — the investigative-documentary style: dark tactical maps, atmospheric architectural dioramas, faceless figures, evidence props, restrained dossier HUDs, and suspense-led camera work.
+1. **Drawn** — gauges, flowcharts, timelines and stat visuals for compact explanations.
+2. **3D spatial / concept** — the `map3d` Remotion path. Geographic stories use maps and routes; skill-learning and abstract ideas use subject-specific 3D sets (for example, a guitar/fretboard for instrument learning or a tangled structure that separates into manageable steps for complex-task explanations). Do not reuse a generic island/map scene for non-geographic concepts.
+3. **Noir 3D** — investigative-documentary scenes: dark tactical maps, architectural dioramas, faceless figures, evidence props and restrained dossier graphics.
 
-Map 3D and Noir 3D are implemented as deterministic Three.js scenes in the Remotion renderer. They share the same Python-authored timeline, original podcast audio, captions, PiP, and final encode path. Keep the automatic mode classifier conservative; a 3D renderer should be selected only when it makes the spoken claim easier to understand.
+All profiles share the same Python-authored timeline, original podcast audio, captions, PiP and final encode path. Select a 3D scene only when its objects and actions make the spoken claim easier to understand.
 
 ## 1. Mode selection
 
 `EXPLAIN_MODE` accepts:
 
 - `drawn` — force the existing diagram renderer.
-- `auto` — choose a profile from the title and transcript. Map stories use Map 3D; investigative stories use Noir 3D; abstract/personal-development explanations stay Drawn.
+- `auto` — choose a profile from the title and transcript. Geographic stories use maps; investigative stories use Noir 3D; skill-learning and selected conceptual explanations use a content-specific 3D set; compact charts and diagrams stay Drawn.
 - `map3d` — force the geographic / mixed-media map renderer.
 - `noir3d` — force the investigative / noir renderer.
 
@@ -33,7 +33,8 @@ Default: `drawn`, to preserve current output.
 - Choose **Map 3D** when the story depends on geography, physical distance, territory, routes, ports, airports, coastlines, borders, terrain, infrastructure or the spatial relationship between places.
 - Choose **Noir 3D** when the story is primarily an investigation: fraud, espionage, covert operations, cyber incidents, corruption, surveillance, leaks, hidden systems or evidence reveals.
 - When both signals are strong, choose **Map 3D with a noir treatment**. The map carries spatial facts; noir lighting, dossier graphics and suspense pacing carry the investigative mood.
-- Choose **Drawn** for abstract concepts, processes, personal development, psychology, simple comparisons and step-by-step explanations that do not benefit from a real spatial world.
+- Choose **3D concept scenes** when a concrete subject or spatial metaphor improves comprehension: learning an instrument, mastering a physical skill, turning a complex structure into smaller steps, or visualizing a process as objects changing state. Select a different archetype for each idea; never place an unrelated island, aircraft or route behind new captions.
+- Choose **Drawn** for compact numeric comparisons, precise charts, or explanations where a 2D diagram communicates more clearly than a 3D set.
 - Never select a 3D profile only because the topic sounds dramatic. The chosen visuals must clarify the spoken claim.
 
 The mode classifier is a deterministic suggestion, not a fact checker. Editors can override `auto` with a deliberate mode after reviewing the transcript.
@@ -88,7 +89,18 @@ Use for abstract or compact explanations:
 
 Keep the current transcript-grounding and timing rules. Keep captions last in the layer stack and readable over the whole frame. Preserve the existing FFmpeg/Remotion duration-parity check and the face-aware PiP behavior.
 
-## 4. Map 3D profile — geography and spatial explanations
+## 4. 3D concept scene families — non-geographic explanations
+
+The `map3d` Remotion path may render a content-specific concept scene instead of a map. Choose by the sanitized scene title, semantic type and spoken beat labels. Each scene must use a subject-specific model and a visible state change tied to the word timings.
+
+- **Skill / instrument acquisition:** show the actual instrument or tool. For guitar learning, build a readable guitar body, neck, fretboard, strings and frets; animate a fretting hand and a practice-progress arc. The spoken timeframe may be shown as a count, but do not invent a practice schedule or claim that the process is completed.
+- **Complexity becoming manageable:** begin with a dense, tangled or intimidating structure. As the speaker reaches the “more attainable” or equivalent beat, separate it into smaller physical modules or ascending steps and reveal the end goal. The metaphor should explain the change, not merely decorate the screen.
+- **Ordered process:** use distinct platforms, components or mechanisms that appear in spoken order. A new beat should change the model state, camera emphasis or object arrangement.
+- **Other topics:** add a dedicated archetype when the subject is recognizable. If the planner cannot identify a meaningful subject-specific visual, fall back to Drawn rather than guessing with an unrelated map.
+
+The content-specific scene is still transcript-grounded: labels and numbers come from the spoken words, while the 3D object is a visual metaphor rather than a new factual assertion.
+
+## 5. Map 3D profile — geography and spatial explanations
 
 Use three complementary scene families:
 
@@ -123,7 +135,7 @@ Use three complementary scene families:
 
 Use white captions, one marker color per film, lime for money/value when needed, and red for danger/stamps. Keep the screen to one hero text group per beat plus captions. Remove decorative UI, repeated pills and micro-copy unless the information is essential.
 
-## 5. Noir 3D profile — investigative documentaries
+## 6. Noir 3D profile — investigative documentaries
 
 Use when the story is an investigation rather than a geography lesson:
 
@@ -135,11 +147,11 @@ Use when the story is an investigation rather than a geography lesson:
 - Camera language is deliberate: slow creeping push-ins, overhead surveillance views, crane pull-backs, map-to-street match cuts and controlled reveal moves.
 - Pace the piece as a sequence of evidence reveals and escalating consequences. Use chapter structure for longer documentaries and a concise hook / reveal / synthesis for Shorts.
 
-## 6. Combined Map + Noir treatment
+## 7. Combined Map + Noir treatment
 
 When an investigative story depends on geography (shipping routes, borders, supply chains, strategic islands, infrastructure, conflict corridors), use Map 3D as the scene family and apply Noir 3D lighting, sound and dossier typography. Do not build two separate scenes when one tactical map with restrained noir treatment explains the beat.
 
-## 7. Format and caption policies
+## 8. Format and caption policies
 
 - Default social short: 9:16, 1080×1920, 30 fps CFR.
 - Landscape documentary: 16:9, 1920×1080. Square is allowed only when requested.
@@ -149,7 +161,7 @@ When an investigative story depends on geography (shipping routes, borders, supp
 - Noir 3D profile defaults to restrained documentary subtitles, consistent size and safe-zone placement. Do not color individual subtitle words unless the selected project style explicitly requests it.
 - Captions are always the topmost readable layer and must not cover the key map/prop evidence.
 
-## 8. Camera, motion and transition rules
+## 9. Camera, motion and transition rules
 
 - Every beat needs a motivated visual change: camera drift, route reveal, object action, layout change, lighting/grade shift or information reveal. Do not leave a static hero scene unchanged for long stretches.
 - Favor eased pushes, lateral drift, controlled orbits and measured crane moves. No arbitrary shake, whip-pan or crash zoom.
@@ -157,7 +169,7 @@ When an investigative story depends on geography (shipping routes, borders, supp
 - Keep map plates deep-focus; use DOF on hero props / close-up dioramas only.
 - Use consistent camera coordinate conventions and store all keyframes in the deterministic scene manifest.
 
-## 9. QA gates — required before calling a renderer production-ready
+## 10. QA gates — required before calling a renderer production-ready
 
 ### Visual
 
@@ -187,19 +199,19 @@ When an investigative story depends on geography (shipping routes, borders, supp
 - Test the mode router independently from the renderers.
 - Do not mark `map3d` or `noir3d` production-ready until each has a successful CI render artifact and inspected contact sheet.
 
-## 10. Implementation status and next improvements
+## 11. Implementation status and next improvements
 
-The first integrated implementation is in `remotion/src/components/ThreeExplainer.tsx`.
-It renders Map 3D and Noir 3D scenes directly from the shared Remotion timeline.
+The integrated implementation is in `remotion/src/components/ThreeExplainer.tsx` and `remotion/src/components/ConceptThreeScenes.ts`.
+It renders geographic maps, subject-specific concept scenes, and Noir 3D scenes directly from the shared Remotion timeline.
 The existing Python pipeline owns word timing, scene spans and semantic content;
 the Three.js layer only renders the 3D scene at a requested frame.
 
 Completed integration:
 1. Unified style spec and deterministic mode router.
-2. Three.js dependency and two frame-driven scene families.
+2. Three.js dependency, map/noir renderers, and frame-driven guitar-learning, complexity-to-steps, and generic process scenes.
 3. Planner converts sanitized scene spans to `map3d` / `noir3d` timeline segments.
 4. Remotion composes the 3D scenes with existing podcast voice, captions, speaker PiP and final mux.
-5. CI tests both 3D renderer smoke scenes and the supplied Alex Hormozi skill-building sample in auto mode.
+5. CI tests both 3D renderer smoke scenes and the supplied Alex Hormozi skill-building sample in auto mode, including assertions for separate guitar and complex-task scene plans.
 
 Next improvements after the end-to-end render passes:
 1. Replace the illustrative procedural island with verified satellite/terrain assets and explicit geographic coordinates for map stories.
@@ -207,7 +219,7 @@ Next improvements after the end-to-end render passes:
 3. Add data-driven Noir scene templates for specific investigations, ports, server rooms, offices and evidence walls.
 4. Add visual-regression thresholds, console/WebGL log capture, and seek-order tests at the final encoded MP4 stage.
 
-## 11. Do not
+## 12. Do not
 
 - Do not replace the existing drawn renderer before the 3D engines are proven.
 - Do not split transcription, captions, silence trimming, audio mixing or delivery into separate pipelines.
