@@ -193,6 +193,36 @@ def score_window(sents: list[dict], i: int, j: int, target: float) -> dict:
     if re.search(r"\b\d+\b", opening) or any(t in NUMBER_WORDS for t in low.split()):
         score += 0.8
 
+    # Standalone context: avoid openings that depend on an earlier referent.
+    context_openers = {
+        "this", "that", "it", "they", "he", "she", "those", "these",
+        "there", "then", "another", "also",
+    }
+    if window[0]["first"] in context_openers:
+        score -= 1.25
+        notes.append("needs earlier context")
+    if re.search(r"\b(as i said|like i said|as mentioned|as we discussed|that same)\b", low):
+        score -= 1.5
+        notes.append("references earlier context")
+
+    # Reward a clear consequence, resolution or contrast in the closing sentences.
+    closing = " ".join(sentence["text"] for sentence in window[-2:]).lower()
+    payoff_phrases = (
+        "that means", "which means", "as a result", "the result",
+        "that's why", "this is why", "in the end", "turns out",
+        "so you can", "so now", "but now", "and now", "instead of",
+        "rather than", "finally", "ultimately",
+    )
+    if any(phrase in closing for phrase in payoff_phrases):
+        score += 1.25
+        notes.append("clear payoff")
+    elif any(norm(word["w"]) in {
+        "learned", "built", "changed", "created", "solved", "achieved",
+        "realized", "became", "works", "worked", "result",
+    } for sentence in window[-1:] for word in sentence["words"]):
+        score += 0.5
+        notes.append("result")
+
     # Ends on a finished thought.
     if window[-1].get("gap_after", 9.9) < END_PAUSE:
         score -= 1.2
