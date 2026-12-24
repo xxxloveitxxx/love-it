@@ -353,7 +353,6 @@ def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float
         if earliest_at > latest_at:
             return None
         at = min(max(num(item.get("at"), start), earliest_at), latest_at)
-        previous_at = at
         obj = {"id": object_id, "kind": kind, "label": label, "side": side,
                "at": round(at, 2)}
         if kind == "custom":
@@ -378,6 +377,7 @@ def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float
             if len(parts) < 2:
                 continue
             obj["parts"] = parts
+        previous_at = at
         ids.add(object_id)
         objects.append(obj)
 
