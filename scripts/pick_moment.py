@@ -105,12 +105,11 @@ def load_words(path: str) -> list[dict]:
     return out
 
 
-def sentences(words: list[dict], pause: float = 0.55) -> list[dict]:
-    """Split on punctuation and long gaps, then glue crumbs to their neighbour."""
+def sentences(words: list[dict]) -> list[dict]:
+    """Split only on terminal punctuation; pauses are pacing signals, not boundaries."""
     parts, cur = [], []
     for i, w in enumerate(words):
         cur.append(w)
-        gap = words[i + 1]["s"] - w["e"] if i + 1 < len(words) else 9.9
         # Pauses help score pacing, but they are not sentence boundaries.
         # A clip must begin after actual terminal punctuation, not merely silence.
         if terminal(w["w"]):
@@ -119,15 +118,9 @@ def sentences(words: list[dict], pause: float = 0.55) -> list[dict]:
     if cur:
         parts.append(cur)
 
-    glued: list[list[dict]] = []
-    for part in parts:
-        if glued and len(part) < 3:
-            glued[-1].extend(part)
-        else:
-            glued.append(list(part))
-
+    # Keep short punctuated sentences as independent start boundaries.
     out = []
-    for part in glued:
+    for part in parts:
         text = " ".join(w["w"] for w in part)
         out.append({
             "start": part[0]["s"], "end": part[-1]["e"], "text": text,
