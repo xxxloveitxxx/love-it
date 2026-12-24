@@ -74,7 +74,8 @@ MODEL_KINDS = {
     "person", "phone", "laptop", "book", "car", "house", "tree", "plant",
     "brain", "cell", "molecule", "atom", "coin", "rocket", "gear", "guitar",
     "globe", "building", "bottle", "clock", "box", "sphere", "cylinder", "cone",
-    "ring", "battery", "sun", "bed", "custom",
+    "ring", "battery", "sun", "bed", "truck", "trailer", "tornado",
+    "wind", "aircraft", "custom",
 }
 MODEL_RELATIONS = {
     "connects", "feeds", "blocks", "contains", "transforms", "supports",
@@ -124,7 +125,7 @@ def content_words(text: str) -> list[str]:
     out = []
     for raw in str(text).split():
         w = norm(raw)
-        if len(w) >= 4 and w not in STOP and not w.isdigit():
+        if len(w) >= 3 and w not in STOP and not w.isdigit():
             out.append(w)
     return out
 
@@ -215,10 +216,11 @@ def prompt(words: list[dict], transcript: str, frame_count: int = 0) -> str:
         "Use the exact spoken noun, not a synonym or generic replacement: if the transcript says "
         "'guy', label it 'guy', not 'person'. For spoken time spans such as hours or decades, "
         "use kind=clock. "
-        "Every connection and action MUST include a short evidence phrase copied from the transcript. "
-        "The phrase must directly support the relationship or state change; do not invent a mechanism. "
-"meaningful word must have been spoken. Unsupported links/actions are dropped. "
-"Actions should happen on the word timing where the change is described.\n\n"
+        "Every connection and action MUST describe an event that can be found in the transcript. "
+        "Use exact spoken wording; inflections such as fly/flying/flew refer to the same spoken action. "
+        "Do not make up missing objects or causal claims. The planner may paraphrase the title, but "
+        "the evidence itself must be reconstructable from timed transcript words. "
+        "Actions should happen on the word timing where the change is described.\n\n"
         "OTHER SCENE TYPES\n"
         "fill: a quantity visibly builds, drains or runs out; use only numbers spoken.\n"
         "tree: one cause with several spoken effects.\n"
@@ -334,6 +336,7 @@ def ask(words: list[dict], video_path: str = "", video_start: float = 0.0) -> li
 def sanitize_visual_scene(
     raw: object, vocab: set[str], start: float, end: float,
     diagnostics: list[str] | None = None,
+    words: list[dict] | None = None,
 ) -> dict | None:
     """Validate a model-authored 3D object graph and salvage valid elements."""
     def note(reason: str) -> None:
@@ -363,6 +366,17 @@ def sanitize_visual_scene(
         object_id = re.sub(r"[^a-z0-9_]", "", str(item.get("id", "")).lower())[:18]
         kind = str(item.get("kind", "")).lower()
         label = clean(item.get("label", ""))[:MAX_TEXT].strip()
+        label_terms = set(content_words(label))
+        # Nemotron sometimes falls back to primitive kinds even when its label
+        # names a recognizable physical object. Promote those labels to assets.
+        if label_terms.intersection({"semitruck", "truck", "trailer"}):
+            kind = "trailer" if "trailer" in label_terms or "semitruck" in label_terms else "truck"
+        elif "tornado" in label_terms:
+            kind = "tornado"
+        elif label_terms.intersection({"air", "wind"}):
+            kind = "wind"
+        elif label_terms.intersection({"aircraft", "plane", "airplane"}):
+            kind = "aircraft"
         if not object_id or object_id in ids:
             reject_object("invalid_or_duplicate_id")
             continue
@@ -398,6 +412,10 @@ def sanitize_visual_scene(
             reject_object("no_reveal_window")
             continue
         at = min(max(num(item.get("at"), earliest_at), earliest_at), latest_at)
+        if words:
+            mention = find_label_span(words, label, at)
+            if mention:
+                at = min(max(mention["start"], earliest_at), latest_at)
         obj = {"id": object_id, "kind": kind, "label": label, "side": side,
                "at": round(at, 2)}
         if kind == "custom":
@@ -443,6 +461,14 @@ def sanitize_visual_scene(
         source, target = str(link.get("from", "")), str(link.get("to", ""))
         relation = str(link.get("relation", "")).lower()
         evidence = clean(link.get("evidence", ""))[:180]
+        if words and source in objects_by_id and target in objects_by_id:
+            left_obj, right_obj = objects_by_id[source], objects_by_id[target]
+            anchor = (float(left_obj["at"]) + float(right_obj["at"])) / 2
+            reconstructed = find_transcript_evidence(
+                words, [left_obj["label"], right_obj["label"]], evidence, anchor,
+            )
+            if reconstructed:
+                evidence = reconstructed["text"]
         evidence_terms = set(content_words(evidence))
         labels_are_present = (
             source in objects_by_id and target in objects_by_id
@@ -465,6 +491,14 @@ def sanitize_visual_scene(
         target = str(action.get("target", ""))
         name = str(action.get("action", "")).lower()
         evidence = clean(action.get("evidence", ""))[:180]
+        evidence_match = None
+        if words and target in objects_by_id:
+            evidence_match = find_transcript_evidence(
+                words, [objects_by_id[target]["label"]], evidence,
+                num(action.get("at"), objects_by_id[target]["at"]),
+            )
+            if evidence_match:
+                evidence = evidence_match["text"]
         evidence_terms = set(content_words(evidence))
         target_is_present = (
             target in objects_by_id
@@ -473,7 +507,12 @@ def sanitize_visual_scene(
         if (target in ids and name in MODEL_ACTIONS and phrase_grounded(evidence, vocab)
                 and target_is_present):
             object_at = objects_by_id[target]["at"]
-            at = min(max(num(action.get("at"), object_at), object_at), end - 0.55)
+            cue_index = (
+                action_word_index(words, name, evidence_match["first"], evidence_match["last"])
+                if words and evidence_match else None
+            )
+            event_at = float(words[cue_index]["s"]) if cue_index is not None else num(action.get("at"), object_at)
+            at = min(max(event_at, object_at), end - 0.55)
             actions.append({
                 "at": round(at, 2), "target": target, "action": name,
                 "evidence": evidence,
@@ -488,11 +527,27 @@ def sanitize_visual_scene(
     return {"objects": objects, "connections": connections, "actions": actions}
 
 
+IRREGULAR_WORD_FAMILIES = (
+    {"fly", "flies", "flying", "flew", "flown"},
+    {"rise", "rises", "rising", "rose", "risen"},
+    {"lift", "lifts", "lifting", "lifted"},
+    {"fall", "falls", "falling", "fell", "fallen"},
+    {"throw", "throws", "throwing", "threw", "thrown"},
+    {"blow", "blows", "blowing", "blew", "blown"},
+    {"move", "moves", "moving", "moved"},
+    {"roll", "rolls", "rolling", "rolled"},
+    {"tumble", "tumbles", "tumbling", "tumbled"},
+)
+
+
 def token_is_spoken(token: str, vocab: set[str]) -> bool:
-    """Match a transcript token or a conservative English inflection of it."""
+    """Match exact, regular-inflected, or common irregular spoken forms."""
     token = norm(token)
     if token in vocab:
         return True
+    for family in IRREGULAR_WORD_FAMILIES:
+        if token in family and family.intersection(vocab):
+            return True
     variants = {token + "s", token + "es"}
     if len(token) > 3 and token.endswith("y"):
         variants.add(token[:-1] + "ies")
@@ -509,6 +564,11 @@ def token_is_spoken(token: str, vocab: set[str]) -> bool:
     if len(token) > 3 and token.endswith("s"):
         variants.add(token[:-1])
     return any(variant in vocab for variant in variants)
+
+
+def tokens_equivalent(left: str, right: str) -> bool:
+    a, b = norm(left), norm(right)
+    return a == b or token_is_spoken(a, {b}) or token_is_spoken(b, {a})
 
 
 def grounded(text: str, vocab: set[str]) -> bool:
@@ -655,8 +715,10 @@ def sanitize(
         else:
             if kind == "model":
                 visual_reasons: list[str] = []
+                visual_raw = scene.get("visual_scene")
+                start, end = infer_model_scene_bounds(visual_raw, words, start, end)
                 visual = sanitize_visual_scene(
-                    scene.get("visual_scene"), vocab, start, end, visual_reasons,
+                    visual_raw, vocab, start, end, visual_reasons, words=words,
                 )
                 if not visual:
                     record["reasons"].extend(visual_reasons or ["invalid_visual_scene"])
@@ -861,6 +923,172 @@ def spoken_phrase(words: list[dict], first: int, last: int) -> str:
     first = max(0, first)
     last = min(len(words) - 1, last)
     return clean(" ".join(str(words[i]["w"]) for i in range(first, last + 1)))
+
+
+
+def find_label_span(words: list[dict], label: str, near_at: float | None = None) -> dict | None:
+    """Locate a spoken label in timed words, allowing plural and hyphen variants."""
+    required = content_words(label)
+    if not required:
+        return None
+    candidates = []
+    for first in range(len(words)):
+        if not tokens_equivalent(required[0], words[first]["w"]):
+            continue
+        last_limit = min(len(words), first + max(5, len(required) + 3))
+        matched, cursor = [first], first + 1
+        for term in required[1:]:
+            found = next((index for index in range(cursor, last_limit)
+                          if tokens_equivalent(term, words[index]["w"])), None)
+            if found is None:
+                matched = []
+                break
+            matched.append(found)
+            cursor = found + 1
+        if not matched:
+            continue
+        last = matched[-1]
+        start, end = float(words[first]["s"]), float(words[last]["e"])
+        center = (start + end) / 2
+        distance = abs(center - near_at) if near_at is not None else 0.0
+        candidates.append({
+            "first": first, "last": last, "start": start, "end": end,
+            "score": distance + (last - first) * 0.12,
+        })
+    return min(candidates, key=lambda row: row["score"]) if candidates else None
+
+
+def find_transcript_evidence(
+    words: list[dict], required_labels: list[str], preferred_evidence: str,
+    near_at: float | None = None,
+) -> dict | None:
+    """Rebuild evidence as an exact transcript slice containing named objects and an event cue."""
+    required_terms = []
+    for label in required_labels:
+        required_terms.extend(content_words(label))
+    required_terms = list(dict.fromkeys(required_terms))
+    preferred_terms = content_words(preferred_evidence)
+    # Do not count an object label itself as proof of an action/relationship.
+    event_terms = [
+        term for term in preferred_terms
+        if not any(tokens_equivalent(term, required) for required in required_terms)
+    ]
+    if not required_terms or not event_terms:
+        return None
+
+    best = None
+    max_tokens = min(18, len(words))
+    for first in range(len(words)):
+        if near_at is not None and float(words[first]["e"]) < near_at - 9.0:
+            continue
+        for last in range(first, min(len(words), first + max_tokens)):
+            duration = float(words[last]["e"]) - float(words[first]["s"])
+            if duration > 6.5:
+                break
+            window_tokens = [norm(words[index]["w"]) for index in range(first, last + 1)]
+            if not all(any(tokens_equivalent(term, token) for token in window_tokens)
+                       for term in required_terms):
+                continue
+            event_hits = sum(
+                1 for term in event_terms
+                if any(tokens_equivalent(term, token) for token in window_tokens)
+            )
+            if event_hits == 0:
+                continue
+            center = (float(words[first]["s"]) + float(words[last]["e"])) / 2
+            distance = abs(center - near_at) if near_at is not None else 0.0
+            score = (
+                event_hits * 12.0 + len(required_terms) * 5.0
+                - (last - first) * 0.45 - distance * 0.8
+            )
+            if best is None or score > best["score"]:
+                best = {
+                    "first": first, "last": last,
+                    "start": float(words[first]["s"]),
+                    "end": float(words[last]["e"]),
+                    "score": score,
+                    "text": spoken_phrase(words, first, last),
+                }
+    return best
+
+
+def action_word_index(words: list[dict], action: str, first: int, last: int) -> int | None:
+    """Find the spoken movement/state verb inside the evidence phrase."""
+    groups = {
+        "move_forward": ({"fly", "flies", "flying", "flew", "flown",
+                          "move", "moves", "moving", "moved",
+                          "roll", "rolls", "rolling", "rolled"},),
+        "rise": ({"fly", "flies", "flying", "flew", "flown",
+                  "rise", "rises", "rising", "rose", "risen",
+                  "lift", "lifts", "lifting", "lifted"},),
+        "fall": ({"fall", "falls", "falling", "fell", "fallen",
+                  "drop", "drops", "dropping", "dropped"},),
+        "rotate": ({"spin", "spins", "spinning", "spun",
+                    "rotate", "rotates", "rotating", "rotated"},),
+        "grow": ({"grow", "grows", "growing", "grew", "grown",
+                  "increase", "increases", "increasing", "increased"},),
+        "shrink": ({"shrink", "shrinks", "shrinking", "shrank", "shrunk",
+                    "reduce", "reduces", "reducing", "reduced"},),
+    }
+    accepted = set().union(*groups.get(action, ()))
+    for index in range(first, min(last + 1, len(words))):
+        token = norm(words[index]["w"])
+        if any(tokens_equivalent(token, candidate) for candidate in accepted):
+            return index
+    return None
+
+
+def infer_model_scene_bounds(
+    raw: object, words: list[dict], start: float, end: float,
+) -> tuple[float, float]:
+    """Re-anchor a scene to the words that actually name and animate its objects."""
+    if not isinstance(raw, dict) or not words:
+        return start, end
+    objects = [item for item in raw.get("objects", []) if isinstance(item, dict)]
+    links = [item for item in raw.get("connections", []) if isinstance(item, dict)]
+    actions = [item for item in raw.get("actions", []) if isinstance(item, dict)]
+    by_id = {str(item.get("id", "")): item for item in objects}
+    located = []
+    for item in objects:
+        mention = find_label_span(words, str(item.get("label", "")),
+                                  num(item.get("at"), None))
+        if mention:
+            located.append(mention)
+    for link in links:
+        left, right = by_id.get(str(link.get("from", ""))), by_id.get(str(link.get("to", "")))
+        if not left or not right:
+            continue
+        anchor = (num(left.get("at"), start) + num(right.get("at"), start)) / 2
+        match = find_transcript_evidence(
+            words, [str(left.get("label", "")), str(right.get("label", ""))],
+            str(link.get("evidence", "")), anchor,
+        )
+        if match:
+            located.append(match)
+    for action in actions:
+        target = by_id.get(str(action.get("target", "")))
+        if not target:
+            continue
+        match = find_transcript_evidence(
+            words, [str(target.get("label", ""))], str(action.get("evidence", "")),
+            num(action.get("at"), start),
+        )
+        if match:
+            located.append(match)
+    if not located:
+        return start, end
+    first = min(row["first"] for row in located)
+    last = max(row["last"] for row in located)
+    tail = max(float(word["e"]) for word in words)
+    adjusted_start = max(0.5, float(words[first]["s"]) - 0.9)
+    adjusted_end = min(tail, float(words[last]["e"]) + 1.0)
+    if adjusted_end - adjusted_start > MAX_SPAN:
+        adjusted_start = adjusted_end - MAX_SPAN
+    if adjusted_end - adjusted_start < MODEL_MIN_SPAN:
+        adjusted_end = min(tail, adjusted_start + MODEL_MIN_SPAN)
+    if adjusted_end - adjusted_start < MODEL_MIN_SPAN:
+        return start, end
+    return round(adjusted_start, 2), round(adjusted_end, 2)
 
 
 def find_word(words: list[dict], token: str, start: int = 0) -> int | None:
