@@ -382,6 +382,9 @@ class ExplainerFallbackTests(unittest.TestCase):
             {"w": "screen", "s": 1.3, "e": 1.6},
             {"w": "pulses", "s": 2.0, "e": 2.3},
             {"w": "brightly", "s": 2.4, "e": 2.8},
+            {"w": "throughout", "s": 5.1, "e": 5.5},
+            {"w": "the", "s": 5.6, "e": 5.7},
+            {"w": "night", "s": 5.8, "e": 6.1},
         ]
         raw = [{
             "start": 1.0, "end": 5.0,
