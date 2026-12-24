@@ -74,7 +74,7 @@ MODEL_KINDS = {
     "person", "phone", "laptop", "book", "car", "house", "tree", "plant",
     "brain", "cell", "molecule", "atom", "coin", "rocket", "gear", "guitar",
     "globe", "building", "bottle", "clock", "box", "sphere", "cylinder", "cone",
-    "ring", "battery", "custom",
+    "ring", "battery", "sun", "bed", "custom",
 }
 MODEL_RELATIONS = {
     "connects", "feeds", "blocks", "contains", "transforms", "supports",
@@ -215,8 +215,8 @@ def prompt(words: list[dict], transcript: str, frame_count: int = 0) -> str:
         "Use the exact spoken noun, not a synonym or generic replacement: if the transcript says "
         "'guy', label it 'guy', not 'person'. For spoken time spans such as hours or decades, "
         "use kind=clock. "
-        "Every connection and action MUST include an 'evidence' phrase quoted from the transcript. "
-        "The phrase must include both connected object labels (or the action target label), and every "
+        "Every connection and action MUST include a short evidence phrase copied from the transcript. "
+        "The phrase must directly support the relationship or state change; do not invent a mechanism. "
 "meaningful word must have been spoken. Unsupported links/actions are dropped. "
 "Actions should happen on the word timing where the change is described.\n\n"
         "OTHER SCENE TYPES\n"
@@ -228,14 +228,19 @@ def prompt(words: list[dict], transcript: str, frame_count: int = 0) -> str:
         "GROUNDING AND TIMING RULES\n"
         f"- At most {MAX_SPANS} scenes. Each lasts {MIN_SPAN:.1f}-{MAX_SPAN:.1f}s. Do not overlap.\n"
         "- Use absolute clip seconds for start, end and every 'at'. All beats must land inside their scene.\n"
-        "- For model scenes use 2-4 objects and at least one meaningful relationship or state change. "
-        "Do not invent specifications, mechanisms, causation, statistics, places or facts.\n"
+        "- For model scenes prefer 2-4 related objects and a grounded relationship. "
+        "A single recognizable object is acceptable only when a spoken, timed action visibly changes it. "
+        "Do not pad scenes with unrelated objects. Do not invent specifications, mechanisms, causation, "
+        "statistics, places or facts.\n"
         "- All visible labels must reuse words or short phrases that were actually spoken. "
         "Do not invent a label just because the object is a plausible illustration.\n"
         "- The 3D object may be a visual metaphor, but it must map directly to the actual claim. "
         "If you cannot make that mapping clear, choose a simpler diagram or return no scene.\n"
         "- Keep title <= 42 characters and kicker <= 18 characters.\n"
-        "- Include at least two timed steps for every scene.\n\n"
+        "- Include at least two timed steps for diagram scenes. A one-object model scene may use one "
+        "timed object plus one spoken action.\n"
+        "- Do not return generic steps, floating shapes, or object lists without explaining how "
+        "the visual teaches the spoken claim.\n\n"
         "Reply with JSON only: {\"spans\":[{\"start\":0.0,\"end\":0.0,\"scene\":{...}}]}. "
         "An empty list is better than a misleading visual.\n\n"
         f"{frame_note}"
@@ -326,16 +331,30 @@ def ask(words: list[dict], video_path: str = "", video_start: float = 0.0) -> li
     return None
 
 
-def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float) -> dict | None:
-    """Validate a model-authored, transcript-grounded 3D object graph."""
+def sanitize_visual_scene(
+    raw: object, vocab: set[str], start: float, end: float,
+    diagnostics: list[str] | None = None,
+) -> dict | None:
+    """Validate a model-authored 3D object graph and salvage valid elements."""
+    def note(reason: str) -> None:
+        if diagnostics is not None:
+            diagnostics.append(reason)
+
     if not isinstance(raw, dict) or not isinstance(raw.get("objects"), list):
+        note("visual_scene_missing_or_objects_not_a_list")
         return None
     objects: list[dict] = []
     ids: set[str] = set()
     sides = {"left", "center", "right"}
     raw_objects = [item for item in raw["objects"][:MAX_MODEL_OBJECTS]
                    if isinstance(item, dict)]
+    if not raw_objects:
+        note("no_object_candidates")
+        return None
     raw_objects.sort(key=lambda item: num(item.get("at"), start))
+    rejected_objects: dict[str, int] = {}
+    def reject_object(reason: str) -> None:
+        rejected_objects[reason] = rejected_objects.get(reason, 0) + 1
     previous_at = None
     latest_object_at = end - MODEL_OBJECT_HOLD_MIN
     if latest_object_at < start:
@@ -344,7 +363,11 @@ def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float
         object_id = re.sub(r"[^a-z0-9_]", "", str(item.get("id", "")).lower())[:18]
         kind = str(item.get("kind", "")).lower()
         label = clean(item.get("label", ""))[:MAX_TEXT].strip()
-        if not object_id or object_id in ids or kind not in MODEL_KINDS:
+        if not object_id or object_id in ids:
+            reject_object("invalid_or_duplicate_id")
+            continue
+        if kind not in MODEL_KINDS:
+            reject_object("unsupported_kind")
             continue
         if not grounded(label, vocab) and kind == "person":
             # Nemotron sometimes uses the generic label "person" when the
@@ -356,6 +379,7 @@ def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float
             if spoken_person:
                 label = spoken_person
         if not grounded(label, vocab):
+            reject_object("label_not_grounded")
             continue
         side = str(item.get("side", "center")).lower()
         if side not in sides:
@@ -371,7 +395,7 @@ def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float
         if index == 0:
             latest_at = min(latest_at, start + MODEL_OBJECT_LEAD_MAX)
         if earliest_at > latest_at:
-            # Drop this object rather than rejecting an otherwise usable graph.
+            reject_object("no_reveal_window")
             continue
         at = min(max(num(item.get("at"), earliest_at), earliest_at), latest_at)
         obj = {"id": object_id, "kind": kind, "label": label, "side": side,
@@ -396,13 +420,19 @@ def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float
                     "color": color if color in PART_COLORS else "teal",
                 })
             if len(parts) < 2:
+                reject_object("custom_object_has_fewer_than_two_valid_parts")
                 continue
             obj["parts"] = parts
         previous_at = at
         ids.add(object_id)
         objects.append(obj)
 
-    if len(objects) < 2:
+    if rejected_objects:
+        note("objects_dropped:" + ",".join(
+            f"{reason}={count}" for reason, count in sorted(rejected_objects.items())
+        ))
+    if not objects:
+        note("no_grounded_objects_survived")
         return None
 
     objects_by_id = {item["id"]: item for item in objects}
@@ -412,7 +442,7 @@ def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float
             continue
         source, target = str(link.get("from", "")), str(link.get("to", ""))
         relation = str(link.get("relation", "")).lower()
-        evidence = clean(link.get("evidence", ""))[:80]
+        evidence = clean(link.get("evidence", ""))[:180]
         evidence_terms = set(content_words(evidence))
         labels_are_present = (
             source in objects_by_id and target in objects_by_id
@@ -432,7 +462,7 @@ def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float
             continue
         target = str(action.get("target", ""))
         name = str(action.get("action", "")).lower()
-        evidence = clean(action.get("evidence", ""))[:80]
+        evidence = clean(action.get("evidence", ""))[:180]
         evidence_terms = set(content_words(evidence))
         target_is_present = (
             target in objects_by_id
@@ -447,24 +477,49 @@ def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float
                 "evidence": evidence,
             })
     if not connections and not actions:
-        # A scene with objects but no relation or state change is decoration.
+        note("no_grounded_relationship_or_state_change")
         return None
+    if len(objects) == 1 and not actions:
+        note("single_object_without_action")
+        return None
+    note(f"salvaged:{len(objects)}_objects,{len(connections)}_connections,{len(actions)}_actions")
     return {"objects": objects, "connections": connections, "actions": actions}
+
+
+def token_is_spoken(token: str, vocab: set[str]) -> bool:
+    """Match a transcript token or a conservative English inflection of it."""
+    token = norm(token)
+    if token in vocab:
+        return True
+    variants = set()
+    if len(token) > 5 and token.endswith("ies"):
+        variants.add(token[:-3] + "y")
+    if len(token) > 5 and token.endswith("ing"):
+        stem = token[:-3]
+        variants.update((stem, stem + "e"))
+    if len(token) > 4 and token.endswith("ed"):
+        stem = token[:-2]
+        variants.update((stem, stem + "e"))
+    if len(token) > 4 and token.endswith("es"):
+        variants.update((token[:-2], token[:-1]))
+    if len(token) > 3 and token.endswith("s"):
+        variants.add(token[:-1])
+    return any(variant in vocab for variant in variants)
 
 
 def grounded(text: str, vocab: set[str]) -> bool:
     """At least one spoken word must ground a label, including short words such as 'car'."""
     tokens = [norm(token) for token in re.findall(r"[a-z0-9]+", str(text).lower())]
-    hits = [word for word in tokens if word in vocab and word not in STOP]
+    hits = [word for word in tokens if token_is_spoken(word, vocab) and word not in STOP]
     if not hits:
-        hits = [word for word in tokens if word in vocab]
+        hits = [word for word in tokens if token_is_spoken(word, vocab)]
     return bool(hits)
 
 
 def phrase_grounded(text: str, vocab: set[str]) -> bool:
-    """Every meaningful word in an evidence phrase must occur in the transcript."""
+    """Every meaningful evidence token must occur in speech, allowing inflections."""
     terms = content_words(text)
-    return bool(terms) and all(term in vocab for term in terms)
+    return bool(terms) and all(token_is_spoken(term, vocab) for term in terms)
 
 
 def num(value, default=0.0) -> float:
@@ -537,19 +592,29 @@ def merge_model_spans(left: dict, right: dict) -> dict | None:
     return merged
 
 
-def sanitize(spans: list, words: list[dict]) -> list[dict]:
+def sanitize(
+    spans: list, words: list[dict], diagnostics: list[dict] | None = None,
+) -> list[dict]:
     vocab, digits, _ = spoken(words)
     if not words:
         return []
     tail = max(w["e"] for w in words)
 
     out = []
-    for raw in spans if isinstance(spans, list) else []:
+    for span_index, raw in enumerate(spans if isinstance(spans, list) else []):
+        record = {"index": span_index, "status": "rejected", "reasons": []}
         if not isinstance(raw, dict):
+            record["reasons"].append("span_not_an_object")
+            if diagnostics is not None:
+                diagnostics.append(record)
             continue
         scene = raw.get("scene") if isinstance(raw.get("scene"), dict) else raw
         kind = str(scene.get("type", "")).lower()
+        record["type"] = kind
         if kind not in TYPES:
+            record["reasons"].append("unsupported_scene_type")
+            if diagnostics is not None:
+                diagnostics.append(record)
             continue
         start = max(0.5, min(num(raw.get("start")), tail))
         end = min(tail, max(start + MIN_SPAN, num(raw.get("end"), start + MIN_SPAN)))
@@ -557,6 +622,9 @@ def sanitize(spans: list, words: list[dict]) -> list[dict]:
             end = start + MAX_SPAN
         minimum_span = MODEL_MIN_SPAN if kind == "model" else MIN_SPAN
         if end - start < minimum_span:
+            record["reasons"].append("scene_below_minimum_duration")
+            if diagnostics is not None:
+                diagnostics.append(record)
             continue
 
         title = clean(scene.get("title", ""))[:MAX_TITLE].strip()
@@ -582,8 +650,14 @@ def sanitize(spans: list, words: list[dict]) -> list[dict]:
             })
         else:
             if kind == "model":
-                visual = sanitize_visual_scene(scene.get("visual_scene"), vocab, start, end)
+                visual_reasons: list[str] = []
+                visual = sanitize_visual_scene(
+                    scene.get("visual_scene"), vocab, start, end, visual_reasons,
+                )
                 if not visual:
+                    record["reasons"].extend(visual_reasons or ["invalid_visual_scene"])
+                    if diagnostics is not None:
+                        diagnostics.append(record)
                     continue
                 out_scene["visual_scene"] = visual
             key = {"tree": "nodes", "flow": "steps", "bars": "items",
@@ -620,6 +694,9 @@ def sanitize(spans: list, words: list[dict]) -> list[dict]:
                     for obj in visual["objects"][:MAX_ELEMENTS]
                 ]
             if len(rows) < 2:
+                record["reasons"].append("fewer_than_two_grounded_steps")
+                if diagnostics is not None:
+                    diagnostics.append(record)
                 continue
             out_scene[key] = rows
             if kind == "tree":
@@ -634,8 +711,15 @@ def sanitize(spans: list, words: list[dict]) -> list[dict]:
                 ]
 
         if not out_scene["title"] and not out_scene["kicker"]:
+            record["reasons"].append("missing_title_and_kicker")
+            if diagnostics is not None:
+                diagnostics.append(record)
             continue
-        out.append({"start": round(start, 2), "end": round(end, 2), "scene": out_scene})
+        record.update({"status": "accepted", "start": round(start, 2), "end": round(end, 2)})
+        if diagnostics is not None:
+            diagnostics.append(record)
+        out.append({"start": round(start, 2), "end": round(end, 2),
+                    "scene": out_scene, "_source_index": span_index})
 
     out.sort(key=lambda s: s["start"])
     kept: list[dict] = []
@@ -670,6 +754,7 @@ def sanitize(spans: list, words: list[dict]) -> list[dict]:
                                               span["start"]), span["end"] - 0.3), 2)
 
     for span in out:
+        source_index = span.pop("_source_index", None)
         if kept and span["start"] < kept[-1]["end"] + 0.4:
             previous = kept[-1]
             # Preserve both useful beats when their overlap can be divided
@@ -695,12 +780,22 @@ def sanitize(spans: list, words: list[dict]) -> list[dict]:
                 if span["end"] - span["start"] < MIN_SPAN:
                     print("explain: dropped overlapping scene; insufficient non-overlap duration",
                           file=sys.stderr)
+                    if diagnostics is not None:
+                        item = next((d for d in diagnostics if d.get("index") == source_index), None)
+                        if item:
+                            item["status"] = "rejected"
+                            item["reasons"].append("overlap_left_insufficient_duration")
                     continue
                 retime(span)
         if (span["scene"].get("type") == "model"
                 and span["end"] - span["start"] < MIN_SPAN):
             print("explain: dropped standalone short model scene after overlap resolution",
                   file=sys.stderr)
+            if diagnostics is not None:
+                item = next((d for d in diagnostics if d.get("index") == source_index), None)
+                if item:
+                    item["status"] = "rejected"
+                    item["reasons"].append("standalone_model_scene_too_short")
             continue
         kept.append(span)
     return kept[:MAX_SPANS]
@@ -787,6 +882,169 @@ def find_inaction_phrase(words: list[dict], start: int = 0) -> tuple[int, int] |
         if {"potential", "wasted"} <= context:
             return index, index + 1
     return None
+
+
+
+GENERIC_ENTITY_ALIASES = [
+    (("bright", "light"), "sun"), (("sunlight",), "sun"), (("light",), "sun"),
+    (("melatonin",), "molecule"), (("sleep",), "bed"),
+    (("phone",), "phone"), (("screen",), "phone"),
+    (("laptop",), "laptop"), (("computer",), "laptop"), (("website",), "laptop"),
+    (("guitar",), "guitar"), (("book",), "book"), (("brain",), "brain"),
+    (("heart",), "cell"), (("cell",), "cell"), (("molecule",), "molecule"),
+    (("atom",), "atom"), (("plant",), "plant"), (("tree",), "tree"),
+    (("car",), "car"), (("house",), "house"), (("building",), "building"),
+    (("bottle",), "bottle"), (("money",), "coin"), (("coin",), "coin"),
+    (("guy",), "person"), (("person",), "person"), (("people",), "person"),
+    (("decade",), "clock"), (("hours",), "clock"), (("hour",), "clock"),
+    (("days",), "clock"), (("day",), "clock"),
+]
+
+GENERIC_RELATION_CUES = {
+    "quash": ("blocks", "block"), "quashes": ("blocks", "block"),
+    "suppress": ("blocks", "block"), "suppresses": ("blocks", "block"),
+    "reduce": ("blocks", "shrink"), "reduces": ("blocks", "shrink"),
+    "block": ("blocks", "block"), "blocks": ("blocks", "block"),
+    "prevent": ("blocks", "block"), "prevents": ("blocks", "block"),
+    "delay": ("blocks", "block"), "delays": ("blocks", "block"),
+    "disrupt": ("blocks", "pulse"), "disrupts": ("blocks", "pulse"),
+    "inhibit": ("blocks", "block"), "inhibits": ("blocks", "block"),
+    "connect": ("connects", "connect"), "connects": ("connects", "connect"),
+    "support": ("supports", "activate"), "supports": ("supports", "activate"),
+    "enable": ("supports", "activate"), "enables": ("supports", "activate"),
+    "help": ("supports", "activate"), "helps": ("supports", "activate"),
+    "transform": ("transforms", "transform"), "transforms": ("transforms", "transform"),
+    "change": ("transforms", "transform"), "changes": ("transforms", "transform"),
+    "learn": ("supports", "activate"), "learns": ("supports", "activate"),
+    "learned": ("supports", "activate"),
+}
+
+
+def generic_entity_mentions(words: list[dict]) -> list[dict]:
+    tokens = [norm(word["w"]) for word in words]
+    mentions = []
+    for phrase, kind in GENERIC_ENTITY_ALIASES:
+        width = len(phrase)
+        for index in range(0, len(tokens) - width + 1):
+            if all(token_is_spoken(phrase[offset], {tokens[index + offset]})
+                   for offset in range(width)):
+                mentions.append({
+                    "start_i": index, "end_i": index + width - 1,
+                    "label": " ".join(str(words[index + offset]["w"]).strip(".,;:!?")
+                                      for offset in range(width)),
+                    "kind": kind,
+                })
+    mentions.sort(key=lambda item: (item["start_i"], -(item["end_i"] - item["start_i"])))
+    selected = []
+    for mention in mentions:
+        if any(not (mention["end_i"] < old["start_i"] or mention["start_i"] > old["end_i"])
+               for old in selected):
+            continue
+        selected.append(mention)
+    return selected
+
+
+def generic_model_fallback(words: list[dict]) -> list[dict]:
+    """Build a model scene only when transcript entities have an explicit spoken relationship."""
+    if len(words) < 5:
+        return []
+    mentions = generic_entity_mentions(words)
+    if len(mentions) < 2:
+        return []
+    tokens = [norm(word["w"]) for word in words]
+    edges = []
+    for index, token in enumerate(tokens):
+        cue = GENERIC_RELATION_CUES.get(token)
+        if not cue:
+            base = token[:-1] if token.endswith("s") else token
+            cue = GENERIC_RELATION_CUES.get(base)
+        if not cue:
+            continue
+        left = [m for m in mentions if 0 < index - m["end_i"] <= 26]
+        right = [m for m in mentions if 0 < m["start_i"] - index <= 18]
+        if not left or not right:
+            continue
+        source = max(left, key=lambda item: item["end_i"])
+        target = min(right, key=lambda item: item["start_i"])
+        if source is target or source["label"].lower() == target["label"].lower():
+            continue
+        edges.append((index, source, target, cue[0], cue[1]))
+    if not edges:
+        return []
+
+    edges.sort(key=lambda item: (item[0], item[0] - item[1]["end_i"] +
+                                 item[2]["start_i"] - item[0]))
+    cue_i, source, target, relation, action = edges[0]
+    effects = []
+    for index, token in enumerate(tokens):
+        if token not in {"difficult", "hard", "impossible"}:
+            continue
+        target_mention = next((m for m in mentions
+                               if m["start_i"] > index and m["start_i"] - index <= 5), None)
+        if target_mention and target_mention not in (source, target):
+            make_i = next((j for j in range(index - 1, max(-1, index - 4), -1)
+                           if tokens[j] in {"make", "makes", "made"}), None)
+            if make_i is not None:
+                effects.append((make_i, target_mention,
+                                spoken_phrase(words, make_i, target_mention["end_i"])))
+                break
+
+    chosen = [source, target]
+    for _, mention, _ in effects:
+        if mention not in chosen and len(chosen) < MAX_MODEL_OBJECTS:
+            chosen.append(mention)
+    chosen.sort(key=lambda item: item["start_i"])
+    tail = max(float(word["e"]) for word in words)
+    first_i = min(item["start_i"] for item in chosen)
+    last_i = max(item["end_i"] for item in chosen)
+    start = max(0.5, float(words[first_i]["s"]) - 0.35)
+    end = min(tail, float(words[last_i]["e"]) + 1.25)
+    if end - start > MAX_SPAN:
+        start = end - MAX_SPAN
+    if end - start < MIN_SPAN:
+        end = min(tail, start + MIN_SPAN)
+    if end - start < MODEL_MIN_SPAN:
+        return []
+
+    id_for = {}
+    objects = []
+    side_names = ["left", "center", "right", "center"]
+    for index, mention in enumerate(chosen):
+        object_id = f"entity_{index + 1}"
+        id_for[(mention["start_i"], mention["kind"], mention["label"])] = object_id
+        objects.append({
+            "id": object_id, "kind": mention["kind"], "label": mention["label"],
+            "side": side_names[index], "at": float(words[mention["start_i"]]["s"]),
+        })
+
+    source_id = id_for[(source["start_i"], source["kind"], source["label"])]
+    target_id = id_for[(target["start_i"], target["kind"], target["label"])]
+    connections = [{
+        "from": source_id, "to": target_id, "relation": relation,
+        "evidence": spoken_phrase(words, source["start_i"], target["end_i"]),
+    }]
+    actions = [{
+        "at": float(words[cue_i]["s"]), "target": target_id, "action": action,
+        "evidence": spoken_phrase(words, cue_i, target["end_i"]),
+    }]
+    for make_i, mention, evidence in effects:
+        key = (mention["start_i"], mention["kind"], mention["label"])
+        actions.append({
+            "at": float(words[make_i]["s"]), "target": id_for[key],
+            "action": "block", "evidence": evidence,
+        })
+
+    return [{
+        "start": round(start, 2), "end": round(end, 2),
+        "scene": {
+            "type": "model",
+            "title": f"{source['label']} and {target['label']}"[:MAX_TITLE],
+            "kicker": "THE MECHANISM",
+            "visual_scene": {
+                "objects": objects, "connections": connections, "actions": actions,
+            },
+        },
+    }]
 
 
 def fallback_scenes(words: list[dict]) -> list[dict]:
@@ -950,7 +1208,10 @@ def fallback_scenes(words: list[dict]) -> list[dict]:
                 },
             })
 
-    return sorted(found, key=lambda item: item["start"])
+    if not found:
+        found.extend(generic_model_fallback(words))
+    return sorted(found, key=lambda item: item["start"])[:MAX_SPANS]
+
 
 def main() -> None:
     if len(sys.argv) < 3:
@@ -974,10 +1235,13 @@ def main() -> None:
     video_start = num(f("EXPLAIN_VIDEO_START", "0"), 0.0)
     llm_returned_scene_count = None
     llm_accepted_scene_count = 0
+    llm_diagnostics: list[dict] = []
+    llm_api_status = "not_run"
     if KEY and LLM_ENABLED and words:
         raw = ask(words, video_path, video_start)
+        llm_api_status = "success" if raw is not None else "error"
         llm_returned_scene_count = len(raw) if raw is not None else None
-        spans = sanitize(raw or [], words)
+        spans = sanitize(raw or [], words, diagnostics=llm_diagnostics)
         llm_accepted_scene_count = len(spans)
         llm_status = ("success" if spans and len(spans) == (llm_returned_scene_count or 0)
                       else "partial" if spans else "rejected" if raw is not None else "error")
@@ -986,10 +1250,22 @@ def main() -> None:
             raw_path = Path(raw_out)
             raw_path.parent.mkdir(parents=True, exist_ok=True)
             with raw_path.open("w", encoding="utf-8") as raw_file:
-                json.dump({"status": llm_status, "spans": raw}, raw_file, indent=2)
+                json.dump({
+                    "api_status": llm_api_status,
+                    "status": llm_status,
+                    "returned_scene_count": llm_returned_scene_count,
+                    "accepted_scene_count": llm_accepted_scene_count,
+                    "diagnostics": llm_diagnostics,
+                    "spans": raw,
+                }, raw_file, indent=2)
         if raw is not None:
             print(f"explain: NVIDIA NIM returned {len(raw)} scenes; kept {len(spans)} "
                   f"(status={llm_status})", file=sys.stderr)
+            for item in llm_diagnostics:
+                if item.get("status") != "accepted":
+                    why = ", ".join(item.get("reasons") or ["not_accepted"])
+                    print(f"explain: scene {item.get('index', '?')} rejected: {why}",
+                          file=sys.stderr)
             if not spans:
                 print("explain: model output rejected by grounding/timing validation",
                       file=sys.stderr)
@@ -1040,6 +1316,8 @@ def main() -> None:
         "duration": round(DUR, 2),
         "planner": planner,
         "llm_status": llm_status,
+        "llm_api_status": llm_api_status,
+        "llm_diagnostics": llm_diagnostics,
         "llm_provider": "nvidia_nim" if URL.startswith("https://integrate.api.nvidia.com") else "openai_compatible",
         "llm_model": MODEL,
         "llm_input_mode": "transcript_only" if VIDEO_FRAMES == 0 else "transcript_and_frames",
