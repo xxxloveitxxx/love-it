@@ -742,12 +742,21 @@ function makeBlueprintAsset(kind: string, customParts: any[] = []): any {
       for (const side of [-1, 1]) box("#d87860", [side * 0.53, -0.55, 0], [0.42, 0.72, 0.12], [0, 0, side * -0.28]);
       sphere("#4c95ae", [0, 0.14, 0.37], [0.2, 0.2, 0.08]);
       break;
-    case "guitar":
-      sphere("#995737", [0, -0.58, 0], [0.92, 1.15, 0.28]);
-      box("#493329", [0, 1.0, 0], [0.34, 2.35, 0.15]);
-      box("#68442e", [0, 2.28, 0], [0.58, 0.55, 0.16]);
-      for (let i = 0; i < 6; i += 1) box("#d8dfe0", [-0.12 + i * 0.048, 0.15, 0.16], [0.014, 3.55, 0.012]);
+    case "guitar": {
+      // A recognisable two-bout guitar body, kept above the scene floor.
+      sphere("#995737", [0, -0.36, 0], [0.76, 0.58, 0.28]);
+      sphere("#a9663e", [0, 0.12, 0], [0.56, 0.5, 0.26]);
+      box("#493329", [0, 1.28, 0], [0.19, 2.05, 0.13]);
+      box("#68442e", [0, 2.43, 0], [0.38, 0.48, 0.16]);
+      torus("#e0c99a", [0, 0.05, 0.285], [0.22, 0.22, 0.07]);
+      box("#533b2e", [0, -0.58, 0.29], [0.34, 0.09, 0.035]);
+      for (let i = 0; i < 6; i += 1) {
+        const x = -0.075 + i * 0.03;
+        box("#e4e2d8", [x, 0.83, 0.17], [0.012, 2.05, 0.012]);
+        sphere("#d6b77a", [x * 2.2, 2.48 + (i % 2) * 0.09, 0], [0.045, 0.045, 0.06]);
+      }
       break;
+    }
     case "globe":
       sphere("#2e7e9b", [0, 0, 0], [1.15, 1.15, 1.15]);
       torus("#e1c68c", [0, 0, 0], [1.5, 1.5, 1], [Math.PI / 2.8, 0, 0.24]);
@@ -841,7 +850,7 @@ function makeVisualBlueprintScene(
     let x = sideX[data.side] ?? defaultX[index];
     if (occupied.has(Math.round(x * 10))) x = defaultX[index];
     occupied.add(Math.round(x * 10));
-    const y = 0.62, z = 0;
+    const y = data.kind === "guitar" ? 1.02 : 0.62, z = 0;
     const plinth = new THREE.Mesh(
       new THREE.CylinderGeometry(platformRadius * 0.93, platformRadius, 0.13, 48),
       new THREE.MeshStandardMaterial({color: "#263c4b", metalness: 0.35, roughness: 0.48}),
