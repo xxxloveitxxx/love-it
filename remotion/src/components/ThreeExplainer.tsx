@@ -1,6 +1,7 @@
 import React, {useLayoutEffect, useRef} from "react";
 import {cancelRender, continueRender, delayRender, useCurrentFrame, useVideoConfig} from "remotion";
 import * as THREE from "three";
+import {makeConceptScene} from "./ConceptThreeScenes";
 
 type SceneMode = "map3d" | "noir3d";
 type SceneProps = {
@@ -321,8 +322,9 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.05;
       renderer.setClearColor(mode === "map3d" ? "#073442" : "#080f1d", 1);
+      const conceptBundle = mode === "map3d" ? makeConceptScene(width, height, scene) : null;
       bundleRef.current = mode === "map3d"
-        ? makeMapScene(width, height, treatment)
+        ? conceptBundle || makeMapScene(width, height, treatment)
         : makeNoirScene(width, height);
       rendererRef.current = renderer;
       bundleRef.current.update(0);
@@ -365,6 +367,12 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
   const kicker = String(scene.kicker || (mode === "map3d" ? "FIELD MAP" : "CASE FILE")).toUpperCase();
   const title = String(scene.title || (mode === "map3d" ? "A changing landscape" : "The evidence trail"));
   const titleLines = Array.isArray(scene.title_lines) ? scene.title_lines : [title];
+  const conceptText = [title, kicker, ...(Array.isArray(scene.steps) ? scene.steps.map((item: any) => item.text || "") : [])].join(" ").toLowerCase();
+  const footer = /guitar|ukulele|banjo|fretboard/.test(conceptText)
+    ? "STRINGS // PRACTICE // 20-HOUR TARGET"
+    : /complex|attainable|task|potential|incompetence/.test(conceptText)
+      ? "COMPLEXITY // COMPONENTS // PROGRESSION"
+      : mode === "map3d" ? "3D JOURNEY // MILESTONES // OUTCOME" : "DOSSIER // EVIDENCE // TIMELINE";
   const beats = Array.isArray(scene.steps) ? scene.steps : Array.isArray(scene.nodes) ? scene.nodes : [];
   const visibleBeats = beats.filter((beat: any, index: number) => {
     const at = Number(beat.at);
@@ -394,7 +402,7 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
         </div>
       ) : null}
       <div style={{position: "absolute", left: 72, bottom: 270, color: "rgba(235,241,241,.74)", fontFamily: "monospace", fontSize: 18, letterSpacing: 3}}>
-        {mode === "map3d" ? "TERRAIN // ROUTE // DISTANCE" : "DOSSIER // EVIDENCE // TIMELINE"}
+        {footer}
       </div>
     </div>
   );
