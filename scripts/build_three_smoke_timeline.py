@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a deterministic 11-second timeline that exercises both Three.js scenes."""
+"""Build a deterministic 11-second timeline covering map, model-blueprint and noir scenes."""
 from __future__ import annotations
 import argparse
 import json
@@ -29,7 +29,7 @@ def main() -> None:
         "audio": {"voice": args.voice, "music": {"src": "", "gain_db": None, "duck": True}, "sfx": False},
         "segments": [
             {
-                "id": "smoke_map", "start": 0.0, "end": 5.5,
+                "id": "smoke_map", "start": 0.0, "end": 3.7,
                 "type": "graphic_takeover", "graphic": "map3d",
                 "payload": {
                     "type": "map3d", "kicker": "MAP 3D // RENDER TEST",
@@ -38,13 +38,40 @@ def main() -> None:
                     "treatment": "cinematic",
                     "steps": [
                         {"text": "ORIGIN // PORT", "at": 0.8, "icon": "map-pin"},
-                        {"text": "DESTINATION // ISLAND", "at": 3.0, "icon": "flag"},
+                        {"text": "DESTINATION // ISLAND", "at": 2.5, "icon": "flag"},
                     ],
                 },
                 "pip": None,
             },
             {
-                "id": "smoke_noir", "start": 5.5, "end": 11.0,
+                "id": "smoke_blueprint", "start": 3.7, "end": 7.4,
+                "type": "graphic_takeover", "graphic": "map3d",
+                "payload": {
+                    "type": "map3d", "kicker": "MODEL BLUEPRINT // RENDER TEST",
+                    "title": "How a signal reaches a cell",
+                    "title_lines": ["How a signal reaches", "a cell"],
+                    "treatment": "cinematic",
+                    "steps": [
+                        {"text": "SIGNAL", "at": 4.0, "icon": "wave"},
+                        {"text": "CELL", "at": 5.4, "icon": "star"},
+                    ],
+                    "visual_scene": {
+                        "objects": [
+                            {"id": "signal", "kind": "molecule", "label": "signal", "side": "left", "at": 4.0},
+                            {"id": "cell", "kind": "cell", "label": "cell", "side": "right", "at": 5.4},
+                        ],
+                        "connections": [
+                            {"from": "signal", "to": "cell", "relation": "feeds"},
+                        ],
+                        "actions": [
+                            {"at": 5.4, "target": "cell", "action": "activate"},
+                        ],
+                    },
+                },
+                "pip": None,
+            },
+            {
+                "id": "smoke_noir", "start": 7.4, "end": 11.0,
                 "type": "graphic_takeover", "graphic": "noir3d",
                 "payload": {
                     "type": "noir3d", "kicker": "NOIR 3D // RENDER TEST",
@@ -52,8 +79,8 @@ def main() -> None:
                     "title_lines": ["The evidence room"],
                     "treatment": "noir",
                     "steps": [
-                        {"text": "SERVER LOGS", "at": 6.0, "icon": "eye"},
-                        {"text": "DOCUMENT TRAIL", "at": 8.2, "icon": "file"},
+                        {"text": "SERVER LOGS", "at": 7.8, "icon": "eye"},
+                        {"text": "DOCUMENT TRAIL", "at": 9.2, "icon": "file"},
                     ],
                 },
                 "pip": None,
