@@ -522,6 +522,44 @@ def fallback_scenes(words: list[dict]) -> list[dict]:
                 },
             })
 
+
+    # Contrast the short's opening thesis with a visual comparison, not a title card:
+    # a large unused potential core versus a smaller mechanism that is at least moving.
+    potential_i = find_word(words, "potential")
+    inaction_i = find_word(words, "inaction",
+                           (potential_i + 1) if potential_i is not None else 0)
+    incompetence_i = find_word(words, "incompetence",
+                               (inaction_i + 1) if inaction_i is not None else 0)
+    if potential_i is not None and inaction_i is not None and incompetence_i is not None:
+        start = max(0.5, float(words[potential_i]["s"]) - 1.0)
+        end = min(tail, float(words[incompetence_i]["e"]) + 1.0)
+        if end - start < MIN_SPAN:
+            end = min(tail, start + MIN_SPAN)
+        if end - start > MAX_SPAN:
+            end = start + MAX_SPAN
+        if end - start >= MIN_SPAN:
+            found.append({
+                "start": start, "end": end,
+                "scene": {
+                    "type": "flow", "kicker": "THE BIGGER LOSS",
+                    "title": spoken_phrase(
+                        words, max(0, potential_i - 1),
+                        min(len(words) - 1, potential_i + 2),
+                    )[:MAX_TITLE],
+                    "steps": [
+                        {"at": float(words[potential_i]["s"]), "icon": "bolt",
+                         "text": spoken_phrase(words, potential_i,
+                                               min(len(words) - 1, potential_i + 2))},
+                        {"at": float(words[inaction_i]["s"]), "icon": "clock",
+                         "text": spoken_phrase(words, max(0, inaction_i - 1),
+                                               inaction_i)},
+                        {"at": float(words[incompetence_i]["s"]), "icon": "gear",
+                         "text": spoken_phrase(words, max(0, incompetence_i - 1),
+                                               incompetence_i)},
+                    ],
+                },
+            })
+
     return sorted(found, key=lambda item: item["start"])
 
 def main() -> None:
