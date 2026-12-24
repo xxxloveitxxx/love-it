@@ -652,6 +652,20 @@ function makeBlueprintAsset(kind: string, customParts: any[] = []): any {
       box("#9d5546", [-0.81, 0, 0], [0.09, 0.23, 2.1]);
       for (let i = 0; i < 4; i += 1) box("#9a9d98", [0.05, 0.14, -0.62 + i * 0.37], [0.95 - i * 0.1, 0.012, 0.025]);
       break;
+    case "clock": {
+      cylinder("#31495a", [0, 0, 0], [1.55, 0.16, 1.55], [Math.PI / 2, 0, 0]);
+      torus("#d9b978", [0, 0, 0.1], [1.48, 1.48, 1]);
+      torus("#91b8bd", [0, 0, 0.1], [1.28, 1.28, 1]);
+      sphere("#e4d4b2", [0, 0, 0.17], [0.1, 0.1, 0.06]);
+      box("#f1e6c9", [0, 0.31, 0.2], [0.075, 0.58, 0.045]);
+      box("#e1b16e", [0.2, -0.13, 0.21], [0.46, 0.065, 0.045], [0, 0, -0.58]);
+      for (let i = 0; i < 12; i += 1) {
+        const angle = (i / 12) * Math.PI * 2;
+        sphere("#f1e6c9", [Math.sin(angle) * 0.62, Math.cos(angle) * 0.62, 0.17],
+          [0.055, 0.055, 0.04]);
+      }
+      break;
+    }
     case "car":
       box("#477e96", [0, 0.03, 0], [2.6, 0.62, 1.15]);
       box("#86b5c0", [0, 0.55, -0.08], [1.35, 0.62, 0.92]);
@@ -809,21 +823,33 @@ function makeVisualBlueprintScene(
   const visual = sceneData.visual_scene || {};
   const objects: BlueprintRuntimeObject[] = [];
   const occupied = new Set<number>();
-  const defaultX = [-3.35, -1.1, 1.1, 3.35];
-  const sideX: Record<string, number> = {left: -3.25, center: 0, right: 3.25};
+  const objectCount = Math.min(4, (visual.objects || []).length);
+  const portrait = width < height;
+  const defaultX = portrait
+    ? objectCount <= 1 ? [0]
+      : objectCount === 2 ? [-1.52, 1.52]
+        : objectCount === 3 ? [-2.0, 0, 2.0]
+          : [-2.35, -0.78, 0.78, 2.35]
+    : [-3.35, -1.1, 1.1, 3.35];
+  const sideX: Record<string, number> = portrait
+    ? {left: defaultX[0], center: 0, right: defaultX[defaultX.length - 1]}
+    : {left: -3.25, center: 0, right: 3.25};
+  const platformRadius = portrait
+    ? objectCount <= 2 ? 1.13 : objectCount === 3 ? 0.9 : 0.68
+    : 1.28;
   (visual.objects || []).slice(0, 4).forEach((data: any, index: number) => {
     let x = sideX[data.side] ?? defaultX[index];
     if (occupied.has(Math.round(x * 10))) x = defaultX[index];
     occupied.add(Math.round(x * 10));
     const y = 0.62, z = 0;
     const plinth = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.28, 1.38, 0.13, 48),
+      new THREE.CylinderGeometry(platformRadius * 0.93, platformRadius, 0.13, 48),
       new THREE.MeshStandardMaterial({color: "#263c4b", metalness: 0.35, roughness: 0.48}),
     );
     plinth.position.set(x, -0.08, z);
     scene.add(plinth);
     const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(1.18, 0.022, 8, 64),
+      new THREE.TorusGeometry(platformRadius * 0.88, 0.022, 8, 64),
       new THREE.MeshBasicMaterial({color: noir ? "#d4775f" : "#d4b36f", transparent: true, opacity: 0.48}),
     );
     halo.rotation.x = Math.PI / 2;
