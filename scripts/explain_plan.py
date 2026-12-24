@@ -43,9 +43,9 @@ def f(name: str, default: str) -> str:
 
 
 DUR = float(f("DUR", "60"))
-URL = f("EXPLAIN_LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-MODEL = f("EXPLAIN_LLM_MODEL", "gpt-4o-mini")
-KEY = f("EXPLAIN_LLM_KEY", f("OPENAI_API_KEY", ""))
+URL = f("EXPLAIN_LLM_BASE_URL", "https://integrate.api.nvidia.com/v1").rstrip("/")
+MODEL = f("EXPLAIN_LLM_MODEL", "qwen/qwen4-35b-a3b")
+KEY = f("EXPLAIN_LLM_KEY", f("NVIDIA_API_KEY", f("OPENAI_API_KEY", "")))
 TIMEOUT = float(f("EXPLAIN_LLM_TIMEOUT", "55"))
 RETRIES = max(0, min(3, int(f("EXPLAIN_LLM_RETRIES", "1"))))
 LLM_ENABLED = f("EXPLAIN_LLM", "1") != "0"
@@ -274,6 +274,9 @@ def ask(words: list[dict], video_path: str = "", video_start: float = 0.0) -> li
     body = json.dumps({
         "model": MODEL,
         "temperature": 0,
+        "max_tokens": 8192,
+        "stream": False,
+        "chat_template_kwargs": {"enable_thinking": False},
         "response_format": {"type": "json_object"},
         "messages": [
             {"role": "system", "content": "You reply with JSON only, no prose."},
