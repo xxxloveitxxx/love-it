@@ -95,6 +95,7 @@ The `map3d` Remotion path may render a content-specific concept scene instead of
 
 - **Skill / instrument acquisition:** show the actual instrument or tool. For guitar learning, build a readable guitar body, neck, fretboard, strings and frets; animate a fretting hand and a practice-progress arc. The spoken timeframe may be shown as a count, but do not invent a practice schedule or claim that the process is completed.
 - **Complexity becoming manageable:** begin with a dense, tangled or intimidating structure. As the speaker reaches the “more attainable” or equivalent beat, separate it into smaller physical modules or ascending steps and reveal the end goal. The metaphor should explain the change, not merely decorate the screen.
+- **Potential versus inaction:** contrast a large, energized core trapped behind a stationary barrier with a smaller mechanism that is visibly moving. Reveal the comparison on the spoken “inaction” and “incompetence” beats; do not invent numerical ratios.
 - **Ordered process:** use distinct platforms, components or mechanisms that appear in spoken order. A new beat should change the model state, camera emphasis or object arrangement.
 - **Other topics:** add a dedicated archetype when the subject is recognizable. If the planner cannot identify a meaningful subject-specific visual, fall back to Drawn rather than guessing with an unrelated map.
 
