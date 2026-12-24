@@ -55,5 +55,30 @@ class PickMomentBoundaryTests(unittest.TestCase):
         self.assertEqual(pick_moment.SHORTLIST, 5)
 
 
+    def test_score_rewards_a_clear_payoff(self):
+        words = [
+            word("People", 0.0, 0.2), word("learn", 0.2, 0.4),
+            word("faster.", 0.4, 0.7), word("That", 0.8, 0.9),
+            word("means", 0.9, 1.1), word("you", 1.1, 1.2),
+            word("can", 1.2, 1.35), word("start", 1.35, 1.6),
+            word("today.", 1.6, 1.9),
+        ]
+        sents = pick_moment.sentences(words)
+        result = pick_moment.score_window(sents, 0, 2, 1.9)
+        self.assertIn("clear payoff", result["notes"])
+
+    def test_score_penalizes_an_opening_that_needs_prior_context(self):
+        words = [
+            word("That", 0.0, 0.2), word("was", 0.2, 0.35),
+            word("the", 0.35, 0.45), word("problem.", 0.45, 0.8),
+            word("Now", 0.9, 1.1), word("we", 1.1, 1.2),
+            word("can", 1.2, 1.35), word("fix", 1.35, 1.55),
+            word("it.", 1.55, 1.8),
+        ]
+        sents = pick_moment.sentences(words)
+        result = pick_moment.score_window(sents, 0, 2, 1.8)
+        self.assertIn("needs earlier context", result["notes"])
+
+
 if __name__ == "__main__":
     unittest.main()
