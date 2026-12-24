@@ -10,6 +10,7 @@ on:
       - "scripts/emit_timeline.py"
       - "scripts/explainer_mode.py"
       - "scripts/build_three_smoke_timeline.py"
+      - "make_short.sh"
       - "tests/test_*.py"
       - "remotion/src/components/ThreeExplainer.tsx"
       - "remotion/src/components/ConceptThreeScenes.ts"
