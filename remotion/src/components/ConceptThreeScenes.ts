@@ -222,6 +222,138 @@ function makeGuitarPractice(width: number, height: number): ConceptSceneBundle {
   };
 }
 
+
+function makeGear(radius: number, color: string) {
+  const group = new THREE.Group();
+  const metal = new THREE.MeshStandardMaterial({
+    color, metalness: 0.72, roughness: 0.3,
+    emissive: color, emissiveIntensity: 0.16,
+  });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.72, radius * 0.13, 12, 48), metal);
+  group.add(ring);
+  for (let i = 0; i < 12; i += 1) {
+    const angle = (i / 12) * Math.PI * 2;
+    const tooth = new THREE.Mesh(
+      new THREE.BoxGeometry(radius * 0.31, radius * 0.23, radius * 0.2),
+      metal,
+    );
+    tooth.position.set(Math.cos(angle) * radius * 0.91, Math.sin(angle) * radius * 0.91, 0);
+    tooth.rotation.z = angle;
+    group.add(tooth);
+  }
+  const hub = new THREE.Mesh(
+    new THREE.CircleGeometry(radius * 0.28, 32),
+    new THREE.MeshStandardMaterial({color: "#d5e2e7", metalness: 0.68, roughness: 0.25}),
+  );
+  hub.position.z = 0.12;
+  group.add(hub);
+  return group;
+}
+
+function makePotentialContrast(width: number, height: number): ConceptSceneBundle {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color("#101a27");
+  scene.fog = new THREE.FogExp2("#101a27", 0.026);
+  const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
+  camera.position.set(3.4, 6.5, 15.8);
+  camera.lookAt(0, 1.2, 0);
+  addLighting(scene, true);
+
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(32, 32),
+    new THREE.MeshStandardMaterial({color: "#192838", roughness: 0.9}),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.12;
+  scene.add(floor);
+
+  const leftBase = new THREE.Mesh(
+    new THREE.BoxGeometry(2.8, 0.36, 2.0),
+    new THREE.MeshStandardMaterial({color: "#354354", metalness: 0.24, roughness: 0.62}),
+  );
+  leftBase.position.set(-1.75, 0.08, 0);
+  scene.add(leftBase);
+  const rightBase = new THREE.Mesh(
+    new THREE.BoxGeometry(2.9, 0.36, 2.0),
+    new THREE.MeshStandardMaterial({color: "#294453", metalness: 0.24, roughness: 0.62}),
+  );
+  rightBase.position.set(1.75, 0.08, 0);
+  scene.add(rightBase);
+
+  // The larger golden core is full of visible energy but held behind a stationary cage.
+  const coreMaterial = new THREE.MeshStandardMaterial({
+    color: "#f4bf69", emissive: "#d98a2e", emissiveIntensity: 1.35,
+    metalness: 0.24, roughness: 0.2,
+  });
+  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.86, 2), coreMaterial);
+  core.position.set(-1.75, 1.72, 0.12);
+  scene.add(core);
+  const cageMaterial = new THREE.MeshStandardMaterial({
+    color: "#d7a46b", metalness: 0.7, roughness: 0.28,
+    emissive: "#633a28", emissiveIntensity: 0.25,
+  });
+  const cage = new THREE.Group();
+  for (const x of [-2.82, -0.68]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.35, 0.12), cageMaterial);
+    post.position.set(x, 1.72, 0.98);
+    cage.add(post);
+  }
+  const crossbar = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.11, 0.12), cageMaterial);
+  crossbar.position.set(-1.75, 2.86, 0.98);
+  cage.add(crossbar);
+  scene.add(cage);
+  const coreHalo = new THREE.Mesh(
+    new THREE.TorusGeometry(1.17, 0.04, 8, 64),
+    new THREE.MeshBasicMaterial({color: "#f2bf71", transparent: true, opacity: 0.78}),
+  );
+  coreHalo.position.set(-1.75, 1.72, 0.45);
+  scene.add(coreHalo);
+
+  // The smaller mechanism is imperfect-looking but in motion: gears engage and turn.
+  const gearA = makeGear(0.82, "#5ca6ad");
+  gearA.position.set(1.18, 1.62, 0.45);
+  scene.add(gearA);
+  const gearB = makeGear(0.52, "#d6a46b");
+  gearB.position.set(2.25, 1.78, 0.6);
+  scene.add(gearB);
+  const gearC = makeGear(0.38, "#83b5ad");
+  gearC.position.set(1.68, 2.58, 0.38);
+  scene.add(gearC);
+
+  const statusLight = new THREE.Mesh(
+    new THREE.SphereGeometry(0.13, 16, 12),
+    new THREE.MeshStandardMaterial({color: "#6df0c2", emissive: "#1bcb98", emissiveIntensity: 1.4}),
+  );
+  statusLight.position.set(2.68, 0.48, 0.82);
+  scene.add(statusLight);
+  const divider = new THREE.Mesh(
+    new THREE.BoxGeometry(0.035, 3.3, 0.04),
+    new THREE.MeshBasicMaterial({color: "#8194a8", transparent: true, opacity: 0.28}),
+  );
+  divider.position.set(0, 1.6, 0);
+  scene.add(divider);
+
+  return {
+    scene,
+    camera,
+    update: (time: number, progress = 0.2) => {
+      const reveal = smooth(progress);
+      // The unused core remains trapped and bright; the comparison mechanism gains motion
+      // as the narration reaches the contrast with incompetence.
+      core.rotation.y = Math.sin(time * 0.22) * 0.05;
+      core.scale.setScalar(1 + 0.035 * Math.sin(time * 1.8));
+      coreMaterial.emissiveIntensity = 1.15 + 0.25 * Math.sin(time * 1.8);
+      coreHalo.scale.setScalar(1 + 0.035 * Math.sin(time * 1.2));
+      gearA.rotation.z = time * (0.26 + reveal * 0.38);
+      gearB.rotation.z = -time * (0.42 + reveal * 0.55);
+      gearC.rotation.z = time * (0.52 + reveal * 0.62);
+      statusLight.material.emissiveIntensity = 0.6 + reveal * 1.2;
+      camera.position.x = 3.4 + Math.sin(time * 0.08) * 0.22;
+      camera.lookAt(0, 1.2, 0);
+    },
+  };
+}
+
 function makeTaskBreakdown(width: number, height: number): ConceptSceneBundle {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#101724");
@@ -443,7 +575,7 @@ export function makeConceptScene(
   const geoCount = Array.from(tokens).filter((token) => GEO_TERMS.has(token)).length;
   if (geoCount >= 2) return null;
 
-  if (tokens.has("guitar") || tokens.has("ukulele") || tokens.has("banjo") || tokens.has("fretboard")) {
+  if (tokens.has("inaction") && tokens.has("incompetence")) {\n    return makePotentialContrast(width, height);\n  }\n  if (tokens.has("guitar") || tokens.has("ukulele") || tokens.has("banjo") || tokens.has("fretboard")) {
     return makeGuitarPractice(width, height);
   }
   if (["complex", "attainable", "incompetence", "potential", "overwhelm", "overwhelming", "task"].some((token) => tokens.has(token))) {
