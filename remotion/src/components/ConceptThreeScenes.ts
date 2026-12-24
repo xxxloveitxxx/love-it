@@ -850,7 +850,7 @@ function makeVisualBlueprintScene(
     let x = sideX[data.side] ?? defaultX[index];
     if (occupied.has(Math.round(x * 10))) x = defaultX[index];
     occupied.add(Math.round(x * 10));
-    const y = data.kind === "guitar" ? 1.02 : 0.62, z = 0;
+    const y = data.kind === "guitar" ? 0.48 : 0.62, z = 0;
     const plinth = new THREE.Mesh(
       new THREE.CylinderGeometry(platformRadius * 0.93, platformRadius, 0.13, 48),
       new THREE.MeshStandardMaterial({color: "#263c4b", metalness: 0.35, roughness: 0.48}),
@@ -916,7 +916,9 @@ function makeVisualBlueprintScene(
         reveal.set(entry.id, show);
         const action = actions.find((item: any) => item.object === entry && clipTime >= Number(item.at) &&
           ["grow", "shrink", "pulse", "split", "move_forward", "rise", "rotate", "transform"].includes(item.action));
-        let scale = 0.94 * Math.max(0.01, show);
+        const baseScale = entry.data.kind === "guitar" ? 1.28
+          : entry.data.kind === "person" ? 1.16 : 1.08;
+        let scale = baseScale * Math.max(0.01, show);
         entry.group.position.set(entry.x, entry.y + (action?.action === "rise" ? smooth((clipTime - action.at) / 0.8) * 0.7 : 0),
           entry.z + (action?.action === "move_forward" ? smooth((clipTime - action.at) / 0.8) * 0.7 : 0));
         if (action?.action === "grow") scale *= 1 + 0.34 * smooth((clipTime - action.at) / 0.8);
