@@ -366,6 +366,11 @@ esac
 is_seconds() { [[ "$1" =~ ^[0-9]+([.][0-9]+)?$ ]]; }
 is_seconds "$START" && is_seconds "$END" || die "START and END must be seconds"
 DUR=$(awk -v a="$START" -v b="$END" 'BEGIN { printf "%.3f", b - a }')
+# Preserve original inputs before silence trimming rewrites SRC/START/DUR.
+INPUT_SOURCE="$SRC"
+INPUT_START="$START"
+INPUT_END="$END"
+INPUT_WORDS="$WORDS_JSON"
 awk -v d="$DUR" 'BEGIN { exit !(d > 0) }' || die "END must be greater than START"
 
 case "$EMPHASIS" in
@@ -1372,6 +1377,7 @@ if [[ -n "${TIMELINE_OUT:-}" ]]; then
 
     TIMELINE_OUT="$TIMELINE_OUT" CLIPS_DIR="$CLIPS_DIR" \
     MANIFEST="$timeline_manifest" PIPELINE_OUT="$CLIPS_DIR/pipeline.json" \
+    INPUT_SOURCE="$INPUT_SOURCE" INPUT_START="$INPUT_START" INPUT_END="$INPUT_END" INPUT_WORDS="$INPUT_WORDS" \
     SRC_PATH="$SRC" START="$START" DUR="$DUR" OUT_W="$OUT_W" OUT_H="$OUT_H" FPS="$FPS" \
     BOX_X="$BOX_X" BOX_Y="$BOX_Y" BOX_W="$BOX_W" BOX_H="$BOX_H" \
     CROP_W="$CROP_W" CROP_H="$CROP_H" CROP_Y="$CROP_Y" MAX_X="$MAX_X" \
