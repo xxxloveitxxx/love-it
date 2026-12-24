@@ -554,6 +554,8 @@ function makeStepJourney(width: number, height: number): ConceptSceneBundle {
 
 
 type BlueprintRuntimeObject = {
+  plinth: any;
+  halo: any;
   id: string;
   data: any;
   group: any;
@@ -947,7 +949,7 @@ function makeVisualBlueprintScene(
     group.traverse((child: any) => {
       if (child.isMesh && child.material) materials.push(child.material);
     });
-    objects.push({id: String(data.id), data, group, x, y, z, materials});
+    objects.push({id: String(data.id), data, group, x, y, z, materials, plinth, halo});
   });
 
   const byId = new Map(objects.map((entry) => [entry.id, entry]));
@@ -984,9 +986,14 @@ function makeVisualBlueprintScene(
     camera,
     update: (time: number, progress = 0.1, clipTime = 0) => {
       const reveal = new Map<string, number>();
+      const firstAt = objects.length
+        ? Math.min(...objects.map((entry) => Number(entry.data.at || 0)))
+        : Number.POSITIVE_INFINITY;
       objects.forEach((entry, index) => {
-        const elapsed = clipTime - Number(entry.data.at || 0);
-        const show = smooth(elapsed / 0.75);
+        const at = Number(entry.data.at || 0);
+        // The first object is present on frame one; later objects retain staggered reveals.
+        const show = at <= firstAt ? 1 : smooth((clipTime - at) / 0.75);
+        entry.plinth.visible = entry.halo.visible = show > 0.01;
         reveal.set(entry.id, show);
         const action = actions.find((item: any) => item.object === entry && clipTime >= Number(item.at) &&
           ["grow", "shrink", "pulse", "split", "move_forward", "rise", "rotate", "transform"].includes(item.action));
