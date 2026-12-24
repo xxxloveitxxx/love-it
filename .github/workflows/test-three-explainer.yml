@@ -37,7 +37,6 @@ jobs:
       EXPLAIN_LLM_TIMEOUT: "120"
       EXPLAIN_LLM_RETRIES: "2"
       EXPLAIN_FRAMES: "0"
-      EXPLAIN_RAW_OUT: explain.raw.json
       EXPLAIN_LLM_KEY: ${{ secrets.NVIDIA_API_KEY }}
       EXPLAIN_FALLBACK: rules
       GRAPHICS: "0"
@@ -188,6 +187,7 @@ jobs:
           set -euo pipefail
           SRC=source-clip.mp4 SRT=captions.srt WORDS_JSON=captions.words.json \
             START=0 END="$CLIP_DUR" DUR="$CLIP_DUR" \
+            EXPLAIN_RAW_OUT=explain.raw.json \
             EXPLAIN=1 EXPLAIN_MODE=auto EXPLAIN_LLM=1 EXPLAIN_OUT=explain.json \
             TRIM_SILENCE=1 MIN_PAUSE=0.4 AUTO_SHOTS=1 \
             GRAPHICS=0 RENDERER=both MUSIC=off SFX=off \
