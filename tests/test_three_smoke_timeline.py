@@ -11,7 +11,7 @@ from explainer_mode import choose_profile  # noqa: E402
 
 
 class ThreeSmokeTimelineTests(unittest.TestCase):
-    def test_smoke_timeline_contains_both_three_d_renderers(self):
+    def test_smoke_timeline_covers_map_blueprint_and_noir(self):
         script = ROOT / "scripts" / "build_three_smoke_timeline.py"
         with tempfile.TemporaryDirectory() as directory:
             voice = Path(directory) / "silence.wav"
@@ -23,7 +23,14 @@ class ThreeSmokeTimelineTests(unittest.TestCase):
             )
             timeline = json.loads(out.read_text(encoding="utf-8"))
         graphics = [segment["graphic"] for segment in timeline["segments"]]
-        self.assertEqual(graphics, ["map3d", "noir3d"])
+        self.assertEqual(graphics, ["map3d", "map3d", "noir3d"])
+        blueprint = timeline["segments"][1]["payload"]["visual_scene"]
+        self.assertEqual(
+            [item["kind"] for item in blueprint["objects"]],
+            ["molecule", "cell"],
+        )
+        self.assertEqual(blueprint["connections"][0]["relation"], "feeds")
+        self.assertEqual(blueprint["actions"][0]["action"], "activate")
         self.assertEqual(timeline["canvas"]["fps"], 30)
         self.assertEqual(timeline["explainer_profile"]["rendered"], "map3d")
 
