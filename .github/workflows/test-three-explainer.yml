@@ -33,7 +33,7 @@ jobs:
       EXPLAIN_MODE: auto
       EXPLAIN_LLM: "1"
       EXPLAIN_LLM_BASE_URL: https://integrate.api.nvidia.com/v1
-      EXPLAIN_LLM_MODEL: qwen/qwen4-35b-a3b
+      EXPLAIN_LLM_MODEL: nvidia/nemotron-3.5-super-vl-120b-a12b
       EXPLAIN_LLM_TIMEOUT: "120"
       EXPLAIN_LLM_RETRIES: "2"
       EXPLAIN_FRAMES: "3"
