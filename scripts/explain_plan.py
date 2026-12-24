@@ -817,10 +817,20 @@ def main() -> None:
     llm_status = "disabled" if not LLM_ENABLED else ("missing_key" if not KEY else "not_run")
     video_path = f("EXPLAIN_VIDEO", "")
     video_start = num(f("EXPLAIN_VIDEO_START", "0"), 0.0)
+    llm_returned_scene_count = None
+    llm_accepted_scene_count = 0
     if KEY and LLM_ENABLED and words:
         raw = ask(words, video_path, video_start)
         llm_status = "success" if raw is not None else "error"
+        llm_returned_scene_count = len(raw) if raw is not None else None
         spans = sanitize(raw or [], words)
+        llm_accepted_scene_count = len(spans)
+        raw_out = f("EXPLAIN_RAW_OUT", "")
+        if raw_out:
+            raw_path = Path(raw_out)
+            raw_path.parent.mkdir(parents=True, exist_ok=True)
+            with raw_path.open("w", encoding="utf-8") as raw_file:
+                json.dump({"status": llm_status, "spans": raw}, raw_file, indent=2)
         if raw is not None:
             print(f"explain: NVIDIA NIM returned {len(raw)} scenes; kept {len(spans)}",
                   file=sys.stderr)
@@ -874,6 +884,8 @@ def main() -> None:
         "llm_provider": "nvidia_nim" if URL.startswith("https://integrate.api.nvidia.com") else "openai_compatible",
         "llm_model": MODEL,
         "llm_input_mode": "transcript_only" if VIDEO_FRAMES == 0 else "transcript_and_frames",
+        "llm_returned_scene_count": llm_returned_scene_count,
+        "llm_accepted_scene_count": llm_accepted_scene_count,
         "visual_profile": visual_profile,
         "spans": spans,
     }
