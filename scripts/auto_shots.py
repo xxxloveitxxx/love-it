@@ -188,7 +188,7 @@ def piecewise(times, xs, t0, limit=70):
 
 
 
-def mouth_motion(gray, previous_gray, box):
+def mouth_motion(gray, previous_gray, box, scale):
     """Frame-to-frame activity in the mouth region of one detected face.
 
     YuNet confidence measures whether something looks like a face, not
@@ -198,7 +198,7 @@ def mouth_motion(gray, previous_gray, box):
     """
     if previous_gray is None:
         return 0.0
-    x, y, w, h = (int(round(v)) for v in box[:4])
+    x, y, w, h = (int(round(v * scale)) for v in box[:4])
     if w < 12 or h < 12:
         return 0.0
     # Mouth ROI: central 64% of the face, lower 38%.
@@ -213,8 +213,8 @@ def mouth_motion(gray, previous_gray, box):
     return float(cv2.absdiff(current, previous).mean())
 
 
-def add_mouth_activity(boxes, gray, previous_gray):
-    return [tuple(box) + (mouth_motion(gray, previous_gray, box),)
+def add_mouth_activity(boxes, gray, previous_gray, scale):
+    return [tuple(box) + (mouth_motion(gray, previous_gray, box, scale),)
             for box in boxes]
 
 def pick_subject(boxes, subject):
@@ -330,7 +330,7 @@ def main():
         else:
             boxes = [(x / scale, y / scale, w / scale, h / scale, 1.0)
                      for (x, y, w, h) in detect_faces(gray, cascades, min_size)]
-        boxes = add_mouth_activity(boxes, gray, previous_gray)
+        boxes = add_mouth_activity(boxes, gray, previous_gray, scale)
         previous_gray = gray
         if len(boxes) > 1:
             # A stray false positive on a bookshelf must not drag the framing
