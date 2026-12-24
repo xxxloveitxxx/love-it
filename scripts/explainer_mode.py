@@ -23,6 +23,8 @@ CONCEPT_TERMS = {
     "discipline", "effort", "focus", "focused", "goal", "habit", "improve",
     "learn", "learning", "master", "method", "practice", "process", "progress",
     "repeat", "routine", "skill", "skills", "system", "time", "work",
+    "guitar", "ukulele", "banjo", "instrument", "attainable",
+    "competence", "incompetence", "potential", "mastery",
 }
 
 NOIR_TERMS = {
