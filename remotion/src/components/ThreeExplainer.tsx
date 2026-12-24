@@ -371,32 +371,12 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
   const titleLines = Array.isArray(scene.title_lines) ? scene.title_lines : [title];
   const conceptText = [title, kicker, ...(Array.isArray(scene.steps) ? scene.steps.map((item: any) => item.text || "") : [])].join(" ").toLowerCase();
   const isConceptScene = Boolean(scene.visual_scene) || /inaction|incompetence|guitar|ukulele|banjo|fretboard|complex|attainable|task|potential/.test(conceptText);
-  const footer = scene.visual_scene
-    ? "SUBJECT // RELATIONSHIP // STATE CHANGE"
-    : /inaction|incompetence/.test(conceptText)
-    ? "POTENTIAL // INACTION // INCOMPETENCE"
-    : /guitar|ukulele|banjo|fretboard/.test(conceptText)
-      ? "STRINGS // PRACTICE // 20-HOUR TARGET"
-      : /complex|attainable|task|potential/.test(conceptText)
-        ? "COMPLEXITY // COMPONENTS // PROGRESSION"
-        : mode === "map3d" ? "3D JOURNEY // MILESTONES // OUTCOME" : "DOSSIER // EVIDENCE // TIMELINE";
   const beats = Array.isArray(scene.steps) ? scene.steps : Array.isArray(scene.nodes) ? scene.nodes : [];
   const visibleBeats = beats.filter((beat: any, index: number) => {
     const at = Number(beat.at);
     return Number.isFinite(at) && at > 0 ? localTime >= at : frame / fps >= (index + 1) * 0.8;
   });
   const labels = visibleBeats.map((beat: any) => String(beat.text || "")).filter(Boolean).slice(-3);
-  const connectionEvidence = new Set(
-    (scene.visual_scene?.connections || [])
-      .map((link: any) => String(link.evidence || link.relation || "").trim().toLowerCase())
-      .filter(Boolean),
-  );
-  // The relationship line already presents its evidence. Do not repeat the
-  // same transcript phrase as a second action chip; the 3D action still runs.
-  const visibleActions = (scene.visual_scene?.actions || []).filter((action: any) => {
-    const evidence = String(action.evidence || action.action || "").trim().toLowerCase();
-    return evidence && !connectionEvidence.has(evidence);
-  });
   const progress = beats.length ? Math.max(0.08, visibleBeats.length / beats.length) : clamp01(frame / fps / Math.max(1, (scene.duration || 6)));
 
   return (
@@ -419,48 +399,7 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
           ))}
         </div>
       ) : null}
-      {Array.isArray(scene.visual_scene?.objects) && scene.visual_scene.objects.length > 0 ? (
-        <div style={{position: "absolute", left: 72, right: 72, bottom: 365, display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 12}}>
-          {scene.visual_scene.objects.map((object: any) => (
-            <div key={object.id} style={{
-              padding: "8px 14px", borderRadius: 5,
-              border: "1px solid rgba(225,198,139,.42)",
-              background: "rgba(7,18,28,.72)", color: "#f4e8cb",
-              fontFamily: "Inter", fontSize: 20, fontWeight: 700,
-              letterSpacing: 1.2, textTransform: "uppercase",
-            }}>{String(object.label || "").slice(0, 26)}</div>
-          ))}
-        </div>
-      ) : null}
-      {Array.isArray(scene.visual_scene?.connections) && scene.visual_scene.connections.length > 0 ? (
-        <div style={{position: "absolute", left: 72, right: 72, bottom: 285, display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 10}}>
-          {scene.visual_scene.connections.map((link: any, index: number) => (
-            <div key={"link-" + index} style={{
-              padding: "7px 12px", borderRadius: 4,
-              border: "1px solid rgba(105,198,191,.45)",
-              background: "rgba(5,26,34,.78)", color: "#d5f0e9",
-              fontFamily: "Inter", fontSize: 19, fontWeight: 650,
-              letterSpacing: 0.4,
-            }}>{String(link.evidence || link.relation || "").slice(0, 52).toUpperCase()}</div>
-          ))}
-        </div>
-      ) : null}
-      {visibleActions.length > 0 ? (
-        <div style={{position: "absolute", left: 72, right: 72, bottom: 220, display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 10}}>
-          {visibleActions.map((action: any, index: number) => (
-            <div key={"action-" + index} style={{
-              padding: "6px 11px", borderRadius: 4,
-              border: "1px solid rgba(224,148,111,.45)",
-              background: "rgba(38,18,17,.74)", color: "#f2d1b3",
-              fontFamily: "Inter", fontSize: 17, fontWeight: 650,
-              letterSpacing: 0.35,
-            }}>{String(action.evidence || action.action || "").slice(0, 52).toUpperCase()}</div>
-          ))}
-        </div>
-      ) : null}
-      <div style={{position: "absolute", left: 72, bottom: 155, color: "rgba(235,241,241,.74)", fontFamily: "monospace", fontSize: 17, letterSpacing: 2.5}}>
-        {footer}
-      </div>
+
     </div>
   );
 };
