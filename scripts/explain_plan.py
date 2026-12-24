@@ -338,7 +338,6 @@ def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float
     if latest_object_at < start:
         return None
     for index, item in enumerate(raw_objects):
-            continue
         object_id = re.sub(r"[^a-z0-9_]", "", str(item.get("id", "")).lower())[:18]
         kind = str(item.get("kind", "")).lower()
         label = clean(item.get("label", ""))[:MAX_TEXT].strip()
