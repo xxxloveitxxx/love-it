@@ -971,9 +971,6 @@ export function makeConceptScene(
   sceneData: Record<string, any>,
   treatment = "cinematic",
 ): ConceptSceneBundle | null {
-  if (sceneData.visual_scene) {
-    return makeVisualBlueprintScene(width, height, sceneData, treatment);
-  }
   const parts = [
     sceneData.title || "",
     sceneData.kicker || "",
@@ -994,8 +991,17 @@ export function makeConceptScene(
   if (tokens.has("guitar") || tokens.has("ukulele") || tokens.has("banjo") || tokens.has("fretboard")) {
     return makeGuitarPractice(width, height);
   }
-  if (["complex", "attainable", "incompetence", "potential", "overwhelm", "overwhelming", "task"].some((token) => tokens.has(token))) {
+  if (["complex", "attainable", "incompetence", "potential", "overwhelm", "overwhelming", "task",
+    "competence", "skill", "learning", "learn", "mastery"].some((token) => tokens.has(token))) {
     return makeTaskBreakdown(width, height);
+  }
+  // Prefer a purpose-built subject scene over a generic LLM-authored object
+  // graph when the narration names a subject with a dedicated visual treatment.
+  if (tokens.has("guitar") || tokens.has("ukulele") || tokens.has("banjo") || tokens.has("fretboard")) {
+    return makeGuitarPractice(width, height);
+  }
+  if (sceneData.visual_scene) {
+    return makeVisualBlueprintScene(width, height, sceneData, treatment);
   }
   if (sceneData.semantic_type === "flow" || sceneData.semantic_type === "tree") {
     return makeStepJourney(width, height);
