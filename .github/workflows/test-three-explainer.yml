@@ -37,6 +37,7 @@ jobs:
       EXPLAIN_LLM_TIMEOUT: "120"
       EXPLAIN_LLM_RETRIES: "2"
       EXPLAIN_FRAMES: "0"
+      EXPLAIN_RAW_OUT: explain.raw.json
       EXPLAIN_LLM_KEY: ${{ secrets.NVIDIA_API_KEY }}
       EXPLAIN_FALLBACK: rules
       GRAPHICS: "0"
@@ -331,6 +332,7 @@ jobs:
             three-smoke.mp4
             timeline.json
             explain.json
+            explain.raw.json
             captions.srt
             qa/
           if-no-files-found: warn
