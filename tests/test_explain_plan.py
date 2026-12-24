@@ -435,6 +435,101 @@ class ExplainerFallbackTests(unittest.TestCase):
         self.assertIn("no_grounded_relationship_or_state_change",
                       diagnostics[0]["reasons"])
 
+
+    def test_model_vehicle_scene_reconstructs_evidence_from_transcript_words(self):
+        words = [
+            {"w": "tornado", "s": 28.20, "e": 28.48},
+            {"w": "in", "s": 28.48, "e": 28.70},
+            {"w": "Dallas,", "s": 28.70, "e": 29.00},
+            {"w": "you", "s": 30.50, "e": 30.56},
+            {"w": "had", "s": 30.56, "e": 30.72},
+            {"w": "semi-truck", "s": 30.72, "e": 31.28},
+            {"w": "trailers", "s": 31.28, "e": 31.56},
+            {"w": "flying", "s": 31.56, "e": 31.82},
+            {"w": "in", "s": 31.82, "e": 32.06},
+            {"w": "the", "s": 32.06, "e": 32.16},
+            {"w": "air.", "s": 32.16, "e": 32.32},
+            {"w": "That's", "s": 33.18, "e": 33.46},
+            {"w": "hard", "s": 33.46, "e": 33.72},
+            {"w": "to", "s": 33.72, "e": 33.92},
+            {"w": "describe.", "s": 33.92, "e": 34.50},
+        ]
+        raw = [{
+            "start": 24.9, "end": 31.8,
+            "scene": {
+                "type": "model", "title": "Trailer flies in the air",
+                "kicker": "THE CLAIM",
+                "visual_scene": {
+                    "objects": [
+                        {"id": "trailer", "kind": "box", "label": "semi-truck trailer",
+                         "side": "left", "at": 26.0},
+                        {"id": "air", "kind": "sphere", "label": "air",
+                         "side": "right", "at": 27.3},
+                    ],
+                    "connections": [{
+                        "from": "trailer", "to": "air", "relation": "moves_to",
+                        "evidence": "flew up in the air",
+                    }],
+                    "actions": [{
+                        "at": 31.9, "target": "trailer", "action": "move_forward",
+                        "evidence": "flew up in the air",
+                    }],
+                },
+                "steps": [
+                    {"at": 26.0, "icon": "truck", "text": "semi-truck trailer"},
+                    {"at": 31.9, "icon": "arrow", "text": "flew up in the air"},
+                ],
+            },
+        }]
+        plan = ep.sanitize(raw, words)
+        self.assertEqual(len(plan), 1)
+        span = plan[0]
+        visual = span["scene"]["visual_scene"]
+        by_id = {item["id"]: item for item in visual["objects"]}
+        self.assertEqual(by_id["trailer"]["kind"], "trailer")
+        self.assertEqual(by_id["air"]["kind"], "wind")
+        self.assertAlmostEqual(by_id["trailer"]["at"], 30.72, places=2)
+        self.assertAlmostEqual(by_id["air"]["at"], 32.16, places=2)
+        self.assertGreaterEqual(span["end"], 33.2)
+        self.assertIn("semi-truck trailers flying in the air",
+                      visual["connections"][0]["evidence"].lower())
+        self.assertIn("semi-truck trailers flying in the air",
+                      visual["actions"][0]["evidence"].lower())
+        self.assertAlmostEqual(visual["actions"][0]["at"], 31.56, places=2)
+
+    def test_generic_vehicle_motion_fallback_builds_tornado_trailer_air_scene(self):
+        words = [
+            {"w": "the", "s": 27.90, "e": 28.05},
+            {"w": "tornado", "s": 28.20, "e": 28.48},
+            {"w": "in", "s": 28.48, "e": 28.70},
+            {"w": "Dallas", "s": 28.70, "e": 29.00},
+            {"w": "you", "s": 30.50, "e": 30.56},
+            {"w": "had", "s": 30.56, "e": 30.72},
+            {"w": "semi-truck", "s": 30.72, "e": 31.28},
+            {"w": "trailers", "s": 31.28, "e": 31.56},
+            {"w": "flying", "s": 31.56, "e": 31.82},
+            {"w": "in", "s": 31.82, "e": 32.06},
+            {"w": "the", "s": 32.06, "e": 32.16},
+            {"w": "air", "s": 32.16, "e": 32.32},
+            {"w": "that's", "s": 33.18, "e": 33.46},
+            {"w": "hard", "s": 33.46, "e": 33.72},
+            {"w": "to", "s": 33.72, "e": 33.92},
+            {"w": "describe", "s": 33.92, "e": 34.50},
+        ]
+        raw = ep.fallback_scenes(words)
+        self.assertEqual(len(raw), 1)
+        plan = ep.sanitize(raw, words)
+        self.assertEqual(len(plan), 1)
+        visual = plan[0]["scene"]["visual_scene"]
+        by_id = {item["id"]: item for item in visual["objects"]}
+        self.assertEqual({item["kind"] for item in visual["objects"]},
+                         {"tornado", "trailer", "wind"})
+        self.assertTrue(visual["connections"])
+        self.assertTrue(visual["actions"])
+        moving_object = by_id[visual["actions"][0]["target"]]
+        self.assertEqual(moving_object["kind"], "trailer")
+        self.assertEqual(visual["actions"][0]["action"], "rise")
+
     def test_generic_fallback_builds_a_sleep_light_melatonin_3d_explanation(self):
         transcript = (
             "A lot of bright light early in the day helps. But bright light after "
