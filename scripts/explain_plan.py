@@ -1130,6 +1130,10 @@ GENERIC_ENTITY_ALIASES = [
     (("atom",), "atom"), (("plant",), "plant"), (("tree",), "tree"),
     (("car",), "car"), (("house",), "house"), (("building",), "building"),
     (("bottle",), "bottle"), (("money",), "coin"), (("coin",), "coin"),
+    (("semitruck", "trailer"), "trailer"), (("truck",), "truck"),
+    (("trailer",), "trailer"), (("tornado",), "tornado"),
+    (("air",), "wind"), (("wind",), "wind"),
+    (("aircraft",), "aircraft"), (("airplane",), "aircraft"), (("plane",), "aircraft"),
     (("guy",), "person"), (("person",), "person"), (("people",), "person"),
     (("decade",), "clock"),
 ]
@@ -1151,6 +1155,19 @@ GENERIC_RELATION_CUES = {
     "change": ("transforms", "transform"), "changes": ("transforms", "transform"),
     "learn": ("supports", "activate"), "learns": ("supports", "activate"),
     "learned": ("supports", "activate"),
+    # Explicit physical motion. The moving entity is the object before the verb
+    # ("trailers flying in the air"), while the target names the destination.
+    "fly": ("moves_to", "rise", "source"), "flies": ("moves_to", "rise", "source"),
+    "flying": ("moves_to", "rise", "source"), "flew": ("moves_to", "rise", "source"),
+    "flown": ("moves_to", "rise", "source"),
+    "lift": ("moves_to", "rise", "source"), "lifts": ("moves_to", "rise", "source"),
+    "lifting": ("moves_to", "rise", "source"), "lifted": ("moves_to", "rise", "source"),
+    "fall": ("moves_to", "fall", "source"), "falls": ("moves_to", "fall", "source"),
+    "falling": ("moves_to", "fall", "source"), "fell": ("moves_to", "fall", "source"),
+    "fallen": ("moves_to", "fall", "source"),
+    "blow": ("moves_to", "move_forward", "source"), "blows": ("moves_to", "move_forward", "source"),
+    "blowing": ("moves_to", "move_forward", "source"), "blew": ("moves_to", "move_forward", "source"),
+    "blown": ("moves_to", "move_forward", "source"),
 }
 
 
@@ -1202,13 +1219,14 @@ def generic_model_fallback(words: list[dict]) -> list[dict]:
         target = min(right, key=lambda item: item["start_i"])
         if source is target or source["label"].lower() == target["label"].lower():
             continue
-        edges.append((index, source, target, cue[0], cue[1]))
+        action_target = cue[2] if len(cue) > 2 else "target"
+        edges.append((index, source, target, cue[0], cue[1], action_target))
     if not edges:
         return []
 
     edges.sort(key=lambda item: (item[0], item[0] - item[1]["end_i"] +
                                  item[2]["start_i"] - item[0]))
-    cue_i, source, target, relation, action = edges[0]
+    cue_i, source, target, relation, action, action_target = edges[0]
     effects = []
     for index, token in enumerate(tokens):
         if token not in {"difficult", "hard", "impossible"}:
@@ -1224,6 +1242,17 @@ def generic_model_fallback(words: list[dict]) -> list[dict]:
                 break
 
     chosen = [source, target]
+    # Add a nearby named physical context (for example, a tornado immediately
+    # preceding flying trailers) without inventing a new relationship.
+    context_candidates = [
+        mention for mention in mentions
+        if mention not in chosen and mention["end_i"] < source["start_i"]
+        and source["start_i"] - mention["end_i"] <= 14
+        and float(words[source["start_i"]]["s"]) - float(words[mention["end_i"]]["e"]) <= 4.2
+        and mention["kind"] in {"tornado", "truck", "trailer", "aircraft"}
+    ]
+    if context_candidates and len(chosen) < MAX_MODEL_OBJECTS:
+        chosen.append(max(context_candidates, key=lambda item: item["end_i"]))
     for _, mention, _ in effects:
         if mention not in chosen and len(chosen) < MAX_MODEL_OBJECTS:
             chosen.append(mention)
@@ -1257,9 +1286,12 @@ def generic_model_fallback(words: list[dict]) -> list[dict]:
         "from": source_id, "to": target_id, "relation": relation,
         "evidence": spoken_phrase(words, source["start_i"], target["end_i"]),
     }]
+    action_mention = source if action_target == "source" else target
+    action_id = id_for[(action_mention["start_i"], action_mention["kind"], action_mention["label"])]
+    event_evidence = spoken_phrase(words, source["start_i"], target["end_i"])
     actions = [{
-        "at": float(words[cue_i]["s"]), "target": target_id, "action": action,
-        "evidence": spoken_phrase(words, cue_i, target["end_i"]),
+        "at": float(words[cue_i]["s"]), "target": action_id, "action": action,
+        "evidence": event_evidence,
     }]
     for make_i, mention, evidence in effects:
         key = (mention["start_i"], mention["kind"], mention["label"])
@@ -1272,7 +1304,12 @@ def generic_model_fallback(words: list[dict]) -> list[dict]:
         "start": round(start, 2), "end": round(end, 2),
         "scene": {
             "type": "model",
-            "title": f"{source['label']} and {target['label']}"[:MAX_TITLE],
+            "title": (
+                "Tornado and flying trailers"
+                if any(item["kind"] == "tornado" for item in chosen)
+                and source["kind"] == "trailer"
+                else f"{source['label']} and {target['label']}"
+            )[:MAX_TITLE],
             "kicker": "THE MECHANISM",
             "visual_scene": {
                 "objects": objects, "connections": connections, "actions": actions,
