@@ -47,7 +47,7 @@ class RepairRetryTests(unittest.TestCase):
     def test_repair_retry_can_recover_a_valid_scene(self):
         bad = [{"start": 1, "end": 5, "scene": {"type": "not-a-supported-scene"}}]
         good = [{
-            "start": 1, "end": 4.5,
+            "start": 0.5, "end": 4.4,
             "scene": {
                 "type": "flow",
                 "title": "The spoken sequence",
