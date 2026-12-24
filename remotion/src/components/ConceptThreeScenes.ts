@@ -3,7 +3,7 @@ import * as THREE from "three";
 export type ConceptSceneBundle = {
   scene: any;
   camera: any;
-  update: (time: number, progress?: number) => void;
+  update: (time: number, progress?: number, clipTime?: number) => void;
 };
 
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
@@ -552,6 +552,339 @@ function makeStepJourney(width: number, height: number): ConceptSceneBundle {
   };
 }
 
+
+type BlueprintRuntimeObject = {
+  id: string;
+  data: any;
+  group: THREE.Group;
+  x: number;
+  y: number;
+  z: number;
+  materials: any[];
+};
+
+const BLUEPRINT_COLORS: Record<string, string> = {
+  teal: "#52c6c2", blue: "#5489c4", amber: "#e7b66b",
+  coral: "#df7968", silver: "#b9c7cf", white: "#f0eee6",
+  green: "#76b88b", red: "#d9574c",
+};
+
+function makeBlueprintAsset(kind: string, customParts: any[] = []): THREE.Group {
+  const root = new THREE.Group();
+  const material = (color: string, metalness = 0.22, roughness = 0.42) =>
+    new THREE.MeshStandardMaterial({
+      color, metalness, roughness,
+      emissive: color, emissiveIntensity: 0.035,
+    });
+  const add = (
+    geometry: THREE.BufferGeometry,
+    color: string,
+    position: [number, number, number] = [0, 0, 0],
+    scale: [number, number, number] = [1, 1, 1],
+    rotation: [number, number, number] = [0, 0, 0],
+  ) => {
+    const mesh = new THREE.Mesh(geometry, material(color));
+    mesh.position.set(...position);
+    mesh.scale.set(...scale);
+    mesh.rotation.set(...rotation);
+    root.add(mesh);
+    return mesh;
+  };
+  const box = (color: string, p: [number, number, number], s: [number, number, number], r: [number, number, number] = [0, 0, 0]) =>
+    add(new THREE.BoxGeometry(1, 1, 1), color, p, s, r);
+  const sphere = (color: string, p: [number, number, number], s: [number, number, number]) =>
+    add(new THREE.SphereGeometry(1, 24, 18), color, p, s);
+  const cylinder = (color: string, p: [number, number, number], s: [number, number, number], r: [number, number, number] = [0, 0, 0]) =>
+    add(new THREE.CylinderGeometry(0.5, 0.5, 1, 28), color, p, s, r);
+  const cone = (color: string, p: [number, number, number], s: [number, number, number], r: [number, number, number] = [0, 0, 0]) =>
+    add(new THREE.ConeGeometry(0.5, 1, 28), color, p, s, r);
+  const torus = (color: string, p: [number, number, number], s: [number, number, number] = [1, 1, 1], r: [number, number, number] = [0, 0, 0]) =>
+    add(new THREE.TorusGeometry(0.5, 0.045, 10, 48), color, p, s, r);
+
+  switch (kind) {
+    case "phone":
+      box("#293849", [0, 0, 0], [1.18, 2.15, 0.17]);
+      box("#102b3b", [0, 0.02, 0.095], [1.02, 1.88, 0.025]);
+      box("#74c8c7", [0, 0.58, 0.115], [0.72, 0.055, 0.02]);
+      box("#4c90b9", [0, 0.34, 0.115], [0.58, 0.045, 0.02]);
+      sphere("#d7e5e8", [0, -0.82, 0.12], [0.07, 0.07, 0.025]);
+      break;
+    case "laptop":
+      box("#aab9c2", [0, -0.35, 0], [2.3, 0.13, 1.5]);
+      box("#263847", [0, 0.48, -0.62], [2.16, 1.55, 0.12], [-0.12, 0, 0]);
+      box("#24627a", [0, 0.49, -0.545], [1.92, 1.3, 0.018], [-0.12, 0, 0]);
+      box("#d1d9d7", [0, -0.265, 0.05], [0.75, 0.025, 0.54]);
+      break;
+    case "book":
+      box("#6e3e35", [0, 0, 0], [1.65, 0.18, 2.1]);
+      box("#e7ddc7", [0.03, 0.105, 0], [1.5, 0.045, 1.95]);
+      box("#9d5546", [-0.81, 0, 0], [0.09, 0.23, 2.1]);
+      for (let i = 0; i < 4; i += 1) box("#9a9d98", [0.05, 0.14, -0.62 + i * 0.37], [0.95 - i * 0.1, 0.012, 0.025]);
+      break;
+    case "car":
+      box("#477e96", [0, 0.03, 0], [2.6, 0.62, 1.15]);
+      box("#86b5c0", [0, 0.55, -0.08], [1.35, 0.62, 0.92]);
+      box("#203d50", [0, 0.55, 0.405], [1.1, 0.42, 0.025]);
+      for (const x of [-0.82, 0.82]) for (const z of [-0.43, 0.43]) {
+        cylinder("#151e27", [x, -0.34, z], [0.55, 0.17, 0.55], [0, 0, Math.PI / 2]);
+        cylinder("#9cabb0", [x, -0.34, z + 0.015], [0.23, 0.18, 0.23], [0, 0, Math.PI / 2]);
+      }
+      break;
+    case "house":
+      box("#c18e66", [0, 0, 0], [1.8, 1.45, 1.45]);
+      cone("#813f38", [0, 1.02, 0], [1.55, 1.25, 1.3]);
+      box("#24495a", [0, -0.05, 0.74], [0.42, 0.82, 0.045]);
+      box("#f1cf8b", [-0.55, 0.35, 0.75], [0.34, 0.34, 0.04]);
+      box("#f1cf8b", [0.55, 0.35, 0.75], [0.34, 0.34, 0.04]);
+      break;
+    case "building":
+      box("#728b99", [0, 0.15, 0], [1.55, 2.35, 1.35]);
+      for (let row = 0; row < 4; row += 1) for (let col = 0; col < 3; col += 1) {
+        box("#f0c77b", [-0.48 + col * 0.48, -0.68 + row * 0.5, 0.69], [0.22, 0.25, 0.025]);
+      }
+      break;
+    case "tree":
+      cylinder("#85583d", [0, -0.05, 0], [0.32, 1.5, 0.32]);
+      cone("#4e9b79", [0, 0.82, 0], [1.65, 1.65, 1.5]);
+      cone("#70ad83", [0, 1.48, 0], [1.22, 1.45, 1.14]);
+      break;
+    case "plant":
+      cylinder("#b86f52", [0, -0.6, 0], [1.0, 0.62, 1.0]);
+      cylinder("#55a17b", [0, 0.12, 0], [0.12, 1.55, 0.12]);
+      sphere("#63b787", [-0.48, 0.42, 0], [0.62, 0.18, 0.3]);
+      sphere("#78c793", [0.48, 0.78, 0], [0.62, 0.18, 0.3]);
+      sphere("#4f9f7c", [-0.32, 1.1, 0], [0.5, 0.16, 0.25]);
+      break;
+    case "brain":
+      sphere("#d58d88", [-0.42, 0.15, 0], [0.68, 0.82, 0.56]);
+      sphere("#e3a19a", [0.42, 0.15, 0], [0.68, 0.82, 0.56]);
+      sphere("#b97878", [0, -0.58, -0.04], [0.33, 0.42, 0.32]);
+      for (let i = 0; i < 3; i += 1) torus("#f0c1ae", [-0.47 + i * 0.47, 0.2, 0.48], [0.22, 0.34, 0.18], [0, 0, i % 2 ? -0.5 : 0.5]);
+      break;
+    case "cell":
+      sphere("#77b7ae", [0, 0, 0], [1.2, 1.15, 0.9]);
+      sphere("#c77b87", [0.12, 0.08, 0.5], [0.43, 0.42, 0.3]);
+      for (let i = 0; i < 8; i += 1) {
+        const angle = i * Math.PI / 4;
+        sphere("#e8c47f", [Math.cos(angle) * 0.72, Math.sin(angle) * 0.62, 0.43], [0.11, 0.11, 0.11]);
+      }
+      break;
+    case "molecule":
+      sphere("#d18b68", [0, 0, 0], [0.45, 0.45, 0.45]);
+      for (let i = 0; i < 4; i += 1) {
+        const angle = i * Math.PI / 2;
+        const x = Math.cos(angle) * 0.9, y = Math.sin(angle) * 0.9;
+        cylinder("#b5c5ca", [x * 0.48, y * 0.48, 0], [0.72, 0.09, 0.09], [0, 0, angle]);
+        sphere(i % 2 ? "#65a9c1" : "#d9b36d", [x, y, 0], [0.3, 0.3, 0.3]);
+      }
+      break;
+    case "atom":
+      sphere("#e4b76f", [0, 0, 0], [0.48, 0.48, 0.48]);
+      torus("#68a9c3", [0, 0, 0], [1.65, 0.72, 1], [0.2, 0, 0.6]);
+      torus("#68a9c3", [0, 0, 0], [1.65, 0.72, 1], [-0.2, 0, -0.6]);
+      sphere("#dce8e8", [0.85, 0.05, 0], [0.15, 0.15, 0.15]);
+      sphere("#dce8e8", [-0.85, -0.05, 0], [0.15, 0.15, 0.15]);
+      break;
+    case "coin":
+      cylinder("#c89a4f", [0, 0, 0], [1.55, 0.19, 1.55], [Math.PI / 2, 0, 0]);
+      torus("#f0cf85", [0, 0, 0.12], [1.15, 1.15, 1], [0, 0, 0]);
+      sphere("#efd18c", [0, 0, 0.1], [0.24, 0.24, 0.07]);
+      break;
+    case "rocket":
+      cylinder("#c6d0d0", [0, 0, 0], [0.72, 1.8, 0.72]);
+      cone("#d87860", [0, 1.0, 0], [0.72, 0.85, 0.72]);
+      cone("#e9b66c", [0, -1.05, 0], [0.36, 0.75, 0.36], [Math.PI, 0, 0]);
+      for (const side of [-1, 1]) box("#d87860", [side * 0.53, -0.55, 0], [0.42, 0.72, 0.12], [0, 0, side * -0.28]);
+      sphere("#4c95ae", [0, 0.14, 0.37], [0.2, 0.2, 0.08]);
+      break;
+    case "guitar":
+      sphere("#995737", [0, -0.58, 0], [0.92, 1.15, 0.28]);
+      box("#493329", [0, 1.0, 0], [0.34, 2.35, 0.15]);
+      box("#68442e", [0, 2.28, 0], [0.58, 0.55, 0.16]);
+      for (let i = 0; i < 6; i += 1) box("#d8dfe0", [-0.12 + i * 0.048, 0.15, 0.16], [0.014, 3.55, 0.012]);
+      break;
+    case "globe":
+      sphere("#2e7e9b", [0, 0, 0], [1.15, 1.15, 1.15]);
+      torus("#e1c68c", [0, 0, 0], [1.5, 1.5, 1], [Math.PI / 2.8, 0, 0.24]);
+      torus("#d5e2e5", [0, 0, 0], [1.48, 1.48, 1], [0, 0, 0]);
+      break;
+    case "bottle":
+      cylinder("#5ca6a0", [0, -0.12, 0], [0.9, 1.45, 0.9]);
+      cylinder("#5ca6a0", [0, 0.78, 0], [0.38, 0.48, 0.38]);
+      cylinder("#d8c49c", [0, 1.08, 0], [0.42, 0.16, 0.42]);
+      break;
+    case "battery":
+      cylinder("#587c8c", [0, 0, 0], [1.05, 1.75, 1.05]);
+      cylinder("#d6b56f", [0, 0.95, 0], [0.34, 0.18, 0.34]);
+      for (let i = 0; i < 3; i += 1) box("#8fc5a7", [0, -0.45 + i * 0.42, 0.54], [0.68, 0.18, 0.05]);
+      break;
+    case "gear":
+      root.add(makeGear(0.95, "#65aeb0"));
+      break;
+    case "custom":
+      customParts.forEach((part) => {
+        const color = BLUEPRINT_COLORS[part.color] || BLUEPRINT_COLORS.teal;
+        const position = part.position as [number, number, number];
+        const scale = part.scale as [number, number, number];
+        switch (part.shape) {
+          case "sphere": add(new THREE.SphereGeometry(1, 20, 14), color, position, scale); break;
+          case "cylinder": add(new THREE.CylinderGeometry(0.5, 0.5, 1, 24), color, position, scale); break;
+          case "cone": add(new THREE.ConeGeometry(0.5, 1, 24), color, position, scale); break;
+          case "torus": add(new THREE.TorusGeometry(0.5, 0.09, 10, 32), color, position, scale); break;
+          default: add(new THREE.BoxGeometry(1, 1, 1), color, position, scale);
+        }
+      });
+      break;
+    default:
+      if (kind === "sphere") sphere("#62aab0", [0, 0, 0], [1, 1, 1]);
+      else if (kind === "cylinder") cylinder("#7096a6", [0, 0, 0], [1, 1.5, 1]);
+      else if (kind === "cone") cone("#c59c68", [0, 0, 0], [1.2, 1.8, 1.2]);
+      else if (kind === "ring") torus("#d3b36f", [0, 0, 0], [1.55, 1.55, 1]);
+      else box("#638d9a", [0, 0, 0], [1.35, 1.35, 1.35]);
+  }
+  return root;
+}
+
+function makeVisualBlueprintScene(
+  width: number,
+  height: number,
+  sceneData: Record<string, any>,
+  treatment: string,
+): ConceptSceneBundle {
+  const noir = treatment === "noir";
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(noir ? "#0b111c" : "#101c29");
+  scene.fog = new THREE.FogExp2(scene.background as any, 0.026);
+  const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
+  camera.position.set(0.4, 6.8, 17.2);
+  camera.lookAt(0, 0.8, 0);
+  addLighting(scene, noir);
+
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(34, 34),
+    new THREE.MeshStandardMaterial({color: noir ? "#121c2b" : "#172938", roughness: 0.92}),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.22;
+  scene.add(floor);
+  const grid = new THREE.GridHelper(26, 26, noir ? "#4d3941" : "#365567", "#1c3545");
+  grid.position.y = -0.2;
+  (Array.isArray(grid.material) ? grid.material : [grid.material]).forEach((mat: any) => {
+    mat.transparent = true;
+    mat.opacity = 0.16;
+  });
+  scene.add(grid);
+
+  const visual = sceneData.visual_scene || {};
+  const objects: BlueprintRuntimeObject[] = [];
+  const occupied = new Set<number>();
+  const defaultX = [-3.35, -1.1, 1.1, 3.35];
+  const sideX: Record<string, number> = {left: -3.25, center: 0, right: 3.25};
+  (visual.objects || []).slice(0, 4).forEach((data: any, index: number) => {
+    let x = sideX[data.side] ?? defaultX[index];
+    if (occupied.has(Math.round(x * 10))) x = defaultX[index];
+    occupied.add(Math.round(x * 10));
+    const y = 0.62, z = 0;
+    const plinth = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.28, 1.38, 0.13, 48),
+      new THREE.MeshStandardMaterial({color: "#263c4b", metalness: 0.35, roughness: 0.48}),
+    );
+    plinth.position.set(x, -0.08, z);
+    scene.add(plinth);
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(1.18, 0.022, 8, 64),
+      new THREE.MeshBasicMaterial({color: noir ? "#d4775f" : "#d4b36f", transparent: true, opacity: 0.48}),
+    );
+    halo.rotation.x = Math.PI / 2;
+    halo.position.set(x, 0.015, z);
+    scene.add(halo);
+
+    const group = makeBlueprintAsset(String(data.kind || "box"), data.parts || []);
+    group.position.set(x, y, z);
+    group.scale.setScalar(0.01);
+    scene.add(group);
+    const materials: any[] = [];
+    group.traverse((child: any) => {
+      if (child.isMesh && child.material) materials.push(child.material);
+    });
+    objects.push({id: String(data.id), data, group, x, y, z, materials});
+  });
+
+  const byId = new Map(objects.map((entry) => [entry.id, entry]));
+  const connections = (visual.connections || []).map((link: any) => {
+    const from = byId.get(String(link.from)), to = byId.get(String(link.to));
+    if (!from || !to) return null;
+    const start = new THREE.Vector3(from.x, 1.05, 0);
+    const finish = new THREE.Vector3(to.x, 1.05, 0);
+    const midpoint = start.clone().lerp(finish, 0.5).add(new THREE.Vector3(0, 1.05, -0.25));
+    const curve = new THREE.CatmullRomCurve3([start, midpoint, finish]);
+    const color = link.relation === "blocks" ? "#d76a5e"
+      : link.relation === "compares" ? "#c5b6a0"
+        : noir ? "#e08764" : "#e2bd73";
+    const line = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 48, 0.034, 8, false),
+      new THREE.MeshStandardMaterial({color, emissive: color, emissiveIntensity: 0.48,
+        transparent: true, opacity: 0.72}),
+    );
+    scene.add(line);
+    const marker = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 14, 10),
+      new THREE.MeshBasicMaterial({color}),
+    );
+    scene.add(marker);
+    return {from, to, curve, line, marker};
+  }).filter(Boolean) as Array<any>;
+
+  const actions = (visual.actions || []).map((action: any) => ({
+    ...action, object: byId.get(String(action.target)),
+  })).filter((action: any) => action.object);
+
+  return {
+    scene,
+    camera,
+    update: (time: number, progress = 0.1, clipTime = 0) => {
+      const reveal = new Map<string, number>();
+      objects.forEach((entry, index) => {
+        const elapsed = clipTime - Number(entry.data.at || 0);
+        const show = smooth(elapsed / 0.75);
+        reveal.set(entry.id, show);
+        const action = actions.find((item: any) => item.object === entry && clipTime >= Number(item.at) &&
+          ["grow", "shrink", "pulse", "split", "move_forward", "rise", "rotate", "transform"].includes(item.action));
+        let scale = 0.94 * Math.max(0.01, show);
+        entry.group.position.set(entry.x, entry.y + (action?.action === "rise" ? smooth((clipTime - action.at) / 0.8) * 0.7 : 0),
+          entry.z + (action?.action === "move_forward" ? smooth((clipTime - action.at) / 0.8) * 0.7 : 0));
+        if (action?.action === "grow") scale *= 1 + 0.34 * smooth((clipTime - action.at) / 0.8);
+        if (action?.action === "shrink") scale *= 1 - 0.28 * smooth((clipTime - action.at) / 0.8);
+        if (action?.action === "pulse") scale *= 1 + 0.075 * Math.sin(Math.max(0, clipTime - action.at) * 6);
+        if (action?.action === "split") entry.group.position.x = entry.x + (index % 2 ? 0.55 : -0.55) * smooth((clipTime - action.at) / 0.9);
+        entry.group.scale.setScalar(Math.max(0.01, scale));
+        entry.group.rotation.y = action?.action === "rotate"
+          ? Math.max(0, clipTime - action.at) * 0.72
+          : Math.sin(time * 0.24 + index) * 0.035;
+        if (action?.action === "transform") entry.group.rotation.x = smooth((clipTime - action.at) / 0.8) * 0.55;
+        entry.materials.forEach((mat: any) => {
+          if ("emissiveIntensity" in mat) {
+            const active = actions.some((item: any) => item.object === entry &&
+              ["activate", "reveal", "transform"].includes(item.action) && clipTime >= Number(item.at));
+            mat.emissiveIntensity = active ? 0.22 + 0.55 * (0.5 + 0.5 * Math.sin(time * 2.1)) : 0.035;
+          }
+        });
+      });
+      connections.forEach((link) => {
+        const visible = Math.min(reveal.get(link.from.id) || 0, reveal.get(link.to.id) || 0);
+        link.line.material.opacity = visible * 0.72;
+        link.line.visible = visible > 0.12;
+        link.marker.visible = visible > 0.35;
+        const travel = ((clipTime * 0.24) % 1 + 1) % 1;
+        link.marker.position.copy(link.curve.getPointAt(travel));
+      });
+      camera.position.x = 0.4 + Math.sin(time * 0.07) * 0.24;
+      camera.position.z = 17.2 - clamp01(progress) * 0.65;
+      camera.lookAt(0, 0.8, 0);
+    },
+  };
+}
+
 const GEO_TERMS = new Set([
   "airport", "border", "canal", "city", "coast", "country", "harbor",
   "island", "map", "mountain", "ocean", "port", "river", "route",
@@ -562,7 +895,11 @@ export function makeConceptScene(
   width: number,
   height: number,
   sceneData: Record<string, any>,
+  treatment = "cinematic",
 ): ConceptSceneBundle | null {
+  if (sceneData.visual_scene) {
+    return makeVisualBlueprintScene(width, height, sceneData, treatment);
+  }
   const parts = [
     sceneData.title || "",
     sceneData.kicker || "",
