@@ -289,7 +289,7 @@ def ask(words: list[dict], video_path: str = "", video_start: float = 0.0) -> li
             content = payload["choices"][0]["message"]["content"].strip()
             fence = chr(96) * 3
             if content.startswith(fence):
-                content = re.sub(r"^" + re.escape(fence) + r"(?:json)?\\s*|\\s*" +
+                content = re.sub(r"^" + re.escape(fence) + r"(?:json)?\s*|\s*" +
                                  re.escape(fence) + r"$", "", content, flags=re.I).strip()
             if not content.startswith("{"):
                 content = content[content.find("{"):]
