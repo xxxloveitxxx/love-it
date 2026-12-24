@@ -363,6 +363,44 @@ class ExplainerFallbackTests(unittest.TestCase):
         for left, right in zip(plan, plan[1:]):
             self.assertGreaterEqual(right["start"], left["end"] + 0.39)
 
+    def test_overlapping_llm_scenes_are_split_instead_of_silently_dropped(self):
+        words = [
+            {"w": token, "s": 0.5 + index * 0.55, "e": 0.75 + index * 0.55}
+            for index, token in enumerate(
+                "people spend a decade delaying the first twenty hours and lose potential".split()
+            )
+        ]
+        raw = [
+            {
+                "start": 0.5, "end": 5.0,
+                "scene": {
+                    "type": "flow", "title": "The claim", "kicker": "THE CLAIM",
+                    "steps": [
+                        {"at": 0.7, "text": "people", "icon": "person"},
+                        {"at": 1.8, "text": "decade", "icon": "clock"},
+                    ],
+                },
+            },
+            {
+                "start": 2.5, "end": 7.5,
+                "scene": {
+                    "type": "flow", "title": "The delay", "kicker": "THE PROBLEM",
+                    "steps": [
+                        {"at": 3.0, "text": "delaying", "icon": "clock"},
+                        {"at": 4.0, "text": "hours", "icon": "clock"},
+                    ],
+                },
+            },
+        ]
+        plan = ep.sanitize(raw, words)
+        self.assertEqual(len(plan), 2)
+        self.assertLessEqual(plan[0]["end"], plan[1]["start"] - 0.39)
+        for span in plan:
+            self.assertGreaterEqual(span["end"] - span["start"], 2.5)
+            for step in span["scene"]["steps"]:
+                self.assertGreaterEqual(step["at"], span["start"])
+                self.assertLess(step["at"], span["end"])
+
     def test_plan_records_the_rendered_visual_profile(self):
         words = sample_words()
         with tempfile.TemporaryDirectory() as directory:
