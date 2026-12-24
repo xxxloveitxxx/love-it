@@ -602,6 +602,37 @@ function makeBlueprintAsset(kind: string, customParts: any[] = []): THREE.Group 
     add(new THREE.TorusGeometry(0.5, 0.045, 10, 48), color, p, s, r);
 
   switch (kind) {
+    case "person": {
+      const torso = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.34, 0.85, 5, 10),
+        material("#527e91"),
+      );
+      torso.position.y = -0.12;
+      root.add(torso);
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 24, 18),
+        material("#d4a27f"),
+      );
+      head.position.y = 0.78;
+      root.add(head);
+      for (const side of [-1, 1]) {
+        const arm = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.09, 0.62, 4, 8),
+          material("#527e91"),
+        );
+        arm.position.set(side * 0.48, 0.0, 0);
+        arm.rotation.z = side * -0.28;
+        root.add(arm);
+        const leg = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.11, 0.66, 4, 8),
+          material("#283e50"),
+        );
+        leg.position.set(side * 0.18, -0.9, 0);
+        leg.rotation.z = side * -0.06;
+        root.add(leg);
+      }
+      break;
+    }
     case "phone":
       box("#293849", [0, 0, 0], [1.18, 2.15, 0.17]);
       box("#102b3b", [0, 0.02, 0.095], [1.02, 1.88, 0.025]);
