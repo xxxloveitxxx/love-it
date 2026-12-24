@@ -1223,6 +1223,37 @@ render_segment() {
     MOTION_STRENGTH="$saved_strength"
 }
 
+audio_filter() {
+    local fade_out af
+    fade_out=$(awk -v d="$DUR" 'BEGIN { printf "%.3f", (d > 0.2 ? d - 0.06 : 0) }')
+    af="afade=t=in:d=0.03,afade=t=out:st=${fade_out}:d=0.06"
+    if [[ "$LOUDNORM" == "1" ]]; then
+        local json m ln
+        json=$("$FFMPEG" -nostdin -hide_banner -ss "$START" -t "$DUR" -i "$SRC" -vn \
+            -af "loudnorm=I=${LOUDNORM_I}:TP=-1.5:LRA=11:print_format=json" -f null - 2>&1 \
+            | sed -n '/^{/,/^}/p' || true)
+        m=$(printf '%s' "$json" | python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+    v = [float(d[k]) for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")]
+    if any(x != x or abs(x) == float("inf") for x in v):
+        raise ValueError
+    print(*v)
+except Exception:
+    pass
+' 2>/dev/null || true)
+        if [[ -n "$m" ]]; then
+            read -r mi mtp mlra mth moff <<< "$m"
+            ln="loudnorm=I=${LOUDNORM_I}:TP=-1.5:LRA=11:measured_I=${mi}:measured_TP=${mtp}:measured_LRA=${mlra}:measured_thresh=${mth}:offset=${moff}:linear=true"
+        else
+            ln="loudnorm=I=${LOUDNORM_I}:TP=-1.5:LRA=11"
+        fi
+        af="${ln},aresample=44100,${af}"
+    fi
+    printf '%s' "$af"
+}
+
 if [[ -n "${TIMELINE_OUT:-}" ]]; then
     echo "=== Timeline clips ==="
     CLIPS_DIR="${CLIPS_DIR:-clips}"
@@ -1308,7 +1339,7 @@ if [[ -n "${TIMELINE_OUT:-}" ]]; then
     # Voice-only track for the React canvas (and the music/SFX mix).
     "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
         -ss "$START" -t "$DUR" -i "$SRC" -vn \
-        -af "loudnorm=I=${LOUDNORM_I}:TP=-1.5:LRA=11,aresample=44100" \
+        -af "$(audio_filter)" \
         -ar 44100 -ac 2 -c:a aac -b:a 192k "$CLIPS_DIR/voice.mp4"
 
     # TRIM_SILENCE replaces WORDS_JSON with a file inside this script's
@@ -1464,36 +1495,6 @@ fi
 
 (( idx > 0 )) || die "no segments rendered"
 
-audio_filter() {
-    local fade_out af
-    fade_out=$(awk -v d="$DUR" 'BEGIN { printf "%.3f", (d > 0.2 ? d - 0.06 : 0) }')
-    af="afade=t=in:d=0.03,afade=t=out:st=${fade_out}:d=0.06"
-    if [[ "$LOUDNORM" == "1" ]]; then
-        local json m ln
-        json=$("$FFMPEG" -nostdin -hide_banner -ss "$START" -t "$DUR" -i "$SRC" -vn \
-            -af "loudnorm=I=${LOUDNORM_I}:TP=-1.5:LRA=11:print_format=json" -f null - 2>&1 \
-            | sed -n '/^{/,/^}/p' || true)
-        m=$(printf '%s' "$json" | python3 -c '
-import json, sys
-try:
-    d = json.load(sys.stdin)
-    v = [float(d[k]) for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")]
-    if any(x != x or abs(x) == float("inf") for x in v):
-        raise ValueError
-    print(*v)
-except Exception:
-    pass
-' 2>/dev/null || true)
-        if [[ -n "$m" ]]; then
-            read -r mi mtp mlra mth moff <<< "$m"
-            ln="loudnorm=I=${LOUDNORM_I}:TP=-1.5:LRA=11:measured_I=${mi}:measured_TP=${mtp}:measured_LRA=${mlra}:measured_thresh=${mth}:offset=${moff}:linear=true"
-        else
-            ln="loudnorm=I=${LOUDNORM_I}:TP=-1.5:LRA=11"
-        fi
-        af="${ln},aresample=44100,${af}"
-    fi
-    printf '%s' "$af"
-}
 
 echo "=== Concat + audio ==="
 "$FFMPEG" -y -nostdin -hide_banner -loglevel error \
