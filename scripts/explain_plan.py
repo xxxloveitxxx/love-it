@@ -470,10 +470,17 @@ def sanitize(spans: list, words: list[dict]) -> list[dict]:
             for prev, cur in zip(rows, rows[1:]):
                 if cur["at"] <= prev["at"]:
                     cur["at"] = round(prev["at"] + 0.4, 2)
-            if len(rows) < (0 if kind == "model" else 2):
+            if kind == "model" and len(rows) < 2:
+                # Model scenes must expose at least two word-synchronised beats.
+                # Derive them from the already-grounded object labels rather
+                # than leaving a visually static model with no explanatory cue.
+                rows = [
+                    {"at": obj["at"], "text": obj["label"], "icon": "star"}
+                    for obj in visual["objects"][:MAX_ELEMENTS]
+                ]
+            if len(rows) < 2:
                 continue
-            if rows:
-                out_scene[key] = rows
+            out_scene[key] = rows
             if kind == "tree":
                 center = clean(scene.get("center", ""))[:MAX_TEXT].strip()
                 out_scene["center"] = center if grounded(center, vocab) else ""
