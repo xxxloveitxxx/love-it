@@ -312,6 +312,8 @@ def main() -> None:
     ap.add_argument("--title", default=os.environ.get("GRAPHICS_TITLE", ""))
     ap.add_argument("--out", default="timeline.json")
     ap.add_argument("--clips-dir", default="clips")
+    ap.add_argument("--reuse-pipeline", action="store_true",
+                    help="assemble from clips/pipeline.json created by an earlier make_short.sh timeline pass")
     ap.add_argument("--explain", default=os.environ.get("EXPLAIN_OUT", "explain.json"))
     args = ap.parse_args()
 
@@ -374,9 +376,23 @@ def main() -> None:
         env["EXPLAIN_OUT"] = str(explain_path)
         print(f"timeline: reusing explainer plan {explain_path}", file=sys.stderr)
 
-    run(["bash", str(ROOT / "make_short.sh")], env=env)
-
     pipeline_path = clips / "pipeline.json"
+    if args.reuse_pipeline:
+        if not pipeline_path.is_file():
+            raise SystemExit(f"reusable pipeline manifest not found: {pipeline_path}")
+        manifest_path = clips / "manifest.tsv"
+        voice_path = clips / "voice.mp4"
+        missing = [str(path) for path in (manifest_path, voice_path) if not path.is_file()]
+        if missing:
+            raise SystemExit("reusable pipeline is incomplete; missing " + ", ".join(missing))
+        missing_clips = [row["clip"] for row in read_manifest(manifest_path)
+                         if not Path(row["clip"]).is_file()]
+        if missing_clips:
+            raise SystemExit("reusable pipeline is missing rendered clips: " + ", ".join(missing_clips))
+        print(f"timeline: reusing existing clips and manifest in {clips}", file=sys.stderr)
+    else:
+        run(["bash", str(ROOT / "make_short.sh")], env=env)
+
     if not pipeline_path.is_file():
         raise SystemExit("make_short.sh did not write clips/pipeline.json")
     with open(pipeline_path, encoding="utf-8") as fh:
