@@ -191,8 +191,8 @@ def prompt(words: list[dict], transcript: str, frame_count: int = 0) -> str:
         '"visual_scene":{"objects":['
         '{"id":"signal","kind":"molecule","label":"signal","side":"left","at":8.2},'
         '{"id":"phone","kind":"phone","label":"phone","side":"right","at":10.1}],'
-        '"connections":[{"from":"signal","to":"phone","relation":"feeds"}],'
-        '"actions":[{"at":10.1,"target":"phone","action":"activate"}]},'
+        '"connections":[{"from":"signal","to":"phone","relation":"feeds","evidence":"signal reaches phone"}],'
+        '"actions":[{"at":10.1,"target":"phone","action":"activate","evidence":"activates the phone"}]},'
         '"steps":[{"at":8.2,"icon":"wave","text":"signal"},'
         '{"at":10.1,"icon":"phone","text":"phone"}]}\n'
         f"  Allowed model kinds: {', '.join(sorted(MODEL_KINDS))}. "
@@ -205,8 +205,10 @@ def prompt(words: list[dict], transcript: str, frame_count: int = 0) -> str:
         f"  Allowed relations: {', '.join(sorted(MODEL_RELATIONS))}. "
         f"Allowed actions: {', '.join(sorted(MODEL_ACTIONS))}.\n"
         "  Layout sides: left, center, right. Every object needs a spoken-word label. "
-        "Connections must explain a relationship that the speaker actually describes. "
-        "Actions should happen on the word timing where the change is described.\n\n"
+        "Every connection and action MUST include an 'evidence' phrase quoted from the transcript. "
+        "The phrase must include both connected object labels (or the action target label), and every "
+"meaningful word must have been spoken. Unsupported links/actions are dropped. "
+"Actions should happen on the word timing where the change is described.\n\n"
         "OTHER SCENE TYPES\n"
         "fill: a quantity visibly builds, drains or runs out; use only numbers spoken.\n"
         "tree: one cause with several spoken effects.\n"
