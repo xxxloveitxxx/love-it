@@ -362,7 +362,12 @@ class ExplainerFallbackTests(unittest.TestCase):
                             ep.main()
             plan = json.loads(destination.read_text(encoding="utf-8"))
             raw_capture = json.loads(raw_output.read_text(encoding="utf-8"))
-            self.assertEqual(raw_capture, {"status": "success", "spans": raw})
+            self.assertEqual(raw_capture["status"], "success")
+            self.assertEqual(raw_capture["api_status"], "success")
+            self.assertEqual(raw_capture["spans"], raw)
+            self.assertEqual(raw_capture["returned_scene_count"], 1)
+            self.assertEqual(raw_capture["accepted_scene_count"], 1)
+            self.assertEqual(raw_capture["diagnostics"][0]["status"], "accepted")
             self.assertEqual(plan["llm_returned_scene_count"], 1)
             self.assertEqual(plan["llm_accepted_scene_count"], 1)
         self.assertEqual(plan["planner"], "llm")
@@ -370,6 +375,89 @@ class ExplainerFallbackTests(unittest.TestCase):
         self.assertEqual(plan["visual_profile"]["recommended"], "map3d")
         self.assertEqual(plan["visual_profile"]["rendered"], "map3d")
         self.assertTrue(plan["spans"][0]["scene"].get("visual_scene"))
+
+    def test_single_grounded_object_with_spoken_action_is_salvaged(self):
+        words = [
+            {"w": "The", "s": 1.0, "e": 1.2},
+            {"w": "screen", "s": 1.3, "e": 1.6},
+            {"w": "pulses", "s": 2.0, "e": 2.3},
+            {"w": "brightly", "s": 2.4, "e": 2.8},
+        ]
+        raw = [{
+            "start": 1.0, "end": 5.0,
+            "scene": {
+                "type": "model", "title": "The screen pulses",
+                "kicker": "STATE CHANGE",
+                "visual_scene": {
+                    "objects": [{
+                        "id": "screen", "kind": "phone", "label": "screen",
+                        "side": "center", "at": 1.2,
+                    }],
+                    "actions": [{
+                        "at": 2.0, "target": "screen", "action": "pulse",
+                        "evidence": "screen pulses",
+                    }],
+                },
+            },
+        }]
+        plan = ep.sanitize(raw, words)
+        self.assertEqual(len(plan), 1)
+        visual = plan[0]["scene"]["visual_scene"]
+        self.assertEqual(len(visual["objects"]), 1)
+        self.assertEqual(visual["actions"][0]["action"], "pulse")
+
+    def test_rejected_scene_reports_specific_grounding_reason(self):
+        words = [
+            {"w": token, "s": 1.0 + index * 0.45, "e": 1.2 + index * 0.45}
+            for index, token in enumerate("bright light reaches the room".split())
+        ]
+        raw = [{
+            "start": 1.0, "end": 5.0,
+            "scene": {
+                "type": "model", "title": "Light in the room",
+                "kicker": "THE IDEA",
+                "visual_scene": {
+                    "objects": [{
+                        "id": "light", "kind": "sun", "label": "light",
+                        "side": "center", "at": 1.1,
+                    }],
+                    "connections": [], "actions": [],
+                },
+            },
+        }]
+        diagnostics = []
+        plan = ep.sanitize(raw, words, diagnostics=diagnostics)
+        self.assertEqual(plan, [])
+        self.assertEqual(diagnostics[0]["status"], "rejected")
+        self.assertIn("no_grounded_relationship_or_state_change",
+                      diagnostics[0]["reasons"])
+
+    def test_generic_fallback_builds_a_sleep_light_melatonin_3d_explanation(self):
+        transcript = (
+            "A lot of bright light early in the day helps. But bright light after "
+            "9 30 p.m. can quash your melatonin and make it difficult to sleep."
+        )
+        tokens = transcript.split()
+        words = []
+        cursor = 1.0
+        for token in tokens:
+            duration = max(0.16, min(0.32, len(token) * 0.018))
+            words.append({"w": token, "s": round(cursor, 3),
+                          "e": round(cursor + duration, 3)})
+            cursor += duration + 0.08
+        raw = ep.fallback_scenes(words)
+        self.assertTrue(raw)
+        self.assertEqual(raw[0]["scene"]["type"], "model")
+        plan = ep.sanitize(raw, words)
+        self.assertEqual(len(plan), 1)
+        visual = plan[0]["scene"]["visual_scene"]
+        self.assertEqual(
+            {item["kind"] for item in visual["objects"]},
+            {"sun", "molecule", "bed"},
+        )
+        self.assertTrue(visual["connections"])
+        self.assertTrue(visual["actions"])
+        self.assertIn("light", plan[0]["scene"]["title"].lower())
 
     def test_video_frame_sampler_embeds_small_frames(self):
         fake = type("Result", (), {"returncode": 0, "stdout": b"\\xff\\xd8sample-jpeg", "stderr": b""})()
