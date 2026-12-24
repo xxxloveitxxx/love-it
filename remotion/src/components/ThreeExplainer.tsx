@@ -386,6 +386,17 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
     return Number.isFinite(at) && at > 0 ? localTime >= at : frame / fps >= (index + 1) * 0.8;
   });
   const labels = visibleBeats.map((beat: any) => String(beat.text || "")).filter(Boolean).slice(-3);
+  const connectionEvidence = new Set(
+    (scene.visual_scene?.connections || [])
+      .map((link: any) => String(link.evidence || link.relation || "").trim().toLowerCase())
+      .filter(Boolean),
+  );
+  // The relationship line already presents its evidence. Do not repeat the
+  // same transcript phrase as a second action chip; the 3D action still runs.
+  const visibleActions = (scene.visual_scene?.actions || []).filter((action: any) => {
+    const evidence = String(action.evidence || action.action || "").trim().toLowerCase();
+    return evidence && !connectionEvidence.has(evidence);
+  });
   const progress = beats.length ? Math.max(0.08, visibleBeats.length / beats.length) : clamp01(frame / fps / Math.max(1, (scene.duration || 6)));
 
   return (
@@ -434,9 +445,9 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
           ))}
         </div>
       ) : null}
-      {Array.isArray(scene.visual_scene?.actions) && scene.visual_scene.actions.length > 0 ? (
+      {visibleActions.length > 0 ? (
         <div style={{position: "absolute", left: 72, right: 72, bottom: 220, display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 10}}>
-          {scene.visual_scene.actions.map((action: any, index: number) => (
+          {visibleActions.map((action: any, index: number) => (
             <div key={"action-" + index} style={{
               padding: "6px 11px", borderRadius: 4,
               border: "1px solid rgba(224,148,111,.45)",
