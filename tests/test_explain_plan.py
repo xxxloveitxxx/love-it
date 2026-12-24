@@ -431,6 +431,10 @@ class ExplainerFallbackTests(unittest.TestCase):
                 "The particle emits a signal that activates the detector".split()
             )
         ]
+        words.extend([
+            {"w": "later", "s": 5.6, "e": 5.8},
+            {"w": "today", "s": 5.9, "e": 6.1},
+        ])
         raw = [{
             "start": 1.0, "end": 5.5,
             "scene": {
