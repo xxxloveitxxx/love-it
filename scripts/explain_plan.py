@@ -359,23 +359,46 @@ def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float
     if len(objects) < 2:
         return None
 
+    objects_by_id = {item["id"]: item for item in objects}
     connections = []
     for link in (raw.get("connections") or [])[:MAX_MODEL_LINKS]:
         if not isinstance(link, dict):
             continue
         source, target = str(link.get("from", "")), str(link.get("to", ""))
         relation = str(link.get("relation", "")).lower()
-        if source in ids and target in ids and source != target and relation in MODEL_RELATIONS:
-            connections.append({"from": source, "to": target, "relation": relation})
+        evidence = clean(link.get("evidence", ""))[:80]
+        evidence_terms = set(content_words(evidence))
+        labels_are_present = (
+            source in objects_by_id and target in objects_by_id
+            and set(content_words(objects_by_id[source]["label"])) <= evidence_terms
+            and set(content_words(objects_by_id[target]["label"])) <= evidence_terms
+        )
+        if (source in ids and target in ids and source != target
+                and relation in MODEL_RELATIONS and phrase_grounded(evidence, vocab)
+                and labels_are_present):
+            connections.append({
+                "from": source, "to": target, "relation": relation,
+                "evidence": evidence,
+            })
     actions = []
     for action in (raw.get("actions") or [])[:MAX_MODEL_ACTIONS]:
         if not isinstance(action, dict):
             continue
         target = str(action.get("target", ""))
         name = str(action.get("action", "")).lower()
-        if target in ids and name in MODEL_ACTIONS:
+        evidence = clean(action.get("evidence", ""))[:80]
+        evidence_terms = set(content_words(evidence))
+        target_is_present = (
+            target in objects_by_id
+            and set(content_words(objects_by_id[target]["label"])) <= evidence_terms
+        )
+        if (target in ids and name in MODEL_ACTIONS and phrase_grounded(evidence, vocab)
+                and target_is_present):
             at = min(max(num(action.get("at"), start), start), end - 0.2)
-            actions.append({"at": round(at, 2), "target": target, "action": name})
+            actions.append({
+                "at": round(at, 2), "target": target, "action": name,
+                "evidence": evidence,
+            })
     if not connections and not actions:
         # A scene with objects but no relation or state change is decoration.
         return None
@@ -383,9 +406,18 @@ def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float
 
 
 def grounded(text: str, vocab: set[str]) -> bool:
-    """At least one real word of the label has to have been spoken."""
-    hits = [w for w in content_words(text) if w in vocab]
+    """At least one spoken word must ground a label, including short words such as 'car'."""
+    tokens = [norm(token) for token in re.findall(r"[a-z0-9]+", str(text).lower())]
+    hits = [word for word in tokens if word in vocab and word not in STOP]
+    if not hits:
+        hits = [word for word in tokens if word in vocab]
     return bool(hits)
+
+
+def phrase_grounded(text: str, vocab: set[str]) -> bool:
+    """Every meaningful word in an evidence phrase must occur in the transcript."""
+    terms = content_words(text)
+    return bool(terms) and all(term in vocab for term in terms)
 
 
 def num(value, default=0.0) -> float:
