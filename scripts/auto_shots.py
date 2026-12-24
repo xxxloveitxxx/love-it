@@ -371,15 +371,16 @@ def main():
     known = ~np.isnan(targets)
 
     if not known.any():
-        # Nothing found: show the whole frame instead of guessing a centre crop.
-        lines = [(a, b, "both") for (a, b) in shots]
+        # Keep portrait framing when detection fails. A blurred full-frame
+        # fallback makes the opening speaker tiny; use the centre crop instead.
+        lines = [(a, b, "center") for (a, b) in shots]
         with open(out_path, "w") as fh:
             for a, b, lab in lines:
-                fh.write(f"{a:.2f} {b:.2f} {lab}\n")
+                fh.write(f"{a:.2f} {b:.2f} {lab}\\n")
         open(out_path + ".path", "w").close()
         write_faces(out_path, shots, times, ftop, fbot, fcx)
         print(f"auto shots: no faces found in {len(frames)} sampled frames, "
-              f"framing the whole picture", file=sys.stderr)
+              f"using the centre-crop fallback", file=sys.stderr)
         return
 
     idx = np.arange(len(targets))
