@@ -553,7 +553,7 @@ def fallback_scenes(words: list[dict]) -> list[dict]:
                         {"at": float(words[inaction_i]["s"]), "icon": "clock",
                          "text": spoken_phrase(words, max(0, inaction_i - 1),
                                                inaction_i)},
-                        {"at": float(words[incompetence_i]["s"]), "icon": "gear",
+                        {"at": float(words[incompetence_i]["s"]), "icon": "chart",
                          "text": spoken_phrase(words, max(0, incompetence_i - 1),
                                                incompetence_i)},
                     ],
