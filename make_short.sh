@@ -89,6 +89,7 @@ set -euo pipefail
 #                     slower
 #   EXPLAIN_OUT=explain.json  where the plan is written; EXPLAIN_PLAN replays a
 #                     saved one
+#   EXPLAIN_FRAMES=3  source frames sampled for visual context (0-4; needs ffmpeg)
 #   CAPTION_PRESET=pop  big uppercase captions with the spoken word highlighted
 #   NO_CAPTIONS=1     skip burned-in captions (source already has them)
 
@@ -170,6 +171,7 @@ EXPLAIN_LLM_KEY="${EXPLAIN_LLM_KEY:-${OPENAI_API_KEY:-}}"
 EXPLAIN_SPANS="${EXPLAIN_SPANS:-3}"
 EXPLAIN_MIN="${EXPLAIN_MIN:-3.5}"
 EXPLAIN_MAX="${EXPLAIN_MAX:-6.0}"
+EXPLAIN_FRAMES="${EXPLAIN_FRAMES:-3}"
 
 START="${START:-1441}"
 END="${END:-1505}"
@@ -1327,6 +1329,8 @@ if [[ -n "${TIMELINE_OUT:-}" ]]; then
         EXPLAIN_LLM_BASE_URL="$EXPLAIN_LLM_BASE_URL" \
         EXPLAIN_LLM_KEY="$EXPLAIN_LLM_KEY" EXPLAIN_SPANS="$EXPLAIN_SPANS" \
         EXPLAIN_MIN="$EXPLAIN_MIN" EXPLAIN_MAX="$EXPLAIN_MAX" \
+        EXPLAIN_VIDEO="$SRC" EXPLAIN_VIDEO_START="$START" \
+        EXPLAIN_FRAMES="$EXPLAIN_FRAMES" EXPLAIN_FFMPEG="$FFMPEG" \
             python3 "$SCRIPT_DIR/scripts/explain_plan.py" "$words_for_explain" "$EXPLAIN_OUT"
     fi
 
@@ -1513,6 +1517,8 @@ if [[ "$EXPLAIN" == "1" ]]; then
         EXPLAIN_LLM_BASE_URL="$EXPLAIN_LLM_BASE_URL" \
         EXPLAIN_LLM_KEY="$EXPLAIN_LLM_KEY" EXPLAIN_SPANS="$EXPLAIN_SPANS" \
         EXPLAIN_MIN="$EXPLAIN_MIN" EXPLAIN_MAX="$EXPLAIN_MAX" \
+        EXPLAIN_VIDEO="$SRC" EXPLAIN_VIDEO_START="$START" \
+        EXPLAIN_FRAMES="$EXPLAIN_FRAMES" EXPLAIN_FFMPEG="$FFMPEG" \
             python3 "$SCRIPT_DIR/scripts/explain_plan.py" "$words_for_explain" "$explain_plan_file"
     fi
     [[ -f "$explain_plan_file" ]] || die "explain plan not found: $explain_plan_file"
