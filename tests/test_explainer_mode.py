@@ -44,6 +44,18 @@ class ExplainerModeTests(unittest.TestCase):
         self.assertEqual(result["recommended"], "map3d")
         self.assertEqual(result["treatment"], "cinematic")
 
+
+    def test_alex_skill_video_routes_to_3d_from_its_actual_transcript(self):
+        result = choose_profile(
+            "auto",
+            "",
+            "Most potential is wasted through inaction than incompetence. "
+            "Learn guitar in 20 hours. Complex tasks feel attainable.",
+        )
+        self.assertEqual(result["recommended"], "map3d")
+        self.assertIn("guitar", result["concept_signals"])
+        self.assertIn("complex", result["concept_signals"])
+
     def test_explicit_override_wins(self):
         result = choose_profile("noir3d", "An abstract topic", "A simple process.")
         self.assertEqual(result["recommended"], "noir3d")
