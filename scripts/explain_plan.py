@@ -341,7 +341,18 @@ def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float
         object_id = re.sub(r"[^a-z0-9_]", "", str(item.get("id", "")).lower())[:18]
         kind = str(item.get("kind", "")).lower()
         label = clean(item.get("label", ""))[:MAX_TEXT].strip()
-        if not object_id or object_id in ids or kind not in MODEL_KINDS or not grounded(label, vocab):
+        if not object_id or object_id in ids or kind not in MODEL_KINDS:
+            continue
+        if not grounded(label, vocab) and kind == "person":
+            # Nemotron sometimes uses the generic label "person" when the
+            # transcript says "guy", "people", "man", or "woman". Keep the
+            # evidence rule, but normalize to the actual spoken noun.
+            spoken_person = next((word for word in
+                                  ("guy", "people", "man", "woman", "person", "someone")
+                                  if word in vocab), None)
+            if spoken_person:
+                label = spoken_person
+        if not grounded(label, vocab):
             continue
         side = str(item.get("side", "center")).lower()
         if side not in sides:
@@ -349,10 +360,17 @@ def sanitize_visual_scene(raw: object, vocab: set[str], start: float, end: float
         # Bring late reveals forward so the scene is not empty at the
         # beginning and each important object remains visible long enough.
         earliest_at = start if previous_at is None else previous_at + MODEL_OBJECT_STAGGER
-        latest_at = min(latest_object_at, start + MODEL_OBJECT_LEAD_MAX) if previous_at is None else latest_object_at
+        # Reserve reveal room for every remaining valid object. Without this,
+        # several late timestamps collapse onto end-hold and the final object
+        # makes an otherwise good scene fail validation.
+        remaining = max(0, len(raw_objects) - index - 1)
+        latest_at = latest_object_at - remaining * MODEL_OBJECT_STAGGER
+        if index == 0:
+            latest_at = min(latest_at, start + MODEL_OBJECT_LEAD_MAX)
         if earliest_at > latest_at:
-            return None
-        at = min(max(num(item.get("at"), start), earliest_at), latest_at)
+            # Drop this object rather than rejecting an otherwise usable graph.
+            continue
+        at = min(max(num(item.get("at"), earliest_at), earliest_at), latest_at)
         obj = {"id": object_id, "kind": kind, "label": label, "side": side,
                "at": round(at, 2)}
         if kind == "custom":
@@ -451,6 +469,69 @@ def num(value, default=0.0) -> float:
         return float(value)
     except (TypeError, ValueError):
         return default
+
+
+def merge_model_spans(left: dict, right: dict) -> dict | None:
+    """Combine overlapping model beats when two separate readable scenes cannot fit."""
+    left_scene, right_scene = left["scene"], right["scene"]
+    left_visual = left_scene.get("visual_scene") or {}
+    right_visual = right_scene.get("visual_scene") or {}
+    objects = list(left_visual.get("objects") or [])
+    id_map: dict[str, str] = {}
+    signatures = {(obj["kind"], norm(obj["label"])): obj["id"] for obj in objects}
+    for obj in right_visual.get("objects") or []:
+        signature = (obj["kind"], norm(obj["label"]))
+        if signature in signatures:
+            id_map[obj["id"]] = signatures[signature]
+            continue
+        if len(objects) >= MAX_MODEL_OBJECTS:
+            continue
+        clone = dict(obj)
+        new_id = clone["id"]
+        suffix = 2
+        used = {item["id"] for item in objects}
+        while new_id in used:
+            new_id = f"{clone['id'][:14]}_{suffix}"
+            suffix += 1
+        id_map[obj["id"]] = new_id
+        clone["id"] = new_id
+        objects.append(clone)
+        signatures[signature] = new_id
+    if len(objects) < 2:
+        return None
+    connections = list(left_visual.get("connections") or [])
+    actions = list(left_visual.get("actions") or [])
+    for link in right_visual.get("connections") or []:
+        item = dict(link)
+        item["from"] = id_map.get(item["from"], item["from"])
+        item["to"] = id_map.get(item["to"], item["to"])
+        if item["from"] != item["to"] and item not in connections:
+            connections.append(item)
+    for action in right_visual.get("actions") or []:
+        item = dict(action)
+        item["target"] = id_map.get(item["target"], item["target"])
+        if item not in actions:
+            actions.append(item)
+    valid_ids = {obj["id"] for obj in objects}
+    connections = [item for item in connections
+                   if item.get("from") in valid_ids and item.get("to") in valid_ids]
+    actions = [item for item in actions if item.get("target") in valid_ids]
+    if not connections and not actions:
+        return None
+    start, end = min(left["start"], right["start"]), max(left["end"], right["end"])
+    objects.sort(key=lambda item: num(item.get("at"), start))
+    visual = {"objects": objects, "connections": connections[:MAX_MODEL_LINKS],
+              "actions": actions[:MAX_MODEL_ACTIONS]}
+    merged = {
+        "start": round(start, 2), "end": round(end, 2),
+        "scene": {
+            "type": "model",
+            "title": f"{left_scene.get('title', 'The idea')} vs {right_scene.get('title', 'The obstacle')}"[:MAX_TITLE],
+            "kicker": f"{left_scene.get('kicker', '')} / {right_scene.get('kicker', '')}"[:MAX_KICKER],
+            "visual_scene": visual,
+        },
+    }
+    return merged
 
 
 def sanitize(spans: list, words: list[dict]) -> list[dict]:
@@ -599,9 +680,16 @@ def sanitize(spans: list, words: list[dict]) -> list[dict]:
                 retime(previous)
                 retime(span)
             else:
+                merged = merge_model_spans(previous, span)
+                if merged:
+                    kept[-1] = merged
+                    retime(merged)
+                    continue
                 earliest = round(previous["end"] + 0.4, 2)
                 span["start"] = earliest
                 if span["end"] - span["start"] < MIN_SPAN:
+                    print("explain: dropped overlapping scene; insufficient non-overlap duration",
+                          file=sys.stderr)
                     continue
                 retime(span)
         kept.append(span)
@@ -878,10 +966,11 @@ def main() -> None:
     llm_accepted_scene_count = 0
     if KEY and LLM_ENABLED and words:
         raw = ask(words, video_path, video_start)
-        llm_status = "success" if raw is not None else "error"
         llm_returned_scene_count = len(raw) if raw is not None else None
         spans = sanitize(raw or [], words)
         llm_accepted_scene_count = len(spans)
+        llm_status = ("success" if spans and len(spans) == (llm_returned_scene_count or 0)
+                      else "partial" if spans else "rejected" if raw is not None else "error")
         raw_out = f("EXPLAIN_RAW_OUT", "")
         if raw_out:
             raw_path = Path(raw_out)
@@ -889,8 +978,11 @@ def main() -> None:
             with raw_path.open("w", encoding="utf-8") as raw_file:
                 json.dump({"status": llm_status, "spans": raw}, raw_file, indent=2)
         if raw is not None:
-            print(f"explain: NVIDIA NIM returned {len(raw)} scenes; kept {len(spans)}",
-                  file=sys.stderr)
+            print(f"explain: NVIDIA NIM returned {len(raw)} scenes; kept {len(spans)} "
+                  f"(status={llm_status})", file=sys.stderr)
+            if not spans:
+                print("explain: model output rejected by grounding/timing validation",
+                      file=sys.stderr)
         if spans:
             planner = "llm"
     elif not KEY or not LLM_ENABLED:
