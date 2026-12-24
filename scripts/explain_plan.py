@@ -53,6 +53,9 @@ LLM_ENABLED = f("EXPLAIN_LLM", "1") != "0"
 FALLBACK = f("EXPLAIN_FALLBACK", "rules").lower()
 MAX_SPANS = int(f("EXPLAIN_SPANS", "3"))
 MIN_SPAN = float(f("EXPLAIN_MIN", "3.5"))
+# Short model beats may be retained temporarily so overlapping beats can be
+# merged into one coherent visual scene; standalone scenes still meet MIN_SPAN.
+MODEL_MIN_SPAN = 1.5
 # Match the nine-second ceiling already advertised in the LLM prompt.
 MAX_SPAN = float(f("EXPLAIN_MAX", "9.0"))
 
@@ -552,7 +555,8 @@ def sanitize(spans: list, words: list[dict]) -> list[dict]:
         end = min(tail, max(start + MIN_SPAN, num(raw.get("end"), start + MIN_SPAN)))
         if end - start > MAX_SPAN:
             end = start + MAX_SPAN
-        if end - start < MIN_SPAN:
+        minimum_span = MODEL_MIN_SPAN if kind == "model" else MIN_SPAN
+        if end - start < minimum_span:
             continue
 
         title = clean(scene.get("title", ""))[:MAX_TITLE].strip()
@@ -693,6 +697,10 @@ def sanitize(spans: list, words: list[dict]) -> list[dict]:
                           file=sys.stderr)
                     continue
                 retime(span)
+        if span["end"] - span["start"] < MIN_SPAN:
+            print("explain: dropped standalone short scene after overlap resolution",
+                  file=sys.stderr)
+            continue
         kept.append(span)
     return kept[:MAX_SPANS]
 
