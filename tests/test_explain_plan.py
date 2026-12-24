@@ -201,12 +201,21 @@ class ExplainerFallbackTests(unittest.TestCase):
             source = Path(directory) / "words.json"
             destination = Path(directory) / "explain.json"
             source.write_text(json.dumps(words), encoding="utf-8")
-            with patch.dict(os.environ, {"EXPLAIN_MODE": "auto", "EXPLAIN_VIDEO": ""}):
+            raw_output = Path(directory) / "explain.raw.json"
+            with patch.dict(os.environ, {
+                "EXPLAIN_MODE": "auto",
+                "EXPLAIN_VIDEO": "",
+                "EXPLAIN_RAW_OUT": str(raw_output),
+            }):
                 with patch.object(sys, "argv", ["explain_plan.py", str(source), str(destination)]):
                     with patch.object(ep, "KEY", "test-key"), patch.object(ep, "LLM_ENABLED", True):
                         with patch.object(ep, "ask", return_value=raw):
                             ep.main()
             plan = json.loads(destination.read_text(encoding="utf-8"))
+            raw_capture = json.loads(raw_output.read_text(encoding="utf-8"))
+            self.assertEqual(raw_capture, {"status": "success", "spans": raw})
+            self.assertEqual(plan["llm_returned_scene_count"], 1)
+            self.assertEqual(plan["llm_accepted_scene_count"], 1)
         self.assertEqual(plan["planner"], "llm")
         self.assertIn(plan["llm_input_mode"], {"transcript_only", "transcript_and_frames"})
         self.assertEqual(plan["visual_profile"]["recommended"], "map3d")
