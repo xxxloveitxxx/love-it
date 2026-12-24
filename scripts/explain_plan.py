@@ -275,7 +275,10 @@ def extract_video_frames(video_path: str, duration: float, offset: float = 0.0) 
     return frames
 
 
-def ask(words: list[dict], video_path: str = "", video_start: float = 0.0) -> list[dict] | None:
+def ask(
+    words: list[dict], video_path: str = "", video_start: float = 0.0,
+    feedback: str = "",
+) -> list[dict] | None:
     _, _, transcript = spoken(words)
     duration = max((float(word["e"]) for word in words), default=0.0)
     frames = extract_video_frames(video_path, duration, video_start)
@@ -288,6 +291,8 @@ def ask(words: list[dict], video_path: str = "", video_start: float = 0.0) -> li
             "type": "image_url",
             "image_url": {"url": f"data:image/jpeg;base64,{encoded}", "detail": "low"},
         })
+    if feedback:
+        user_content.append({"type": "text", "text": feedback})
     body = json.dumps({
         "model": MODEL,
         "temperature": 0.6,
@@ -654,6 +659,23 @@ def merge_model_spans(left: dict, right: dict) -> dict | None:
         },
     }
     return merged
+
+
+def repair_feedback(raw: list, diagnostics: list[dict]) -> str:
+    """Ask the planner to correct validation failures from its first attempt."""
+    reasons = "\\n".join(
+        f"- scene {item.get('index', '?')}: "
+        f"{', '.join(item.get('reasons') or ['not_accepted'])}"
+        for item in diagnostics
+    ) or "- the plan contained no valid scenes"
+    return (
+        "Your previous explainer plan was rejected by validation. Return a corrected plan "
+        "in the same JSON format. Copy evidence word for word from the transcript, use "
+        "only spoken objects and relationships, and do not invent facts or timing. "
+        "Keep the useful parts of the prior plan and correct the listed issues.\\n"
+        f"Validation feedback:\\n{reasons}\\n"
+        f"Previous plan (truncated):\\n{json.dumps(raw, ensure_ascii=False)[:4000]}"
+    )
 
 
 def sanitize(
@@ -1536,11 +1558,46 @@ def main() -> None:
     llm_accepted_scene_count = 0
     llm_diagnostics: list[dict] = []
     llm_api_status = "not_run"
+    repair_attempt: dict = {"status": "not_attempted"}
     if KEY and LLM_ENABLED and words:
         raw = ask(words, video_path, video_start)
         llm_api_status = "success" if raw is not None else "error"
         llm_returned_scene_count = len(raw) if raw is not None else None
         spans = sanitize(raw or [], words, diagnostics=llm_diagnostics)
+
+        # Retry once only when the model proposed scenes and every scene failed
+        # validation. An empty plan can be intentional, so it is not retried.
+        if raw and not spans and f("EXPLAIN_LLM_REPAIR", "1") != "0":
+            print("explain: all scenes rejected; retrying with validation feedback",
+                  file=sys.stderr)
+            retry_diagnostics: list[dict] = []
+            retry = ask(
+                words, video_path, video_start,
+                feedback=repair_feedback(raw, llm_diagnostics),
+            )
+            if retry is None:
+                repair_attempt = {"status": "request_error"}
+                retry_diagnostics.append({
+                    "index": None, "attempt": 2, "status": "error",
+                    "reasons": ["repair_request_failed"],
+                })
+            else:
+                retry_spans = sanitize(retry, words, diagnostics=retry_diagnostics)
+                repair_attempt = {
+                    "status": "accepted" if retry_spans else "rejected",
+                    "returned_scene_count": len(retry),
+                    "accepted_scene_count": len(retry_spans),
+                }
+                for item in retry_diagnostics:
+                    item["attempt"] = 2
+                if retry_spans:
+                    for item in llm_diagnostics:
+                        item["attempt"] = 1
+                    raw = retry
+                    spans = retry_spans
+                    llm_returned_scene_count = len(retry)
+            llm_diagnostics.extend(retry_diagnostics)
+
         llm_accepted_scene_count = len(spans)
         llm_status = ("success" if spans and len(spans) == (llm_returned_scene_count or 0)
                       else "partial" if spans else "rejected" if raw is not None else "error")
@@ -1555,6 +1612,7 @@ def main() -> None:
                     "returned_scene_count": llm_returned_scene_count,
                     "accepted_scene_count": llm_accepted_scene_count,
                     "diagnostics": llm_diagnostics,
+                    "repair_attempt": repair_attempt,
                     "spans": raw,
                 }, raw_file, indent=2)
         if raw is not None:
