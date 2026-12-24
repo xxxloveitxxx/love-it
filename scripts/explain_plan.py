@@ -18,7 +18,7 @@ Without a key nothing is planned and the short renders as before.
 
 Env: DUR, EXPLAIN_SPANS, EXPLAIN_MIN, EXPLAIN_MAX, EXPLAIN_LLM,
      EXPLAIN_LLM_MODEL, EXPLAIN_LLM_BASE_URL, EXPLAIN_LLM_KEY,
-     EXPLAIN_LLM_TIMEOUT, EXPLAIN_MODE, EXPLAIN_TITLE
+     EXPLAIN_LLM_TIMEOUT, EXPLAIN_MODE, EXPLAIN_TITLE, EXPLAIN_RAW_OUT
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 import urllib.error
 import urllib.request
 
