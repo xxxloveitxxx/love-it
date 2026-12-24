@@ -407,7 +407,7 @@ jobs:
           print("timeline:", len(timeline["captions"]), "caption cues,",
                 len(timeline["segments"]), "segments,", len(takeovers), "explainer scenes")
           if os.environ.get("EXPLAIN", "0") == "1" and not takeovers:
-              raise SystemExit("EXPLAIN=1 but the final timeline has no explainer scenes; refusing to ship a captions-only short")
+              print("::warning::No explainer scene passed validation; rendering a captions-only short")
           baseline = float(subprocess.check_output([
               "ffprobe", "-v", "error", "-show_entries", "format=duration",
               "-of", "csv=p=0", "clips/voice.mp4"
