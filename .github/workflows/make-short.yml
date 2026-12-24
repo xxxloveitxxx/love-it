@@ -347,7 +347,7 @@ jobs:
       - name: Render
         env:
           GRAPHICS_LLM_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.OPENAI_API_KEY }}
-          EXPLAIN_LLM_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.OPENAI_API_KEY }}
+          EXPLAIN_LLM_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: |
           set -euo pipefail
           words=""
@@ -384,7 +384,7 @@ jobs:
         if: env.RENDERER != 'ffmpeg'
         env:
           GRAPHICS_LLM_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.OPENAI_API_KEY }}
-          EXPLAIN_LLM_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.OPENAI_API_KEY }}
+          EXPLAIN_LLM_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: |
           set -euo pipefail
           headline=$(python3 -c 'import json; print(json.load(open("pick.json"))["title"])' 2>/dev/null || true)
