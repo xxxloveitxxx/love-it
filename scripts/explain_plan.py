@@ -873,6 +873,7 @@ def main() -> None:
         "llm_status": llm_status,
         "llm_provider": "nvidia_nim" if URL.startswith("https://integrate.api.nvidia.com") else "openai_compatible",
         "llm_model": MODEL,
+        "llm_input_mode": "transcript_only" if VIDEO_FRAMES == 0 else "transcript_and_frames",
         "visual_profile": visual_profile,
         "spans": spans,
     }
