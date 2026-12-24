@@ -575,7 +575,10 @@ export function makeConceptScene(
   const geoCount = Array.from(tokens).filter((token) => GEO_TERMS.has(token)).length;
   if (geoCount >= 2) return null;
 
-  if (tokens.has("inaction") && tokens.has("incompetence")) {\n    return makePotentialContrast(width, height);\n  }\n  if (tokens.has("guitar") || tokens.has("ukulele") || tokens.has("banjo") || tokens.has("fretboard")) {
+  if (tokens.has("inaction") && tokens.has("incompetence")) {
+    return makePotentialContrast(width, height);
+  }
+  if (tokens.has("guitar") || tokens.has("ukulele") || tokens.has("banjo") || tokens.has("fretboard")) {
     return makeGuitarPractice(width, height);
   }
   if (["complex", "attainable", "incompetence", "potential", "overwhelm", "overwhelming", "task"].some((token) => tokens.has(token))) {
