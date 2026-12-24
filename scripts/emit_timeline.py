@@ -8,10 +8,11 @@ Usage:
 
 The Python pipeline still owns every decision: YuNet face detection, the
 face-following crop, active-speaker selection, Whisper cues, caption
-grouping, the proofreader and the graphics plan. This script runs that
-pipeline through make_short.sh (TIMELINE_OUT stops it before the ASS overlay),
-then folds the results into timeline.json. Remotion is only the canvas: it
-reads coordinates and decisions and never runs ONNX or per-frame detection.
+grouping, the proofreader and the graphics plan. This script can run that pipeline through make_short.sh, or assemble from a
+prepared clips/pipeline.json with --reuse-pipeline. The reuse path verifies
+the original source fingerprint, selected time window, and transcript hash
+before it accepts the cached clips. Remotion is only the canvas: it reads
+coordinates and decisions and never runs ONNX or per-frame detection.
 
 Pass --words to reuse an existing transcript; otherwise the script extracts
 a 16 kHz WAV and runs scripts/transcribe.py.
@@ -388,7 +389,7 @@ def main() -> None:
         "EXPLAIN_OUT": args.explain,
         "RENDERER": os.environ.get("RENDERER", "ffmpeg"),
     })
-    # The FFmpeg pass has already planned the explainers. Reuse that exact
+    # The preparation pass has already planned the explainers. Reuse that exact
     # plan for Remotion instead of making a second network request (which used
     # to run without EXPLAIN_LLM_KEY in CI and overwrite the plan with [] ).
     explain_path = Path(args.explain)
