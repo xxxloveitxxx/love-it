@@ -222,7 +222,7 @@ jobs:
               canvas.save(output, quality=92)
 
           smoke = grab("three-smoke.mp4", [1.2, 4.4, 6.4, 10.0], "three")
-          user = grab("short-remotion.mp4", [1.0, 12.2, 21.0, 27.0], "user")
+          user = grab("short-remotion.mp4", [3.0, 12.2, 21.0, 27.0], "user")
           sheet(smoke, "qa/three-smoke-contact.jpg")
           sheet(user, "qa/alex-hormozi-contact.jpg")
           print("wrote visual QA contact sheets")
