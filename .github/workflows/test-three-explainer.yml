@@ -108,6 +108,45 @@ jobs:
             exit 1
           }
 
+      - name: Probe NVIDIA NIM text-only inference
+        continue-on-error: true
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+
+          body = json.dumps({
+              "model": os.environ["EXPLAIN_LLM_MODEL"],
+              "messages": [{"role": "user", "content": "Reply with exactly: NIM_TEXT_OK"}],
+              "temperature": 0,
+              "max_tokens": 24,
+              "stream": False,
+              "chat_template_kwargs": {"enable_thinking": False},
+          }).encode()
+          request = urllib.request.Request(
+              os.environ["EXPLAIN_LLM_BASE_URL"].rstrip("/") + "/chat/completions",
+              data=body,
+              method="POST",
+              headers={
+                  "Content-Type": "application/json",
+                  "Authorization": "Bearer " + os.environ["EXPLAIN_LLM_KEY"],
+              },
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=60) as response:
+                  data = json.load(response)
+              message = data["choices"][0]["message"]["content"]
+              print("NVIDIA NIM text-only probe: success")
+              print("Response:", message)
+          except urllib.error.HTTPError as error:
+              detail = error.read().decode("utf-8", errors="replace")[:500]
+              print(f"NVIDIA NIM text-only probe: HTTP {error.code}: {detail}")
+          except Exception as error:
+              print(f"NVIDIA NIM text-only probe failed: {type(error).__name__}: {error}")
+          PY
+
       - name: Download and prepare the user-supplied Alex Hormozi source
         run: |
           set -euo pipefail
@@ -155,14 +194,16 @@ jobs:
           python - <<'PY'
           import json
           plan = json.load(open("explain.json", encoding="utf-8"))
-          if plan.get("llm_status") != "success":
-              raise SystemExit(
-                  "NVIDIA NIM did not return a valid explainer response; "
-                  f"llm_status={plan.get('llm_status')!r}"
-              )
           print("NVIDIA NIM provider:", plan.get("llm_provider"))
           print("NVIDIA NIM model:", plan.get("llm_model"))
+          print("LLM status:", plan.get("llm_status"))
           print("LLM planner result:", plan.get("planner"))
+          if plan.get("llm_status") != "success":
+              print(
+                  "::warning::Nemotron vision request failed; continuing with the "
+                  "explicitly labelled deterministic fallback so downstream rendering "
+                  "and 3D smoke tests can still be exercised."
+              )
           PY
 
       - name: Emit the shared word-synchronised Remotion timeline
@@ -256,6 +297,23 @@ jobs:
           print("wrote visual QA contact sheets")
           PY
 
+      - name: Verify NVIDIA NIM generated the explainer plan
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          plan = json.load(open("explain.json", encoding="utf-8"))
+          status = plan.get("llm_status")
+          print("Final explainer LLM status:", status)
+          print("Planner:", plan.get("planner"))
+          print("Model:", plan.get("llm_model"))
+          if status != "success":
+              raise SystemExit(
+                  "End-to-end rendering completed, but Nemotron did not author "
+                  "the explainer plan. See the NIM response diagnostic in the job log."
+              )
+          PY
+
       - name: Upload renders, timeline, and QA evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -264,6 +322,7 @@ jobs:
           path: |
             source-clip.mp4
             short.mp4
+            shorts/short_morning_person_fixed.mp4
             short-remotion.mp4
             three-smoke.mp4
             timeline.json
