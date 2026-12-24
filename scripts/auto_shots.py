@@ -16,10 +16,11 @@ out.txt.path  one line per numeric shot: "start end <crop x expression>",
 Env: SRC START DUR BOX_X BOX_Y BOX_W BOX_H CROP_W [SAMPLE_FPS] [FACE_MARGIN]
      [WORK_W] [SMOOTH]
 
-A two-shot cannot fit a 9:16 crop. Rather than give up and show the whole
-frame - a wide letterbox with blurred fill, no face anywhere - follow one of
-the two: the largest face when the shot starts, held for the rest of it.
-Close faces that do fit are centred together. Cuts re-frame from scratch.
+A two-shot cannot fit a 9:16 crop. Follow the face with the strongest
+lower-face motion (a lightweight active-speaker proxy), with face area as a
+tie-breaker; close faces that fit are centred together. Cuts re-frame from
+scratch. If no face is detected anywhere, use a centre crop rather than
+opening on a wide frame with tiny faces.
 
 Faces come from YuNet (opencv_zoo's 230 kB ONNX model, read from $YUNET_MODEL
 or ./yunet.onnx) when it is present, because Haar cascades invent faces on
@@ -220,11 +221,9 @@ def add_mouth_activity(boxes, gray, previous_gray, scale):
 def pick_subject(boxes, subject):
     """Where the middle of the crop goes, and whether to trust it yet.
 
-    The subject is the face we are following; it is chosen once per shot (the
-    largest) and then kept. Haar misses faces on plenty of frames, so a face
-    that is no longer where we left it means "hold position", not "someone
-    else is talking" - chasing every miss is what makes the crop ping-pong
-    between two speakers. Cuts reset the subject, so a new shot re-frames.
+    The subject is selected using lower-face motion, not detector confidence.
+    A clearly more active second face can take over; the path is smoothed
+    downstream. Cuts reset the subject, so a new shot re-frames.
     """
     # A face detector's confidence is not a speaking score. Prefer visible
     # lower-face motion (a rough lip-motion proxy), then face area. This works
