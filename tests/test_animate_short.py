@@ -122,6 +122,15 @@ class CodeSceneTests(unittest.TestCase):
     def test_lint_accepts_a_real_scene(self):
         self.assertEqual(gen_code.lint(self.GOOD), [])
 
+    def test_lint_rejects_invalid_svg_roots(self):
+        bad_parent = self.GOOD + "\\nconst broken = svg('circle',{},svg);"
+        bad_root = self.GOOD + "\\nconst broken = svg('path',{},svgStage);"
+        self.assertTrue(any("invalid SVG parent" in e for e in gen_code.lint(bad_parent)))
+        self.assertTrue(any("undefined SVG root" in e for e in gen_code.lint(bad_root)))
+
+    def test_generated_scene_executes_in_chromium(self):
+        self.assertIsNone(gen_code.runtime_error(self.GOOD, "#000000", 3.0))
+
     def test_lint_rejects_generic_shapes_for_physical_event(self):
         errors = gen_code.lint(self.GOOD, "A tornado lifts a semi-truck trailer")
         self.assertTrue(any("physical-event illustration" in e for e in errors))
