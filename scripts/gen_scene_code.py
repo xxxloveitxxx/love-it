@@ -206,6 +206,9 @@ def runtime_error(code: str, bg: str, duration: float) -> str | None:
         return "code_scene.html is missing"
     with tempfile.TemporaryDirectory(prefix="scene-runtime-") as tmp:
         page = Path(tmp) / "index.html"
+        vendor = Path(tmp) / "vendor"
+        vendor.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / "animation" / "kit" / "vendor" / "gsap.min.js", vendor / "gsap.min.js")
         html = template.read_text(encoding="utf-8")
         html = html.replace("__CODE__", code)
         html = html.replace("__DURATION__", f"{duration:.3f}")
