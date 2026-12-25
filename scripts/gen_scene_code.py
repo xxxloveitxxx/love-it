@@ -40,7 +40,7 @@ SYSTEM = (
     "Reply with raw JavaScript only.\n"
     "Available: THREE.js, scene, camera, renderer, GSAP (gsap), paused timeline tl, "
     "duration dur, W=1080, H=1920, seeded rand(), clamp(v,a,b), svg(tag,attrs,parent), "
-    "headline(lines,opts), label(text,x,y,opts). The renderer automatically redraws on every tl update.\n\n"
+    "headline(lines,opts), label(text,x,y,opts), popIn(mesh,at). The renderer automatically redraws on every tl update.\n\n"
     "STORY AND SUBJECT RULES — highest priority:\n"
     "- Read the current beat and adjacent story context. This shot must explain the words, "
     "not merely decorate them. Keep recurring subjects and visual style consistent across beats.\n"
@@ -61,6 +61,7 @@ SYSTEM = (
     "- Animate the subject's action with tl (rotation, translation, deformation, interaction, lift, "
     "assembly, separation, flow, etc.). A camera push alone is not enough. The scene is rendered "
     "automatically when tl updates.\n"
+    "THREE.Object3D.scale is a Vector3: never tween {scale:0} on a Mesh. Tween mesh.scale with {x,y,z}, or use popIn(mesh,at).\n"
     "- Use headline([...],{y:300,size:82,color}) for a short phrase (1–2 lines, <=22 chars/line), "
     "using only words from the beat. Use label() only when a label clarifies a real object. "
     "Keep text above y=1100; burned captions occupy the lower third.\n"
@@ -268,6 +269,10 @@ const { chromium } = require('playwright');
                 server.kill()
         if result.returncode:
             detail = (result.stderr or result.stdout or "unknown browser error").strip()
+            if "Cannot assign to read only property 'scale'" in detail:
+                return ("THREE.Object3D.scale is a Vector3, not a scalar property. "
+                        "Do not tween {scale:0} on a Mesh. Use tl.from(mesh.scale, "
+                        "{x:0.1,y:0.1,z:0.1,duration:0.5}) or popIn(mesh, at).")
             return detail[-1600:]
     return None
 
