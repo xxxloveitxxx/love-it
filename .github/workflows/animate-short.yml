@@ -1,11 +1,8 @@
 name: Animate the picked short
 
-# Runs after the short picker: scripts/pick_moment.py chooses the clip, then the
-# animation is generated from scratch for that clip: one NVIDIA NIM-authored
-# GSAP/SVG scene per beat (scripts/gen_scene_code.py, rendered by
-# animation/scratch/build_code.py), stitched with the word-synced captions and
-# the narration. No topical templates. --mode spec falls back to the fixed
-# element vocabulary if code generation is not wanted.
+# The source URL is overridable for every run. Pushes use the known test video;
+# production/manual runs can supply any direct video URL. Each beat is authored
+# by Nemotron as a Three.js scene and runtime-validated before rendering.
 
 on:
   workflow_dispatch:
@@ -19,6 +16,16 @@ on:
       beat_seconds:
         description: "Seconds per generated scene"
         default: "4.5"
+  push:
+    branches: [idea, main]
+    paths:
+      - "scripts/animate_short.py"
+      - "scripts/gen_scene_code.py"
+      - "scripts/gen_scene_specs.py"
+      - "scripts/pick_moment.py"
+      - "animation/scratch/**"
+      - "tests/test_animate_short.py"
+      - ".github/workflows/animate-short.yml"
 
 permissions:
   contents: read
