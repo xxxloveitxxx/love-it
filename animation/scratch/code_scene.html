@@ -81,6 +81,9 @@ import * as THREE from "./vendor/three/three.module.js";
     for (const name of ["to", "from", "set"]) {
       const original = owner[name].bind(owner);
       owner[name] = (target, props, ...rest) => {
+        if (typeof props === "number" && rest.length && rest[0] && typeof rest[0] === "object") {
+          [props, rest[0]] = [rest[0], props];
+        }
         if (vectorizeScale(props) && target && target.scale && target.scale.isVector3) target = target.scale;
         return original(target, props, ...rest);
       };

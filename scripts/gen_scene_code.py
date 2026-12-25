@@ -166,11 +166,9 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
         (r"\btrailer\b", r"trailer|truck|axle"),
         (r"\bplane\b|\baircraft\b", r"plane|aircraft|wing|jet"),
         (r"\bship\b|\bboat\b", r"ship|boat|vessel|hull"),
-        # Accept natural aliases for people in the artwork; transcript vocabulary is not a code identifier.
-        (r"\bperson\b|\bpeople\b|\bman\b|\bwoman\b|\bathlete\b|\brunner\b",
-         r"person|people|figure|human|character|athlete|runner|man|woman|speaker|presenter|"
-         r"worker|player|coach|trainer|avatar|silhouette|individual|cyclist|rider|dancer|"
-         r"performer|body|torso|limb|personage|guy|girl|boy|dude"),
+        # People are deliberately not linted: abstract beats ("what causes doubt?")
+        # are often best told with a metaphor, and the model's naming varies too
+        # much to hard-fail a scene on it.
         (r"\bfire\b", r"fire|flame|ember"),
         (r"\bflood\b|\bwave\b", r"flood|wave|water|surge"),
     ]
@@ -185,8 +183,26 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
     return errs
 
 def normalize_three_code(code: str) -> str:
-    """Repair two safe, deterministic Three.js idioms before lint/runtime checks."""
+    """Repair safe, deterministic Three.js idioms before lint/runtime checks."""
     code = re.sub(r"\bMath\.random\s*\(\s*\)", "rand()", code)
+
+    # Models often write bare `new SphereGeometry(...)`; the shell only exposes THREE.
+    classes = (
+        r"Sphere|Box3|Vector2|Vector3|Vector4|Euler|Quaternion|Color|Clock|MathUtils|"
+        r"Object3D|Group|Mesh|Line|Curve|CatmullRomCurve3|"
+        r"SphereGeometry|BoxGeometry|CylinderGeometry|ConeGeometry|TorusGeometry|"
+        r"TorusKnotGeometry|PlaneGeometry|CircleGeometry|RingGeometry|CapsuleGeometry|"
+        r"LatheGeometry|ExtrudeGeometry|TubeGeometry|ShapeGeometry|"
+        r"MeshStandardMaterial|MeshPhysicalMaterial|MeshBasicMaterial|MeshLambertMaterial|"
+        r"MeshPhongMaterial|LineBasicMaterial|"
+        r"AmbientLight|DirectionalLight|PointLight|SpotLight|HemisphereLight|"
+        r"PerspectiveCamera|OrthographicCamera"
+    )
+    code = re.sub(
+        r"(?<![\w.$])(?:" + classes + r")\b(?!\s*:)",
+        lambda m: "THREE." + m.group(0),
+        code,
+    )
 
     def vectorize(props: str) -> str:
         return re.sub(
@@ -195,15 +211,31 @@ def normalize_three_code(code: str) -> str:
             props,
         )
 
-    single = re.compile(r"((?:tl|gsap)\.(?:from|to)\(\s*)([A-Za-z_$][\w$]*)\s*,\s*\{([^{}]*)\}")
-    code = single.sub(lambda m: m.group(1) + m.group(2) + ".scale, {" + vectorize(m.group(3)) + "}", code)
-
-    pair = re.compile(r"((?:tl|gsap)\.fromTo\(\s*)([A-Za-z_$][\w$]*)\s*,\s*\{([^{}]*)\}\s*,\s*\{([^{}]*)\}")
-    code = pair.sub(
-        lambda m: m.group(1) + m.group(2) + ".scale, {" + vectorize(m.group(3)) +
-                  "}, {" + vectorize(m.group(4)) + "}",
+    single = re.compile(r"((?:tl|gsap)\.(?:from|to|set)\(\s*)([A-Za-z_$][\w$]*)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*\{([^{}]*)\}")
+    code = single.sub(
+        lambda m: m.group(1) + m.group(2) + ", {" + m.group(4) + "}, " + m.group(3),
         code,
     )
+
+    def is_scale(props: str) -> bool:
+        return bool(re.search(r"\bscale\s*:", props))
+
+    def single_scale(m: re.Match) -> str:
+        if not is_scale(m.group(3)):
+            return m.group(0)
+        return m.group(1) + m.group(2) + ".scale, {" + vectorize(m.group(3)) + "}"
+
+    single = re.compile(r"((?:tl|gsap)\.(?:from|to)\(\s*)([A-Za-z_$][\w$]*)\s*,\s*\{([^{}]*)\}")
+    code = single.sub(single_scale, code)
+
+    def pair_scale(m: re.Match) -> str:
+        if not (is_scale(m.group(3)) or is_scale(m.group(4))):
+            return m.group(0)
+        return m.group(1) + m.group(2) + ".scale, {" + vectorize(m.group(3)) + \
+               "}, {" + vectorize(m.group(4)) + "}"
+
+    pair = re.compile(r"((?:tl|gsap)\.fromTo\(\s*)([A-Za-z_$][\w$]*)\s*,\s*\{([^{}]*)\}\s*,\s*\{([^{}]*)\}")
+    code = pair.sub(pair_scale, code)
     return code
 
 

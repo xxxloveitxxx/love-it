@@ -196,15 +196,21 @@ class CodeSceneTests(unittest.TestCase):
         """
         self.assertEqual(gen_code.lint(code, "A person misses a workout"), [])
 
-    def test_lint_still_rejects_a_person_beat_without_human_subject(self):
-        errors = gen_code.lint(self.GOOD, "A person misses a workout")
-        self.assertTrue(any("subject" in error for error in errors))
+    def test_lint_accepts_an_abstract_person_beat_without_a_literal_figure(self):
+        self.assertEqual(gen_code.lint(self.GOOD, "A person misses a workout"), [])
 
-    def test_headline_helper_does_not_count_as_a_person(self):
-        self.assertTrue(any(
-            "subject" in error
-            for error in gen_code.lint(self.GOOD, "A person misses a workout")
-        ))
+    def test_normalize_three_code_moves_timeline_position_last(self):
+        fixed = gen_code.normalize_three_code("tl.to(mesh, 0.5, {y:1,duration:0.4});")
+        self.assertIn("tl.to(mesh, {y:1,duration:0.4}, 0.5);", fixed)
+
+    def test_normalize_three_code_prefixes_bare_class_names(self):
+        code = ("const g = new Group(); const m = new Mesh(new SphereGeometry(1), "
+                "new MeshStandardMaterial());\nconst n = new THREE.Mesh(new THREE.BoxGeometry(1,1,1));")
+        fixed = gen_code.normalize_three_code(code)
+        self.assertIn("new THREE.Group()", fixed)
+        self.assertIn("new THREE.SphereGeometry(1)", fixed)
+        self.assertIn("new THREE.MeshStandardMaterial()", fixed)
+        self.assertIn("new THREE.Mesh(new THREE.BoxGeometry(1,1,1))", fixed)
 
     def test_lint_accepts_runner_as_a_person_subject(self):
         code = self.GOOD + "\nconst runner = new THREE.Group();"
