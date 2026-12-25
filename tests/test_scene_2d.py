@@ -119,6 +119,39 @@ class CoerceTests(unittest.TestCase):
         self.assertEqual(second["steps"][0]["action"], last)
 
 
+class SemanticPropTests(unittest.TestCase):
+    def test_getting_out_overrides_an_irrelevant_phone(self):
+        plan = two.coerce_plan({
+            "headline": "GETTING OUT",
+            "actors": [{"id": "you", "x": 0.34}],
+            "props": [{"id": "phone", "type": "phone", "x": 0.78}],
+            "steps": [{"t": 0.5, "prop": "phone", "action": "message"}],
+        }, "their certainty about wanting to get out of it")
+        self.assertEqual(plan["props"][0]["type"], "door")
+        self.assertEqual(plan["steps"][0]["action"], "open")
+
+    def test_friends_speaking_becomes_a_speech_bubble_not_a_phone(self):
+        plan = two.coerce_plan({
+            "headline": "FRIENDS ARE SAYING",
+            "actors": [{"id": "you", "x": 0.34}],
+            "props": [{"id": "phone", "type": "phone", "x": 0.78}],
+            "steps": [{"t": 0.5, "prop": "phone", "action": "message"}],
+        }, "all of my friends are saying why are you staying in")
+        self.assertEqual(plan["props"][0]["type"], "door")
+        self.assertEqual(plan["steps"][0]["action"], "open")
+
+    def test_ordinary_dialogue_uses_verbatim_speech_bubble_text(self):
+        plan = two.coerce_plan({
+            "headline": "WHAT CAUSES DOUBT",
+            "actors": [{"id": "you", "x": 0.34}],
+            "props": [{"id": "phone", "type": "phone", "x": 0.78}],
+            "steps": [{"t": 0.5, "prop": "phone", "action": "message"}],
+        }, "What causes doubt? This is another reason.")
+        self.assertEqual(plan["props"][0]["type"], "bubble")
+        self.assertEqual(plan["props"][0]["text"], "What causes doubt")
+        self.assertEqual(plan["steps"][0]["action"], "show")
+
+
 class HeadlineTests(unittest.TestCase):
     def test_headline_uses_only_spoken_words(self):
         text = "All of my friends are saying, well, why are you staying in?"
@@ -196,9 +229,11 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("actor.joints.torso", shrug)
         self.assertIn("actor.joints.thighR", shrug)
 
-    def test_arm_rig_has_visible_shoulder_and_elbow_sockets(self):
+    def test_arm_rig_uses_continuous_strokes_without_bead_like_joints(self):
         limb = self.html.split("const limb = (x, y, upper, lower, width) => {", 1)[1].split("const armR", 1)[0]
-        self.assertGreaterEqual(limb.count('r: 9, fill: INK'), 2)
+        self.assertIn('"stroke-linecap": "round"', limb)
+        self.assertNotIn('r: 9, fill: INK', limb)
+        self.assertNotIn('r: 10, fill: INK', limb)
 
     def test_articulated_parts_use_local_socket_pivots(self):
         self.assertIn("transform-box: fill-box", self.html)
@@ -217,9 +252,11 @@ class TemplateContractTests(unittest.TestCase):
     def test_look_and_think_move_more_than_the_arm(self):
         look = self.html.split("look(actor, step, at, span) {", 1)[1].split("think(actor", 1)[0]
         think = self.html.split("think(actor, step, at, span) {", 1)[1].split("exit(actor", 1)[0]
+        self.assertIn('armTo(actor, "R", -136, 82', look)
         self.assertIn("actor.g", look)
         self.assertIn("actor.joints.torso", look)
         self.assertIn("actor.joints.thighR", look)
+        self.assertIn('armTo(actor, "R", -144, -157', think)
         self.assertIn("actor.g", think)
         self.assertIn("actor.joints.torso", think)
 
