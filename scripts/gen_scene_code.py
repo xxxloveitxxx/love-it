@@ -412,6 +412,8 @@ def normalize_three_code(code: str) -> str:
     # A Vector3 is not an Object3D: adding one throws inside three and aborts the scene.
     code = re.sub(r"\.add\(\s*new\s+THREE\.Vector3\([^()]*\)\s*\)", "", code)
     code = re.sub(r"\.add\(\s*[A-Za-z_$][\w$]*\.position\s*\)", "", code)
+    # clone() is a method, not a constructor: `new mat.clone()` throws.
+    code = re.sub(r"\bnew\s+([A-Za-z_$][\w$.]*)\.clone\(", r"\1.clone(", code)
 
     # Models often write bare `new SphereGeometry(...)`; the shell only exposes THREE.
     classes = (

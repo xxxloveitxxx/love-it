@@ -375,6 +375,10 @@ class CodeSceneTests(unittest.TestCase):
         self.assertNotIn("Vector3", fixed)
         self.assertNotIn("scene.add(subject.position)", fixed)
 
+    def test_normalize_three_code_drops_new_before_clone(self):
+        fixed = gen_code.normalize_three_code("const m = new bubbleMat.clone();")
+        self.assertEqual(fixed, "const m = bubbleMat.clone();")
+
     def test_normalize_three_code_moves_timeline_position_last(self):
         fixed = gen_code.normalize_three_code("tl.to(mesh, 0.5, {y:1,duration:0.4});")
         self.assertIn("tl.to(mesh, {y:1,duration:0.4}, 0.5);", fixed)
