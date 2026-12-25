@@ -147,7 +147,9 @@ def run(args: argparse.Namespace) -> int:
         os.environ.setdefault("ANIM_NOIR_SKILL", "minimalistic-graphics")
 
     spans = anim.load_explain(Path(args.explain)) if args.explain else []
-    audio = Path(args.audio) if args.audio else None
+    audio = Path(args.audio).resolve() if args.audio else None
+    if audio is not None and not audio.is_file():
+        raise SystemExit(f"narration audio not found: {audio}")
     duration = episode_duration(words, audio)
     limit = min(duration, args.max_seconds) if args.max_seconds else duration
     if limit <= 0:
