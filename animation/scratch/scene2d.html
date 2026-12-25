@@ -84,8 +84,10 @@
     const scaler = el("g", {transform: `scale(${scale})`});
     g.appendChild(scaler);
     const hip = el("g", {transform: "translate(0,-215)"});
+    const sway = el("g", {class: "joint"});
     const torso = el("g", {class: "joint"});
-    hip.appendChild(torso);
+    sway.appendChild(torso);
+    hip.appendChild(sway);
     torso.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: -178, stroke: INK, "stroke-width": 21, "stroke-linecap": "round"}));
     torso.appendChild(el("line", {x1: -30, y1: -4, x2: 30, y2: -4, stroke: INK, "stroke-width": 18, "stroke-linecap": "round"}));
     torso.appendChild(el("line", {x1: -30, y1: -164, x2: 30, y2: -164, stroke: INK, "stroke-width": 18, "stroke-linecap": "round"}));
@@ -133,11 +135,11 @@
     scene.appendChild(g);
 
     const joints = {
-      torso, head,
+      sway, torso, head,
       armR: armR.root, foreR: armR.joint, armL: armL.root, foreL: armL.joint,
       thighR: legR.root, shinR: legR.joint, thighL: legL.root, shinL: legL.joint,
     };
-    const actor = {id: cfg.id || "you", g, scaler, joints, x: px(cfg.x), scale, face: cfg.flip ? -1 : 1};
+    const actor = {id: cfg.id || "you", g, scaler, sway, joints, x: px(cfg.x), scale, face: cfg.flip ? -1 : 1};
     gsap.set(g, {x: actor.x, y: GROUND});
     gsap.set(torso, {rotation: 2});
     gsap.set(head, {rotation: 0});
@@ -409,10 +411,9 @@
         propFns[step.action](byId.get(step.prop), step, at, span);
       }
     });
-    // slow idle drift so the frame never looks frozen
-    state.actors.forEach((actor, i) => {
-      tl.to(actor.joints.torso, {rotation: 3.5, duration: DUR * 0.6, yoyo: true, repeat: 1, ease: "sine.inOut"}, 0);
-      tl.to(actor.joints.head, {rotation: i % 2 ? 2 : -2, duration: DUR * 0.5, yoyo: true, repeat: 1, ease: "sine.inOut"}, 0);
+    // slow idle drift lives on its own wrapper: on the joints it overwrote every action pose
+    state.actors.forEach((actor) => {
+      tl.to(actor.sway, {rotation: 1.5, duration: DUR * 0.45, yoyo: true, repeat: 1, ease: "sine.inOut"}, 0);
     });
     tl.to({}, {duration: DUR}, 0);
     tl.progress(0, true);

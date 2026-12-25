@@ -129,6 +129,11 @@ class TemplateContractTests(unittest.TestCase):
         for kind in sorted(two.PROP_TYPES):
             self.assertIn(f'make{kind.capitalize()}', self.html, kind)
 
+    def test_idle_drift_rides_its_own_wrapper(self):
+        drift = self.html.split("slow idle drift", 1)[1].split("});", 1)[0]
+        self.assertIn("actor.sway", drift)
+        self.assertNotIn("joints.", drift)
+
     def test_template_never_injects_plan_text_as_markup(self):
         self.assertNotIn("innerHTML", self.html)
         self.assertNotIn("insertAdjacentHTML", self.html)
