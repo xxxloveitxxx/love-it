@@ -52,7 +52,7 @@ def main() -> int:
     spec_path = Path(args[0]).resolve()
     snap = [float(x) for x in args[args.index("--snap") + 1].split(",")] if "--snap" in args else None
 
-    anim.check_setup(three=False)
+    anim.check_setup(three=True)
     spec = anim.load_spec(spec_path, DEFAULTS)
     dur = float(spec.get("duration", 4.0))
     out = Path(spec["out"]) if spec.get("out") else spec_path.with_suffix(".mp4")
@@ -60,7 +60,7 @@ def main() -> int:
         out = spec_path.parent / out
     work = spec_path.parent / ".work" / out.stem
 
-    anim.prepare(TEMPLATE, spec, dur, work)
+    anim.prepare(TEMPLATE, spec, dur, work, three=True)
     fill_code(work, spec)
     if snap:
         anim.snapshots(work, snap, out.with_suffix(".snaps"))
