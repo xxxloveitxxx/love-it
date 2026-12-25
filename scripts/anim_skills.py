@@ -310,6 +310,9 @@ def render_skill(skill: str, spec: dict, out_path: Path, dry_run: bool = False) 
     skill_build = SKILLS_DIR / skill / "build.py"
     if not skill_build.is_file():
         raise SystemExit(f"unknown animation skill: {skill} ({skill_build})")
+    # build.py resolves a relative `out` against the spec's own directory, so a
+    # relative --out-dir would nest the output twice. Pin it to an absolute path.
+    out_path = Path(out_path).resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     spec_path = out_path.with_suffix(".json")
     payload = dict(spec)
@@ -388,7 +391,7 @@ def main() -> int:
         raise SystemExit("no explainer scenes found in the input")
 
     only = {int(x) for x in args.only.split(",") if x.strip()} if args.only else None
-    out_dir = Path(args.out_dir)
+    out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
     records = []

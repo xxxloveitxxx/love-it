@@ -128,8 +128,24 @@ class DryRunTests(unittest.TestCase):
             out = Path(tmp) / "seg_000_kurzgesagt.mp4"
             rendered = anim.render_skill("kurzgesagt", {"lines": ["a"], "tag": "T"}, out, dry_run=True)
             spec = json.loads(Path(rendered["spec"]).read_text(encoding="utf-8"))
-        self.assertEqual(spec["out"], str(out))
+        self.assertEqual(spec["out"], str(out.resolve()))
+        self.assertTrue(Path(spec["out"]).is_absolute())
         self.assertIsNone(rendered["mp4"])
+
+    def test_render_skill_resolves_a_relative_output_path(self):
+        # build.py resolves a relative `out` against the spec dir, which would
+        # nest the mp4 twice; the adapter must pin an absolute path.
+        with tempfile.TemporaryDirectory() as tmp:
+            cwd = os.getcwd()
+            os.chdir(tmp)
+            try:
+                out = Path("anim_scenes") / "seg_000_graph.mp4"
+                rendered = anim.render_skill("graph", {"values": [1, 2]}, out, dry_run=True)
+                spec = json.loads(Path(rendered["spec"]).read_text(encoding="utf-8"))
+            finally:
+                os.chdir(cwd)
+        self.assertTrue(Path(spec["out"]).is_absolute())
+        self.assertTrue(spec["out"].endswith("anim_scenes/seg_000_graph.mp4"))
 
 
 if __name__ == "__main__":
