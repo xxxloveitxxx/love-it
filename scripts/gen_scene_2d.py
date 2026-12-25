@@ -248,12 +248,15 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
     # an intentional look, then vary a repeated look later in the same beat.
     actor_steps = [step for step in steps if step.get("actor")]
     has_later_action = any(step.get("action") not in {"stand", "idle"} for step in actor_steps[1:])
-    if actor_steps and actor_steps[0].get("action") in {"stand", "idle"} and has_later_action and props:
+    if actor_steps and actor_steps[0].get("action") in {"stand", "idle"} and has_later_action:
         first = actor_steps[0]
-        first["action"] = "look"
-        actor = actor_by_id.get(first.get("actor"))
-        if actor:
-            first["x"] = max(props, key=lambda p: abs(p["x"] - actor["x"]))["x"]
+        if props:
+            first["action"] = "look"
+            actor = actor_by_id.get(first.get("actor"))
+            if actor:
+                first["x"] = max(props, key=lambda p: abs(p["x"] - actor["x"]))["x"]
+        else:
+            first["action"] = "think" if uncertainty else "nod"
 
     seen_expressive = set()
     for step in steps:
@@ -264,7 +267,7 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
             if action in {"look", "shrug"}:
                 step["action"] = "nod"
             elif action == "nod":
-                step["action"] = "think" if uncertainty else "look"
+                step["action"] = "think" if uncertainty else ("look" if props else "turn")
             else:
                 step["action"] = "look" if props else "nod"
         seen_expressive.add(step.get("action"))
