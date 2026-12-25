@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Ask NVIDIA NIM to write a semantic Three.js scene for each beat.
+"""Ask NVIDIA NIM to author a semantic Three.js explainer scene for each beat.
 
-This is the "actual animation" path: instead of a fixed vocabulary of shapes and
-entrance eases, the model gets a real stage (1080x1920 SVG, GSAP timeline) and
-authors whatever motion the beat needs. Code is linted (no network, no DOM
-globals, no eval/timers) and syntax-checked with node before it is rendered;
-anything rejected falls back to the deterministic scene spec.
+The model receives a real WebGL scene, camera, lights and GSAP timeline. Code is
+subject-checked, syntax-checked and executed in local Chromium before rendering.
+Invalid scenes are sent back for repair; code mode refuses to publish placeholder
+cards when a scene cannot be made runtime-valid.
 
     gen_scene_code.py beats.json --out codes.json
 """
