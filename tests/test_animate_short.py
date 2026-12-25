@@ -180,6 +180,10 @@ class CodeSceneTests(unittest.TestCase):
         """
         self.assertEqual(gen_code.lint(code, "A person misses a workout"), [])
 
+    def test_lint_still_rejects_a_person_beat_without_human_subject(self):
+        errors = gen_code.lint(self.GOOD, "A person misses a workout")
+        self.assertTrue(any("subject" in error for error in errors))
+
     def test_lint_accepts_runner_as_a_person_subject(self):
         code = self.GOOD + "\nconst runner = new THREE.Group();"
         self.assertEqual(gen_code.lint(code, "A person is running"), [])
