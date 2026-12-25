@@ -11,33 +11,14 @@ on:
   workflow_dispatch:
     inputs:
       source_url:
-        description: "Video/audio URL (empty = words fixture + synthetic audio)"
-        default: ""
+        description: "Direct video URL (defaults to the Alex Hormozi test source; replace for other videos)"
+        default: "https://github.com/xxxloveitxxx/love-it/releases/download/v0.0.0.0.0.0.0.0.0.1/How.to.Quickly.Go.From.Average.to.Insanely.Competent.-.Alex.Hormozi.mp4"
       seconds:
         description: "Short length the picker targets"
         default: "18"
       beat_seconds:
         description: "Seconds per generated scene"
         default: "4.5"
-      mode:
-        description: "code = NIM-written GSAP scene per beat; spec = fixed vocabulary"
-        type: choice
-        options: [code, spec]
-        default: code
-      allow_llm:
-        description: "Let NVIDIA NIM author the scenes (else deterministic)"
-        type: boolean
-        default: true
-  push:
-    branches: [idea, main]
-    paths:
-      - "scripts/animate_short.py"
-      - "scripts/gen_scene_code.py"
-      - "scripts/gen_scene_specs.py"
-      - "scripts/pick_moment.py"
-      - "animation/scratch/**"
-      - "tests/test_animate_short.py"
-      - ".github/workflows/animate-short.yml"
 
 permissions:
   contents: read
@@ -46,6 +27,8 @@ env:
   EXPLAIN_LLM_BASE_URL: https://integrate.api.nvidia.com/v1
   EXPLAIN_LLM_MODEL: nvidia/nemotron-3.5-super-vl-120b-a12b
   EXPLAIN_LLM_TIMEOUT: "55"
+  EXPLAIN_LLM: "1"
+  GEN_SCENES_LLM: "1"
   NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
 
 jobs:
