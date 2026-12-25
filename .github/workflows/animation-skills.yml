@@ -76,7 +76,7 @@ jobs:
           set -euo pipefail
           bash animation/kit/setup.sh
           (cd animation/kit && npx --yes hyperframes@0.8.34 telemetry disable || true)
-          CHROME="$(node -e "process.chdir('animation/kit'); console.log(require('playwright').chromium.executablePath())")"
+          CHROME="$(cd animation/kit && node -e 'console.log(require("playwright").chromium.executablePath())')"
           test -x "$CHROME" || { echo "::error::Chromium not found for HyperFrames"; exit 1; }
           echo "HYPERFRAMES_BROWSER_PATH=$CHROME" >> "$GITHUB_ENV"
 
@@ -184,7 +184,7 @@ jobs:
           set -euo pipefail
           bash animation/kit/setup.sh
           (cd animation/kit && npx --yes hyperframes@0.8.34 telemetry disable || true)
-          CHROME="$(node -e "process.chdir('animation/kit'); console.log(require('playwright').chromium.executablePath())")"
+          CHROME="$(cd animation/kit && node -e 'console.log(require("playwright").chromium.executablePath())')"
           echo "HYPERFRAMES_BROWSER_PATH=$CHROME" >> "$GITHUB_ENV"
       - name: Render heavy 3D styles (best effort)
         continue-on-error: true
