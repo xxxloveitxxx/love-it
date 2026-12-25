@@ -183,7 +183,7 @@ class TemplateContractTests(unittest.TestCase):
     def test_pointing_targets_the_object_and_keeps_a_small_elbow_bend(self):
         point = self.html.split("point(actor, step, at, span) {", 1)[1].split("push(actor", 1)[0]
         self.assertIn("Math.abs(target - actor.x) < actor.scale * 70", point)
-        self.assertIn("const elbow = sign > 0 ? 18 : -18;", point)
+        self.assertIn("const elbow = sign > 0 ? 28 : -28;", point)
         self.assertIn("const shoulder = sign > 0 ? reach - 180 : 180 - reach;", point)
 
     def test_look_and_think_move_more_than_the_arm(self):
@@ -206,7 +206,7 @@ class TemplateContractTests(unittest.TestCase):
     def test_pointing_uses_a_near_side_arm_and_bent_elbow(self):
         point = self.html.split("point(actor, step, at, span) {", 1)[1].split("push(actor", 1)[0]
         self.assertIn('const side = sign > 0 ? "R" : "L";', point)
-        self.assertIn("const elbow = sign > 0 ? 18 : -18;", point)
+        self.assertIn("const elbow = sign > 0 ? 28 : -28;", point)
         self.assertNotIn("rotation: 0", point)
 
     def test_gestures_include_full_body_weight_shift(self):
@@ -334,8 +334,8 @@ const {chromium} = require(process.argv[1]);
                 shoulder = moving[f"arm{side}"]
                 elbow = held[f"fore{side}"]
                 self.assertGreater(abs(shoulder), 55)
-                self.assertGreater(abs(elbow), 10)
-                self.assertLess(abs(elbow), 25)
+                self.assertGreater(abs(elbow), 24)
+                self.assertLess(abs(elbow), 34)
                 self.assertGreater(abs(moving["x"] - actor_x * 1080), 2)
                 self.assertLess(moving["y"], 1250)
                 self.assertGreater(abs(moving["torso"]), 2)
