@@ -213,7 +213,7 @@ def _plan_redundancy_reason(plan: dict, previous_plans: list[dict] | None = None
         shared_mechanism = len(current_mechanism & previous_mechanism)
         mechanism_overlap = _overlap_ratio(current_mechanism, previous_mechanism)
         same_mechanism = (
-            shared_mechanism >= 3 and mechanism_overlap >= 0.62
+            shared_mechanism >= 3 and mechanism_overlap >= 0.50
         ) or (
             _overlap_ratio(current_hero, previous_hero) >= 0.75
             and shared_mechanism >= 2 and mechanism_overlap >= 0.45
@@ -234,7 +234,7 @@ def plan_shot(
     if not (LLM_ENABLED and KEY):
         return None
 
-    history = "\\n".join(
+    history = "\n".join(
         f"BEAT {i + 1}: CLAIM={p.get('claim', '')}; HERO={p.get('hero', '')}; "
         f"MECHANISM={p.get('mechanism', '')}; AFTER={p.get('after', '')}"
         for i, p in enumerate(previous_plans or [])
@@ -242,9 +242,9 @@ def plan_shot(
     messages = [
         {"role": "system", "content": PLAN_SYSTEM},
         {"role": "user", "content": (
-            f"CURRENT BEAT (this is the shot to explain): {beat.get('text', '')!r}\\n"
-            f"SHORT CONTEXT (use only to understand the current beat): {adjacent_text!r}\\n"
-            f"PREVIOUS SHOT PLANS:\\n{history}\\n"
+            f"CURRENT BEAT (this is the shot to explain): {beat.get('text', '')!r}\n"
+            f"SHORT CONTEXT (use only to understand the current beat): {adjacent_text!r}\n"
+            f"PREVIOUS SHOT PLANS:\n{history}\n"
             "Create the next distinct shot. Preserve a shared visual world, not a repeated mechanism. "
             "When this beat continues the same action, its BEFORE must match the previous AFTER and its "
             "three steps must visibly advance that state. When the narration changes subject or adds a new "
