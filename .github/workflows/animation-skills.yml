@@ -12,6 +12,8 @@ on:
       - "scripts/anim_skills.py"
       - "scripts/build_anim_smoke_timeline.py"
       - "tests/test_anim_skills.py"
+      - "tests/test_animate_episode.py"
+      - "scripts/animate_episode.py"
       - "tests/fixtures/anim_nim_words.json"
       - ".github/workflows/animation-skills.yml"
   pull_request:
@@ -21,6 +23,8 @@ on:
       - "scripts/anim_skills.py"
       - "scripts/build_anim_smoke_timeline.py"
       - "tests/test_anim_skills.py"
+      - "tests/test_animate_episode.py"
+      - "scripts/animate_episode.py"
       - "tests/fixtures/anim_nim_words.json"
       - ".github/workflows/animation-skills.yml"
   workflow_dispatch:

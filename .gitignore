@@ -7,3 +7,7 @@ pick.json
 anim_scenes/
 anim_preview.mp4
 *.filter.txt
+
+# full-episode animation outputs
+anim_episode/
+episode_animated.mp4

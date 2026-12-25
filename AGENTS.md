@@ -259,3 +259,41 @@ back deterministically when `NVIDIA_API_KEY` is absent, e.g. fork PRs). The
 
 `scripts/anim_skills.py` is covered by `tests/test_anim_skills.py` (mapping,
 grounding, loaders, dry-run) — no browser needed for the unit gate.
+
+### Full-episode animation
+
+`scripts/animate_episode.py` animates the *whole* runtime instead of sparse
+cutaways. It tiles the episode into contiguous scenes (no gaps or overlaps),
+renders each with a vendored skill, stitches them to the audio length, burns the
+word-synced captions and muxes the narration:
+
+```bash
+# Real episode: transcribe then animate (audio drives the length)
+python3 scripts/transcribe.py audio.wav captions.srt     # -> captions.words.json
+python3 scripts/animate_episode.py \
+    --words captions.words.json --audio audio.wav --out episode.mp4
+```
+
+- Scene text comes from the transcript, so nothing is invented. Fast 2D styles
+  are the default (`--filler-skill minimalistic-graphics`; heavy 3D is opt-in
+  with `--allow-3d`).
+- `--scene-seconds` (default 4) sets the window; `--max-seconds` bounds the run
+  (0 = full episode). `--explain explain.json` folds in NIM-named scenes where
+  the plan overlaps a window; every other beat is a caption card.
+- Captions are burned by `scripts/words_to_ass.py` (auto); pass
+  `--captions none` or an existing `.ass` to override. The on-clip headline is a
+  short fragment — the full word-synced subtitles are burned on top.
+- This is "the episode as a continuous animation with its own voice and
+  subtitles", not a bespoke illustration per sentence: variety comes from
+  rotating the skill templates. A whole 10-minute episode at 4 s/scene is
+  ~150 clips; budget roughly 10 s per 2D clip.
+
+CI: `.github/workflows/animate-episode.yml` (`workflow_dispatch`). With no
+`source_url` it animates a 20 s excerpt from the words fixture with a synthetic
+track (fast, deterministic). Provide `source_url` plus `max_seconds` to download,
+transcribe (faster-whisper) and animate a real clip; when `NVIDIA_API_KEY` is set
+it also runs the NIM planner and passes its scenes through. Uploads
+`animated-episode` (mp4 + plan + captions + contact sheets).
+
+`tests/test_animate_episode.py` covers contiguity/coverage, NIM-span usage,
+bounded runs and caption generation.
