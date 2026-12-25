@@ -97,14 +97,18 @@
     const torso = el("g", {class: "joint pivot-bottom"});
     sway.appendChild(torso);
     hip.appendChild(sway);
-    torso.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: -178, stroke: INK, "stroke-width": 21, "stroke-linecap": "round"}));
-    torso.appendChild(el("line", {x1: -30, y1: -4, x2: 30, y2: -4, stroke: INK, "stroke-width": 18, "stroke-linecap": "round"}));
-    torso.appendChild(el("line", {x1: -30, y1: -164, x2: 30, y2: -164, stroke: INK, "stroke-width": 18, "stroke-linecap": "round"}));
+    // A continuous, lightly curved spine and natural shoulder/hip contours
+    // read as a person instead of a rectangle made from three separate bars.
+    torso.appendChild(el("path", {d: "M 0 0 C -3 -56 3 -116 0 -166", fill: "none", stroke: INK, "stroke-width": 21, "stroke-linecap": "round"}));
+    torso.appendChild(el("path", {d: "M -31 -164 Q 0 -178 31 -164", fill: "none", stroke: INK, "stroke-width": 17, "stroke-linecap": "round"}));
+    torso.appendChild(el("path", {d: "M -22 -8 Q 0 2 22 -8", fill: "none", stroke: INK, "stroke-width": 15, "stroke-linecap": "round"}));
     const headWrap = el("g", {transform: "translate(0,-178)"});
     const head = el("g", {class: "joint pivot-head"});
     head.appendChild(el("circle", {cx: 0, cy: -44, r: 39, fill: INK}));
+    head.appendChild(el("path", {d: "M -19 -62 Q -13 -66 -7 -63 M 7 -63 Q 13 -66 19 -62", fill: "none", stroke: "#182432", "stroke-width": 3.5, "stroke-linecap": "round"}));
     head.appendChild(el("circle", {cx: -13, cy: -50, r: 4, fill: "#182432"}));
     head.appendChild(el("circle", {cx: 13, cy: -50, r: 4, fill: "#182432"}));
+    head.appendChild(el("path", {d: "M -10 -27 Q 0 -20 10 -27", fill: "none", stroke: "#182432", "stroke-width": 3.5, "stroke-linecap": "round"}));
     headWrap.appendChild(head);
     torso.appendChild(headWrap);
 
@@ -112,14 +116,10 @@
       const wrap = el("g", {transform: `translate(${x},${y})`});
       const root = el("g", {class: "joint pivot-top"});
       root.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: upper, stroke: INK, "stroke-width": width, "stroke-linecap": "round"}));
-      // Visible socket markers make the shoulder and elbow read as hinges,
-      // rather than two disconnected strokes when the pose bends.
-      root.appendChild(el("circle", {cx: 0, cy: 0, r: 9, fill: INK}));
       const foreWrap = el("g", {transform: `translate(0,${upper})`});
       const joint = el("g", {class: "joint pivot-elbow"});
-      joint.appendChild(el("circle", {cx: 0, cy: 0, r: 9, fill: INK}));
+      // Rounded line caps keep the limb continuous without bead-like joints.
       joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: lower, stroke: INK, "stroke-width": width - 2, "stroke-linecap": "round"}));
-      joint.appendChild(el("circle", {cx: 0, cy: lower, r: 10, fill: INK}));
       foreWrap.appendChild(joint);
       root.appendChild(foreWrap);
       wrap.appendChild(root);
@@ -492,7 +492,9 @@
       let target = step.x != null ? px(step.x) : (state.props[0] ? state.props[0].x : actor.x + actor.face * 220);
       if (Math.abs(target - actor.x) < actor.scale * 70) target = actor.x + actor.face * 260;
       const sign = target >= actor.x ? 1 : -1;
-      armTo(actor, "R", ARM_REST.R.shoulder, ARM_REST.R.elbow, at, span * 0.8, "sine.inOut");
+      // Raise the near hand toward the brow so a "look" reads as an active
+      // search, not merely a tiny head rotation.
+      armTo(actor, "R", -136, 82, at, span * 0.72, "power2.out");
       armTo(actor, "L", ARM_REST.L.shoulder, ARM_REST.L.elbow, at, span * 0.8, "sine.inOut");
       tl.to(actor.joints.head, {rotation: sign * 20, duration: span * 0.32, ease: "power2.out"}, at);
       tl.to(actor.joints.head, {rotation: sign * 15, duration: span * 0.28, ease: "sine.out"}, at + span * 0.32);
@@ -504,7 +506,9 @@
       tl.to(actor.joints.thighL, {rotation: sign > 0 ? 1 : 8, duration: span * 0.30}, at);
     },
     think(actor, step, at, span) {
-      armTo(actor, "R", -130, -138, at, span, "power2.out");
+      // Fold the hand back toward the chin: a recognizable thinking pose,
+      // distinct from the raised-brow "look" gesture.
+      armTo(actor, "R", -144, -157, at, span, "power2.out");
       armTo(actor, "L", ARM_REST.L.shoulder, ARM_REST.L.elbow, at, span, "sine.inOut");
       tl.to(actor.joints.head, {rotation: -8, duration: span * 0.34, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
       tl.to(actor.joints.torso, {rotation: 6, duration: span * 0.36, ease: "power2.out"}, at);
