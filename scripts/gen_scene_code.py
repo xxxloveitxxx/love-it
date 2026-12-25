@@ -163,19 +163,19 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
 
 def normalize_three_code(code: str) -> str:
     """Repair two safe, deterministic Three.js idioms before lint/runtime checks."""
-    code = re.sub(r"\\bMath\\.random\\s*\\(\\s*\\)", "rand()", code)
+    code = re.sub(r"\bMath\.random\s*\(\s*\)", "rand()", code)
 
     def vectorize(props: str) -> str:
         return re.sub(
-            r"\\bscale\\s*:\\s*([^,}]+)",
+            r"\bscale\s*:\s*([^,}]+)",
             lambda m: "x:" + m.group(1).strip() + ",y:" + m.group(1).strip() + ",z:" + m.group(1).strip(),
             props,
         )
 
-    single = re.compile(r"((?:tl|gsap)\\.(?:from|to)\\(\\s*)([A-Za-z_$][\\w$]*)\\s*,\\s*\\{([^{}]*)\\}")
+    single = re.compile(r"((?:tl|gsap)\.(?:from|to)\(\s*)([A-Za-z_$][\w$]*)\s*,\s*\{([^{}]*)\}")
     code = single.sub(lambda m: m.group(1) + m.group(2) + ".scale, {" + vectorize(m.group(3)) + "}", code)
 
-    pair = re.compile(r"((?:tl|gsap)\\.fromTo\\(\\s*)([A-Za-z_$][\\w$]*)\\s*,\\s*\\{([^{}]*)\\}\\s*,\\s*\\{([^{}]*)\\}")
+    pair = re.compile(r"((?:tl|gsap)\.fromTo\(\s*)([A-Za-z_$][\w$]*)\s*,\s*\{([^{}]*)\}\s*,\s*\{([^{}]*)\}")
     code = pair.sub(
         lambda m: m.group(1) + m.group(2) + ".scale, {" + vectorize(m.group(3)) +
                   "}, {" + vectorize(m.group(4)) + "}",
