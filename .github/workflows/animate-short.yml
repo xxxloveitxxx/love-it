@@ -90,23 +90,19 @@ jobs:
 
       - name: Prepare transcript and narration
         env:
-          SRC: ${{ inputs.source_url }}
+          SRC: ${{ inputs.source_url || 'https://github.com/xxxloveitxxx/love-it/releases/download/v0.0.0.0.0.0.0.0.0.1/How.to.Quickly.Go.From.Average.to.Insanely.Competent.-.Alex.Hormozi.mp4' }}
         run: |
           set -euo pipefail
-          SRC="${SRC:-}"
-          if [ -n "$SRC" ]; then
-            curl -fsSL "$SRC" -o source.mp4
-            ffmpeg -y -hide_banner -loglevel error -i source.mp4 -vn -ac 1 -ar 16000 -c:a pcm_s16le narr.wav
-            python -m pip install --quiet "faster-whisper"
-            python scripts/transcribe.py narr.wav captions.srt
-            cp captions.words.json words.json
-            echo "AUDIO=source.mp4" >> "$GITHUB_ENV"
-          else
-            cp tests/fixtures/anim_nim_words.json words.json
-            ffmpeg -y -hide_banner -loglevel error -f lavfi -i "sine=frequency=300:duration=40" \
-              -af volume=0.03 -c:a aac audio.m4a
-            echo "AUDIO=audio.m4a" >> "$GITHUB_ENV"
-          fi
+          test -n "$SRC" || { echo "::error::A real source video URL is required; synthetic fixture audio is not a valid render."; exit 1; }
+          curl --fail --location --retry 3 --retry-all-errors "$SRC" -o source.mp4
+          test -s source.mp4 || { echo "::error::Source download is empty."; exit 1; }
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_type -of csv=p=0 source.mp4 | grep -q video
+          ffprobe -v error -select_streams a:0 -show_entries stream=codec_type -of csv=p=0 source.mp4 | grep -q audio
+          ffmpeg -y -hide_banner -loglevel error -i source.mp4 -vn -ac 1 -ar 16000 -c:a pcm_s16le narr.wav
+          python -m pip install --quiet "faster-whisper"
+          python scripts/transcribe.py narr.wav captions.srt
+          cp captions.words.json words.json
+          echo "AUDIO=source.mp4" >> "$GITHUB_ENV"
 
       - name: Pick the short
         env:
@@ -123,22 +119,21 @@ jobs:
 
       - name: Generate the animation from scratch
         env:
-          BEAT: ${{ inputs.beat_seconds }}
-          LLM: ${{ inputs.allow_llm }}
-          MODE: ${{ inputs.mode }}
+          BEAT: ${{ inputs.beat_seconds || '4.5' }}
         run: |
           set -euo pipefail
-          BEAT="${BEAT:-4.5}"; LLM="${LLM:-true}"; MODE="${MODE:-code}"
-          flags=()
-          if [ "$LLM" != "true" ]; then flags+=(--no-llm); fi
+          test -n "$NVIDIA_API_KEY" || { echo "::error::NVIDIA_API_KEY is missing; refusing deterministic fallback."; exit 1; }
+          BEAT="${BEAT:-4.5}"
           timeout 2400 python scripts/animate_short.py \
             --pick pick.json --words words.json --audio "$AUDIO" \
             --out short_animated.mp4 --work-dir anim_short \
-            --beat-seconds "$BEAT" --mode "$MODE" "${flags[@]}"
+            --beat-seconds "$BEAT" --mode code
           python - <<'PY'
           import json, subprocess
           plan = json.load(open("anim_short/short_plan.json"))
           print("planner:", plan["planner"], "beats:", len(plan["beats"]))
+          assert plan["planner"] == "code", "Nemotron did not generate every scene; refusing fallback output"
+          assert all(beat["renderer"] == "code" and beat.get("code") for beat in plan["beats"]), "A beat used a non-LLM fallback renderer"
           probe = subprocess.check_output([
               "ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height",
               "-show_entries", "format=duration", "-of", "default=nw=1", "short_animated.mp4"], text=True)
