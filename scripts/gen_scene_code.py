@@ -120,7 +120,7 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
 
     if re.search(r",\\s*svg\\s*\\)", code):
         errs.append("invalid SVG parent: pass stage or omit the third argument; svg is a helper function")
-    if re.search(r"\\bsvgStage\\b", code):
+    if re.search(r"\bsvgStage\b", code):
         errs.append("undefined SVG root: use the provided stage variable")
 
     # Syntactically valid icons are not explainers. Physical-event beats need
