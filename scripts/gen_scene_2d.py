@@ -243,6 +243,32 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
             else:
                 step["action"] = "nod"
 
+    # Do not spend the opening of a beat in a dead neutral pose when the
+    # character has a prop and a meaningful action later. Turn that setup into
+    # an intentional look, then vary a repeated look later in the same beat.
+    actor_steps = [step for step in steps if step.get("actor")]
+    has_later_action = any(step.get("action") not in {"stand", "idle"} for step in actor_steps[1:])
+    if actor_steps and actor_steps[0].get("action") in {"stand", "idle"} and has_later_action and props:
+        first = actor_steps[0]
+        first["action"] = "look"
+        actor = actor_by_id.get(first.get("actor"))
+        if actor:
+            first["x"] = max(props, key=lambda p: abs(p["x"] - actor["x"]))["x"]
+
+    seen_expressive = set()
+    for step in steps:
+        if not step.get("actor"):
+            continue
+        action = step.get("action")
+        if action in {"look", "think", "nod", "shrug"} and action in seen_expressive:
+            if action in {"look", "shrug"}:
+                step["action"] = "nod"
+            elif action == "nod":
+                step["action"] = "think" if uncertainty else "look"
+            else:
+                step["action"] = "look" if props else "nod"
+        seen_expressive.add(step.get("action"))
+
     if steps[0]["t"] > 1.2:
         steps[0]["t"] = 0.2
     if not any(step.get("action") in MOVES for step in steps) and not any(step.get("prop") for step in steps):
