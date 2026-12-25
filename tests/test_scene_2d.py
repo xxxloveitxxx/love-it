@@ -235,6 +235,18 @@ class TemplateContractTests(unittest.TestCase):
         self.assertNotIn('r: 9, fill: INK', limb)
         self.assertNotIn('r: 10, fill: INK', limb)
 
+    def test_character_has_a_clothed_silhouette_face_hands_and_shoes(self):
+        self.assertIn('const jacket = el("path"', self.html)
+        self.assertIn('fill: "#29445c"', self.html)
+        self.assertIn('head.appendChild(el("ellipse"', self.html)
+        self.assertIn('hand.appendChild(el("path"', self.html)
+        self.assertIn('const shoePath = mirror > 0', self.html)
+        self.assertIn('stroke: "#23384b"', self.html)
+
+    def test_character_parts_use_their_actual_joint_origins(self):
+        self.assertIn('.joint.pivot-top { transform-origin: 50% 0%; }', self.html)
+        self.assertIn('.joint.pivot-elbow { transform-origin: 50% 0%; }', self.html)
+
     def test_articulated_parts_use_local_socket_pivots(self):
         self.assertIn("transform-box: fill-box", self.html)
         self.assertIn(".joint.pivot-top", self.html)
