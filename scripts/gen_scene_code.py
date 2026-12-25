@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ask NVIDIA NIM to write the animation code for each beat (GSAP + SVG).
+"""Ask NVIDIA NIM to write a semantic Three.js scene for each beat.
 
 This is the "actual animation" path: instead of a fixed vocabulary of shapes and
 entrance eases, the model gets a real stage (1080x1920 SVG, GSAP timeline) and
