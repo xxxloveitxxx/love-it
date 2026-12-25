@@ -203,18 +203,59 @@ def ask_nim(beats: list[dict]) -> list[dict] | None:
     return None
 
 
+NUM_FIELDS = ("x", "y", "x1", "y1", "x2", "y2", "w", "h", "r", "radius",
+              "size", "weight", "delay", "dur", "sw", "tracking")
+
+
+def _coerce(spec: dict) -> dict:
+    """Repair common model slips (numeric strings, long text, unknown anim) before validation."""
+    els = spec.get("elements")
+    if not isinstance(els, list):
+        return spec
+    spec["elements"] = els[: _sc.MAX_ELEMENTS]
+    for e in spec["elements"]:
+        if not isinstance(e, dict):
+            continue
+        for k in NUM_FIELDS:
+            v = e.get(k)
+            if isinstance(v, str):
+                try:
+                    e[k] = float(v)
+                except ValueError:
+                    pass
+        if e.get("type") == "text":
+            txt = e.get("text")
+            if isinstance(txt, str) and (len(txt) > _sc.MAX_TEXT or "\n" in txt):
+                e["text"] = _wrap(txt, 26, 3)
+            elif isinstance(txt, list) and (len(txt) > 3 or any(len(str(x)) > 34 for x in txt)):
+                e["text"] = _wrap(" ".join(str(x) for x in txt), 26, 3)[:3]
+        if e.get("anim") and e["anim"] not in _sc.ANIMS:
+            e["anim"] = "fade"
+    return spec
+
+
 def generate_specs(beats: list[dict], use_llm: bool = True) -> tuple[list[dict], str]:
-    """Return (specs, planner) where planner is 'llm' or 'rules'."""
+    """Return (specs, planner) where planner is 'llm', 'llm_rejected' or 'rules'."""
     scenes = ask_nim(beats) if (use_llm and LLM_ENABLED and KEY) else None
-    planner = "llm" if scenes else "rules"
     specs = []
+    accepted = 0
     for i, beat in enumerate(beats):
         dur = max(0.8, beat["end"] - beat["start"])
         spec = scenes[i] if scenes and i < len(scenes) and isinstance(scenes[i], dict) else None
-        if spec is None or validate(spec):
+        if spec is not None:
+            spec = _coerce(spec)
+            errs = validate(spec)
+            if errs:
+                print(f"gen: beat {i} model scene rejected ({'; '.join(errs[:3])}); using fallback",
+                      file=sys.stderr)
+                spec = None
+            else:
+                accepted += 1
+        if spec is None:
             spec = fallback_spec(beat["text"], dur, i)
         spec["duration"] = round(dur, 3)
         specs.append(spec)
+    planner = "llm" if accepted else ("llm_rejected" if scenes else "rules")
     return specs, planner
 
 

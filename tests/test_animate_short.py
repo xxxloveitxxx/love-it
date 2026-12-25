@@ -67,6 +67,17 @@ class SpecTests(unittest.TestCase):
         for spec in specs:
             self.assertEqual(gen.validate(spec), [])
 
+    def test_coerce_repairs_model_slips(self):
+        spec = {"duration": 4, "bg": "#000", "accent": "#fff", "elements": [
+            {"type": "text", "text": "a " * 60, "x": "540", "y": "700", "size": "72", "anim": "typewriter"},
+            {"type": "rect", "x": "100", "y": "200", "w": "300", "h": "8", "color": "#fff", "anim": "wipe"},
+        ]}
+        fixed = gen._coerce(spec)
+        self.assertEqual(gen.validate(fixed), [])
+        self.assertIsInstance(fixed["elements"][0]["x"], float)
+        self.assertEqual(fixed["elements"][0]["anim"], "fade")
+        self.assertLessEqual(len(fixed["elements"][0]["text"]), 3)
+
 
 class WindowTests(unittest.TestCase):
     def test_window_rebases_to_zero(self):
