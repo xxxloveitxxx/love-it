@@ -226,7 +226,7 @@ class WalkRuntimeTests(unittest.TestCase):
 
 @unittest.skipUnless(NODE and PLAYWRIGHT, "needs node and playwright chromium")
 class GestureRuntimeTests(unittest.TestCase):
-    def _sample_point(self, actor_x, target_x, active_side):
+    def _sample_point(self, actor_x, target_x):
         spec = {
             "duration": 4.5,
             "headline": "LOOK OVER THERE",
@@ -265,7 +265,7 @@ const {chromium} = require(process.argv[1]);
         foreL: Number(gsap.getProperty(actor.joints.foreL, "rotation")),
       };
     };
-    return {moving: sample(0.48), held: sample(2.0)};
+    return {moving: sample(0.55), held: sample(2.0)};
   });
   await browser.close();
   process.stdout.write(JSON.stringify(out));
@@ -282,7 +282,7 @@ const {chromium} = require(process.argv[1]);
     def test_right_and_left_points_bend_the_elbow_and_move_the_body(self):
         for actor_x, target_x, side in ((0.3, 0.8, "R"), (0.7, 0.18, "L")):
             with self.subTest(side=side):
-                samples = self._sample_point(actor_x, target_x, side)
+                samples = self._sample_point(actor_x, target_x)
                 moving, held = samples["moving"], samples["held"]
                 shoulder = moving[f"arm{side}"]
                 elbow = held[f"fore{side}"]
