@@ -223,11 +223,11 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
         if step.get("actor") and step.get("action")
     }
     uncertainty = bool(re.search(
-        r"\\b(doubt|uncertain|uncertainty|confus(?:ed|ion)|not sure|don't know|do not know|what causes|why am i|why are you)\\b",
+        r"\b(doubt|uncertain|uncertainty|confus(?:ed|ion)|not sure|don't know|do not know|what causes|why am i|why are you)\b",
         beat_text.lower(),
     ))
     visual_attention = bool(re.search(
-        r"\\b(can't see|cannot see|see|notice|look|looking|watch|watching|message|messages|phone|friends?)\\b",
+        r"\b(can't see|cannot see|see|notice|look|looking|watch|watching|message|messages|phone|friends?)\b",
         beat_text.lower(),
     ))
     for step in steps:
