@@ -37,43 +37,43 @@ MIN_CHARS, MAX_CHARS = 150, 9000
 SYSTEM = (
     "You are a senior storyboard artist and motion designer, not a template generator. "
     "Create ONE polished, subject-specific animated illustration for a 1080x1920 vertical short. "
-    "Reply with raw JavaScript only.\\n"
+    "Reply with raw JavaScript only.\n"
     "Available: GSAP 3 (gsap), paused timeline tl, SVG stage (1080x1920), "
     "svg(tag, attrs, parent), headline(lines,{y,size,color}), label(text,x,y,opts), "
-    "clamp(v,a,b), dur, W=1080, H=1920.\\n\\n"
-    "STORYBOARD RULES — highest priority:\\n"
+    "clamp(v,a,b), dur, W=1080, H=1920.\n\n"
+    "STORYBOARD RULES — highest priority:\n"
     "- Read the full story context, then design this beat as one shot in that story. "
-    "Keep recurring subjects visually consistent across adjacent beats; do not reset to an unrelated graphic.\\n"
+    "Keep recurring subjects visually consistent across adjacent beats; do not reset to an unrelated graphic.\n"
     "- Depict the actual nouns and action being discussed. If the beat/context mentions a truck, "
     "draw a recognisable truck (cab, trailer, chassis, wheels, windows/details); if it mentions a tornado, "
     "draw a recognisable rotating funnel connected to storm clouds with layered spiral/wind bands and "
-    "debris. Show their spatial relationship and the action, not just labels.\\n"
+    "debris. Show their spatial relationship and the action, not just labels.\n"
     "- For physical subjects, construct a detailed layered vector illustration from multiple meaningful "
     "SVG paths and shapes: foreground, subject silhouette, internal details, atmosphere/background. "
     "Use perspective, overlap, varied scale, highlights/shadows and purposeful motion. At least 5 "
-    "meaningful path elements when depicting a physical event.\\n"
+    "meaningful path elements when depicting a physical event.\n"
     "- For abstract ideas, use a clear visual metaphor or diagram whose parts encode the stated "
-    "relationship. Never use arbitrary circles, dots, lines, rings, bars or rectangles as decoration.\\n"
+    "relationship. Never use arbitrary circles, dots, lines, rings, bars or rectangles as decoration.\n"
     "- A viewer should understand the subject with the headline hidden. The graphic must occupy the "
-    "central visual area; avoid empty black frames and tiny icons. Aim for a rich, full-frame composition.\\n"
+    "central visual area; avoid empty black frames and tiny icons. Aim for a rich, full-frame composition.\n"
     "- Do not make a sequence of unrelated title cards. Preserve visual continuity and evolve the same "
-    "scene when the story continues. Do not use the same generic composition for every beat.\\n\\n"
-    "TYPE AND CAPTIONS:\\n"
+    "scene when the story continues. Do not use the same generic composition for every beat.\n\n"
+    "TYPE AND CAPTIONS:\n"
     "- Use headline([...],{y:760,size:88,color}) for a short key phrase (1–2 lines, <=20 chars/line). "
-    "Use only words from the beat. The burned captions already carry the full sentence; do not duplicate it.\\n"
-    "- Keep all text above y=1320 and within x=80..1000. No extra narration or invented labels.\\n\\n"
-    "MOTION:\\n"
+    "Use only words from the beat. The burned captions already carry the full sentence; do not duplicate it.\n"
+    "- Keep all text above y=1320 and within x=80..1000. No extra narration or invented labels.\n\n"
+    "MOTION:\n"
     "- Animate the subject, not just the camera: wind/turbulence, rotation, lift, drift, parallax, "
     "object interaction or another action that matches the words. Use timeline tl and meaningful staging. "
-    "A slow camera push may support the action but cannot be the only motion.\\n"
-    "- Use a deliberate entrance, sustained action, and an ending pose that can cut to the next shot.\\n\\n"
-    "CORRECTNESS AND SAFETY:\\n"
+    "A slow camera push may support the action but cannot be the only motion.\n"
+    "- Use a deliberate entrance, sustained action, and an ending pose that can cut to the next shot.\n\n"
+    "CORRECTNESS AND SAFETY:\n"
     "- Exact SVG attributes: 'text-anchor','font-size','font-weight','font-family'; rect x,y,width,height; "
     "circle cx,cy,r; path d,stroke,strokeWidth,fill. Animate SVG attributes with attr:{}. "
-    "GSAP uses duration (not dur).\\n"
-    "- Never invent facts, names, numbers, locations or events. An illustrative scene is not documentary footage.\\n"
+    "GSAP uses duration (not dur).\n"
+    "- Never invent facts, names, numbers, locations or events. An illustrative scene is not documentary footage.\n"
     "- Never use document, window, localStorage, location, navigator, fetch, XMLHttpRequest, eval, "
-    "new Function, timers, requestAnimationFrame, Math.random, external URLs or src attributes.\\n"
+    "new Function, timers, requestAnimationFrame, Math.random, external URLs or src attributes.\n"
     "- Write 40–100 lines. Build a designed illustration, not a minimalist icon or decorative motion graphic."
 )
 
@@ -113,40 +113,40 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
         errs.append("code must animate on the tl timeline")
     if code.count("svg(") < 3:
         errs.append("scene needs at least three svg() elements (headline + graphics)")
-    if not re.search(r"headline\\s*\\(|font-?size|fontSize", code):
+    if not re.search(r"headline\s*\(|font-?size|fontSize", code):
         errs.append("scene needs a styled headline (use headline([...]) or font-size)")
 
     # Syntactically valid icons are not explainers. Physical-event beats need
     # layered subject illustrations, not generic circles/lines/rings.
     story = f"{beat_text} {adjacent_text}".lower()
     physical_terms = (
-        r"\\btornado\\b", r"\\bsemi[ -]?truck\\b", r"\\btruck\\b", r"\\btrailer\\b",
-        r"\\bcar\\b", r"\\bvehicle\\b", r"\\bplane\\b", r"\\baircraft\\b",
-        r"\\bship\\b", r"\\bboat\\b", r"\\btrain\\b", r"\\bperson\\b",
-        r"\\bpeople\\b", r"\\bbuilding\\b", r"\\bhouse\\b", r"\\bfire\\b",
-        r"\\bflood\\b", r"\\bwave\\b", r"\\bmountain\\b", r"\\bexplosion\\b",
-        r"\\bbridge\\b", r"\\bearthquake\\b",
+        r"\btornado\b", r"\bsemi[ -]?truck\b", r"\btruck\b", r"\btrailer\b",
+        r"\bcar\b", r"\bvehicle\b", r"\bplane\b", r"\baircraft\b",
+        r"\bship\b", r"\bboat\b", r"\btrain\b", r"\bperson\b",
+        r"\bpeople\b", r"\bbuilding\b", r"\bhouse\b", r"\bfire\b",
+        r"\bflood\b", r"\bwave\b", r"\bmountain\b", r"\bexplosion\b",
+        r"\bbridge\b", r"\bearthquake\b",
     )
     physical = any(re.search(term, story) for term in physical_terms)
-    path_count = len(re.findall(r"svg\\s*\\(\\s*['\\\"]path['\\\"]", code))
+    path_count = len(re.findall(r"svg\s*\(\s*['\\"]path['\\"]", code))
     if physical and path_count < 5:
         errs.append(f"physical-event illustration needs at least 5 meaningful SVG paths (got {path_count})")
     if physical and code.count("svg(") < 8:
         errs.append("physical-event illustration needs layered subject, detail and environment (8+ SVG elements)")
 
     subject_groups = [
-        (r"\\btornado\\b", r"tornado|vortex|funnel"),
-        (r"\\bsemi[ -]?truck\\b|\\btruck\\b", r"truck|trailer|tractor|cab|lorry"),
-        (r"\\btrailer\\b", r"trailer|truck|axle"),
-        (r"\\bplane\\b|\\baircraft\\b", r"plane|aircraft|wing|jet"),
-        (r"\\bship\\b|\\bboat\\b", r"ship|boat|vessel|hull"),
-        (r"\\bperson\\b|\\bpeople\\b", r"person|figure|human|character"),
-        (r"\\bfire\\b", r"fire|flame|ember"),
-        (r"\\bflood\\b|\\bwave\\b", r"flood|wave|water|surge"),
+        (r"\btornado\b", r"tornado|vortex|funnel"),
+        (r"\bsemi[ -]?truck\b|\btruck\b", r"truck|trailer|tractor|cab|lorry"),
+        (r"\btrailer\b", r"trailer|truck|axle"),
+        (r"\bplane\b|\baircraft\b", r"plane|aircraft|wing|jet"),
+        (r"\bship\b|\bboat\b", r"ship|boat|vessel|hull"),
+        (r"\bperson\b|\bpeople\b", r"person|figure|human|character"),
+        (r"\bfire\b", r"fire|flame|ember"),
+        (r"\bflood\b|\bwave\b", r"flood|wave|water|surge"),
     ]
     code_lower = code.lower()
     for trigger, identifiers in subject_groups:
-        if re.search(trigger, beat_text.lower()) and not re.search(r"\\b(?:" + identifiers + r")\\w*\\b", code_lower):
+        if re.search(trigger, beat_text.lower()) and not re.search(r"\b(?:" + identifiers + r")\w*\b", code_lower):
             errs.append(f"scene does not name or depict the beat's subject ({trigger})")
 
     for pattern, label in FORBIDDEN:
