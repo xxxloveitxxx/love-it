@@ -173,10 +173,10 @@ class HeadlineTests(unittest.TestCase):
 
 
 class FallbackTests(unittest.TestCase):
-    def test_messages_use_the_phone(self):
+    def test_staying_in_with_friends_uses_a_door_not_a_phone(self):
         plan = two.fallback_plan("all of my friends are saying, why are you staying in")
-        self.assertEqual([p["type"] for p in plan["props"]], ["phone"])
-        self.assertIn("message", [s.get("action") for s in plan["steps"]])
+        self.assertEqual([p["type"] for p in plan["props"]], ["door"])
+        self.assertIn("open", [s.get("action") for s in plan["steps"]])
 
     def test_staying_in_uses_the_door(self):
         plan = two.fallback_plan("you are staying in your room all week")
