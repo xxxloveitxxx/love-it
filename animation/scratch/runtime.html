@@ -65,14 +65,20 @@ for (const e of els) {
   const ease = e.ease || "power3.out";
 
   if (type === "text") {
-    const x = clamp(num(e.x, W / 2), 0, W);
-    const y = clamp(num(e.y, H / 2), 0, H);
-    const size = clamp(num(e.size, 84), 24, 260);
     const lines = (Array.isArray(e.text) ? e.text : String(e.text ?? "").split("\n"))
       .filter((l) => String(l).trim() !== "");
+    const longest = Math.max(1, ...lines.map((l) => String(l).length));
+    const maxWidth = W - 112;
+    let size = clamp(num(e.size, 84), 24, 260);
+    if (longest * size * 0.56 > maxWidth) size = Math.max(24, Math.floor(maxWidth / (longest * 0.56)));
+    const width = Math.min(maxWidth, longest * size * 0.56);
+    const anchor = e.align === "left" ? "start" : e.align === "right" ? "end" : "middle";
+    const leftSpan = anchor === "start" ? 0 : anchor === "end" ? width : width / 2;
+    const x = clamp(num(e.x, W / 2), 56 + leftSpan, W - 56 - (width - leftSpan));
+    const y = clamp(num(e.y, H / 2), 0, H);
     const t = document.createElementNS(NS, "text");
     t.setAttribute("x", x); t.setAttribute("y", y);
-    t.setAttribute("text-anchor", e.align === "left" ? "start" : e.align === "right" ? "end" : "middle");
+    t.setAttribute("text-anchor", anchor);
     t.setAttribute("dominant-baseline", "middle");
     t.setAttribute("fill", color);
     t.setAttribute("font-size", size);
@@ -88,17 +94,6 @@ for (const e of els) {
       t.appendChild(span);
     });
     svg.appendChild(t);
-    // keep generated text inside the horizontal safe area, even if the model overshoots
-    try {
-      const bb = t.getBBox(), margin = 56;
-      let dx = 0;
-      if (bb.x < margin) dx = margin - bb.x;
-      else if (bb.x + bb.width > W - margin) dx = (W - margin) - (bb.x + bb.width);
-      if (Math.abs(dx) > 0.5) {
-        t.setAttribute("x", x + dx);
-        Array.from(t.children).forEach((s) => s.setAttribute("x", x + dx));
-      }
-    } catch (err) { /* getBBox can throw before layout; the clamp is best-effort */ }
     const from = {};
     if (anim === "rise") from.y = 46;
     if (anim === "drop") from.y = -46;
