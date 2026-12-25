@@ -118,6 +118,7 @@ class CodeSceneTests(unittest.TestCase):
         "const wheelB = new THREE.Mesh(new THREE.TorusGeometry(0.32,0.12,12,24), "
         "new THREE.MeshStandardMaterial({color:0x111111}));\n"
         "truckGroup.add(truckBody,wheelA,wheelB); scene.add(ground,truckGroup);\n"
+        "fitCamera(truckGroup);\n"
         "headline(['A TRUCK'],{y:320,size:88});\n"
         "tl.to(truckGroup.rotation,{y:Math.PI*2,duration:dur,ease:'none'});\n"
     )
