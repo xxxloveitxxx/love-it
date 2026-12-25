@@ -1,8 +1,8 @@
 name: Animate the picked short
 
 # The source URL is overridable for every run. Pushes use the known test video;
-# production/manual runs can supply any direct video URL. Each beat is authored
-# by Nemotron as a Three.js scene and runtime-validated before rendering.
+# production/manual runs can supply any direct video URL. Each beat is directed
+# by Nemotron as a 2D stick-figure choreography and rendered by scene2d.html.
 
 on:
   workflow_dispatch:
@@ -20,11 +20,13 @@ on:
     branches: [idea, main]
     paths:
       - "scripts/animate_short.py"
+      - "scripts/gen_scene_2d.py"
       - "scripts/gen_scene_code.py"
       - "scripts/gen_scene_specs.py"
       - "scripts/pick_moment.py"
       - "animation/scratch/**"
       - "tests/test_animate_short.py"
+      - "tests/test_scene_2d.py"
       - ".github/workflows/animate-short.yml"
 
 permissions:
