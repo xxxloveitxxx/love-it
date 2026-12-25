@@ -287,6 +287,11 @@ python3 scripts/animate_episode.py \
   subtitles", not a bespoke illustration per sentence: variety comes from
   rotating the skill templates. A whole 10-minute episode at 4 s/scene is
   ~150 clips; budget roughly 10 s per 2D clip.
+- Caveat: the templates are topical (`kurzgesagt` = solar system, `vox` = world
+  map, `map-route` = a journey). As generic filler for arbitrary content they
+  look out of place (e.g. planets under a guitar talk). `minimalistic-graphics`
+  is the neutral one — prefer `--filler-skill minimalistic-graphics` and keep
+  NIM scenes limited to beats where their subject actually fits.
 
 CI: `.github/workflows/animate-episode.yml` (`workflow_dispatch`). With no
 `source_url` it animates a 20 s excerpt from the words fixture with a synthetic
