@@ -60,6 +60,7 @@ import * as THREE from "./vendor/three/three.module.js";
   window.__renderer3d = renderer;
   window.__renderCount = 0;
   window.__sceneError = null;
+  window.__cameraFitted = false;
   const render = () => { renderer.render(scene, camera); window.__renderCount += 1; };
   tl.eventCallback("onUpdate", render);
 
@@ -92,12 +93,55 @@ import * as THREE from "./vendor/three/three.module.js";
     });
     return node;
   };
+  const cssColor = (value, fallback = "#ffffff") => {
+    if (typeof value === "number" && Number.isFinite(value)) return "#" + (value >>> 0).toString(16).padStart(6, "0").slice(-6);
+    return value || fallback;
+  };
+  const headline = (lines, opts = {}) => {
+    const arr = (Array.isArray(lines) ? lines : [lines]).map(String).filter(x => x.trim()).slice(0, 3);
+    const size = clamp(opts.size || 88, 52, 112);
+    const x = opts.x === undefined ? W / 2 : clamp(opts.x, 80, 1000);
+    const y = clamp(opts.y === undefined ? 300 : opts.y, 180, 1040);
+    const node = svg("text", {x, y, "text-anchor":"middle", "dominant-baseline":"middle",
+      fill:cssColor(opts.color), "font-size":size, "font-weight":800, "font-family":"Inter"});
+    const lineH = size * 1.12, first = y - (arr.length - 1) * lineH / 2;
+    arr.forEach((line, i) => {
+      const span = document.createElementNS(NS, "tspan");
+      span.setAttribute("x", x); span.setAttribute("y", first + i * lineH); span.textContent = line;
+      node.appendChild(span);
+    });
+    return node;
+  };
   const label = (text, x, y, opts = {}) => {
-    const node = svg("text", {x, y, "text-anchor":opts.anchor || "middle",
-      "dominant-baseline":"middle", fill:opts.color || "#dbe7ff",
-      "font-size":opts.size || 34, "font-weight":opts.weight || 600, "font-family":"Inter"});
+    const node = svg("text", {x:clamp(x,60,1020), y:clamp(y,180,1120),
+      "text-anchor":opts.anchor || "middle", "dominant-baseline":"middle",
+      fill:cssColor(opts.color,"#dbe7ff"), "font-size":clamp(opts.size || 34,22,56),
+      "font-weight":opts.weight || 600, "font-family":"Inter"});
     node.textContent = String(text);
     return node;
+  };
+  const fitCamera = (target, padding = 1.2) => {
+    const bounds = new THREE.Box3().setFromObject(target);
+    if (bounds.isEmpty()) throw new Error("fitCamera target has no visible geometry");
+    let size = bounds.getSize(new THREE.Vector3());
+    const largest = Math.max(size.x, size.y, size.z);
+    if (largest > 14) {
+      target.scale.multiplyScalar(14 / largest);
+      bounds.setFromObject(target);
+      size = bounds.getSize(new THREE.Vector3());
+    }
+    const center = bounds.getCenter(new THREE.Vector3());
+    const aspect = W / H;
+    const frameHeight = Math.max(size.y, size.x / aspect, size.z) * padding;
+    const distance = Math.max(8, frameHeight / (2 * Math.tan(camera.fov * Math.PI / 360)));
+    const direction = new THREE.Vector3(0.12, 0.14, 1).normalize();
+    camera.position.copy(center).addScaledVector(direction, distance);
+    camera.near = Math.max(0.1, distance / 100);
+    camera.far = Math.max(100, distance * 12);
+    camera.updateProjectionMatrix();
+    camera.lookAt(center);
+    window.__cameraFitted = true;
+    return center;
   };
   const popIn = (mesh, at = 0, initial = 0.06) => {
     mesh.scale.setScalar(initial);
