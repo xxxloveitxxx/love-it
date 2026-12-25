@@ -371,7 +371,7 @@
       // The upper arm aims upward toward the target; the forearm follows with
       // a small 18-degree bend instead of locking into a straight line.
       const shoulder = sign > 0 ? reach - 180 : 180 - reach;
-      const elbow = sign > 0 ? 18 : -18;
+      const elbow = sign > 0 ? 28 : -28;
       armTo(actor, side, shoulder, elbow, at, span);
       armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span, "sine.inOut");
       tl.to(actor.joints.head, {rotation: sign * 12, duration: span * 0.62, ease: "sine.out"}, at);
