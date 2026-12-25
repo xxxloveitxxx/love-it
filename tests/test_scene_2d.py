@@ -66,6 +66,30 @@ class CoerceTests(unittest.TestCase):
         repaired = two.coerce_plan({**base, "props": [{"id": "b", "type": "bubble", "text": "you leave"}]}, "and you go, fuck.")
         self.assertEqual(repaired["props"][0]["text"], "and you go")
 
+    def test_point_target_cannot_be_the_actor(self):
+        plan = two.coerce_plan({
+            "headline": "WHY ARE YOU HERE",
+            "actors": [{"id": "you", "x": 0.34}],
+            "props": [{"id": "phone", "type": "phone", "x": 0.78}],
+            "steps": [{"t": 0.2, "actor": "you", "action": "point", "x": 0.34}],
+        }, "why are you here?")
+        point = next(step for step in plan["steps"] if step["action"] == "point")
+        self.assertAlmostEqual(point["x"], 0.78)
+
+    def test_generic_or_repeated_shrugs_are_repaired(self):
+        raw = {
+            "headline": "THEY CANNOT SEE",
+            "actors": [{"id": "you", "x": 0.34}],
+            "props": [{"id": "phone", "type": "phone", "x": 0.78}],
+            "steps": [{"t": 0.2, "actor": "you", "action": "shrug"}],
+        }
+        generic = two.coerce_plan(raw, "people can't see the fact that they are in it")
+        self.assertEqual(generic["steps"][0]["action"], "look")
+        previous = [{"headline": "WHAT CAUSES DOUBT", "actors": [{"id": "you"}],
+                     "props": [], "steps": [{"t": 2, "actor": "you", "action": "shrug"}]}]
+        repeated = two.coerce_plan(raw, "what causes doubt?", previous)
+        self.assertEqual(repeated["steps"][0]["action"], "think")
+
     def test_prop_state_carries_over_between_beats(self):
         first = two.fallback_plan("open the door and walk outside")
         second = two.coerce_plan({
@@ -148,6 +172,29 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("armR: -ARM", walk)
         self.assertIn("thighR: THIGH", walk)
 
+    def test_shrug_uses_folded_forearms_and_full_body_motion(self):
+        shrug = self.html.split("shrug(actor, step, at, span) {", 1)[1].split("nod(actor", 1)[0]
+        self.assertIn('armTo(actor, "R", -118, -76', shrug)
+        self.assertIn('armTo(actor, "L", 118, 76', shrug)
+        self.assertIn("actor.g", shrug)
+        self.assertIn("actor.joints.torso", shrug)
+        self.assertIn("actor.joints.thighR", shrug)
+
+    def test_pointing_targets_the_object_and_keeps_a_small_elbow_bend(self):
+        point = self.html.split("point(actor, step, at, span) {", 1)[1].split("push(actor", 1)[0]
+        self.assertIn("Math.abs(target - actor.x) < actor.scale * 70", point)
+        self.assertIn("const elbow = sign > 0 ? 18 : -18;", point)
+        self.assertIn("const shoulder = sign > 0 ? reach - 180 : 180 - reach;", point)
+
+    def test_look_and_think_move_more_than_the_arm(self):
+        look = self.html.split("look(actor, step, at, span) {", 1)[1].split("think(actor", 1)[0]
+        think = self.html.split("think(actor, step, at, span) {", 1)[1].split("exit(actor", 1)[0]
+        self.assertIn("actor.g", look)
+        self.assertIn("actor.joints.torso", look)
+        self.assertIn("actor.joints.thighR", look)
+        self.assertIn("actor.g", think)
+        self.assertIn("actor.joints.torso", think)
+
     def test_feet_have_their_own_pivot(self):
         self.assertIn("footR", self.html)
         self.assertIn("foot${side}", self.html)
@@ -159,7 +206,7 @@ class TemplateContractTests(unittest.TestCase):
     def test_pointing_uses_a_near_side_arm_and_bent_elbow(self):
         point = self.html.split("point(actor, step, at, span) {", 1)[1].split("push(actor", 1)[0]
         self.assertIn('const side = sign > 0 ? "R" : "L";', point)
-        self.assertIn("const elbow = sign > 0 ? 31 : -31;", point)
+        self.assertIn("const elbow = sign > 0 ? 18 : -18;", point)
         self.assertNotIn("rotation: 0", point)
 
     def test_gestures_include_full_body_weight_shift(self):
@@ -287,8 +334,8 @@ const {chromium} = require(process.argv[1]);
                 shoulder = moving[f"arm{side}"]
                 elbow = held[f"fore{side}"]
                 self.assertGreater(abs(shoulder), 55)
-                self.assertGreater(abs(elbow), 20)
-                self.assertLess(abs(elbow), 45)
+                self.assertGreater(abs(elbow), 10)
+                self.assertLess(abs(elbow), 25)
                 self.assertGreater(abs(moving["x"] - actor_x * 1080), 2)
                 self.assertLess(moving["y"], 1250)
                 self.assertGreater(abs(moving["torso"]), 2)
