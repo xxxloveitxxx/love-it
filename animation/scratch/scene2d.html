@@ -310,8 +310,8 @@
       tl.to([actor.joints.foreR, actor.joints.foreL], {rotation: 2, duration: span}, at);
     },
     raise_hand(actor, step, at, span) {
-      tl.to(actor.joints.armR, {rotation: -158, duration: span, ease: "back.out(1.8)"}, at);
-      tl.to(actor.joints.foreR, {rotation: 0, duration: span}, at);
+      tl.to(actor.joints.armR, {rotation: -138, duration: span, ease: "back.out(1.8)"}, at);
+      tl.to(actor.joints.foreR, {rotation: 24, duration: span}, at);
       tl.to(actor.joints.head, {rotation: -4, duration: span}, at);
     },
     turn(actor, step, at, span) {
