@@ -199,3 +199,63 @@ python3 -m unittest discover -s tests -p 'test_*.py' -v
 The e2e workflow renders both 3D smoke scenes and processes the Alex Hormozi
 fixture in automatic mode. Inspect the returned MP4 and contact sheets before
 calling a visual profile production-ready.
+
+## Animation-skill renderer (branch `idea`)
+
+`animation/` vendors a curated subset of
+[artemnovitckii/claude-animation-skills](https://github.com/artemnovitckii/claude-animation-skills)
+(MIT; see `animation/NOTICE.md`). It renders explainer scenes as 1080x1920 mp4s
+with HyperFrames (headless Chrome) using the pipeline's own NVIDIA NIM plan, so
+the same transcript-grounded scenes can get a richer art direction than the
+hand-rolled Three.js/drawn diagrams.
+
+`scripts/anim_skills.py` adapts the plan to each skill's spec:
+
+| plan scene (`type`) | default skill | why |
+|---|---|---|
+| `map3d` with `minutes`+`distance` | `map-route` | 3D route/journey (heavy) |
+| `map3d` without route facts | `kurzgesagt` | fast concept fallback |
+| `noir3d` | `minimalistic-graphics` | fast B/W, investigative mood |
+| `model` | `kurzgesagt` | flat-vector concept scene |
+| `flow` / `tree` | `minimalistic-graphics` | ordered steps |
+| `fill` / `bars` with values | `graph` | grounded number + line |
+
+Nothing is invented: a value-based skill (`graph`, `map-route`) is only chosen
+when the plan actually carries the numbers; otherwise the scene falls back to a
+text-only style. Defaults that would assert a fact (vox `region`/`label`, the
+`fill` placeholder) are always overridden.
+
+Two inputs, both from existing infra:
+
+```bash
+# From the NVIDIA NIM plan (explain.json) — the LM output, no media needed
+python3 scripts/anim_skills.py --explain explain.json --out-dir anim_scenes
+# From the assembled Remotion timeline (graphic_takeover segments)
+python3 scripts/build_anim_smoke_timeline.py --out anim-smoke-timeline.json
+python3 scripts/anim_skills.py --timeline anim-smoke-timeline.json \
+    --out-dir anim_scenes --assemble anim_preview.mp4 --total 22.4 --dry-run
+```
+
+Prerequisites (CI installs them): `ffmpeg`, Node 18+, and `bash animation/kit/setup.sh`
+(playwright + three.js, a Chromium build, GSAP, HyperFrames). Point HyperFrames
+at the browser with `HYPERFRAMES_BROWSER_PATH`; it has no usable default here.
+
+Fast 2D styles (`kurzgesagt`, `graph`, `minimalistic-graphics`) render in ~10 s.
+The 3D styles are heavy: `map-route` ~3 min, and `vox` can exceed several
+minutes (it draws a full world map). For that reason the defaults pick fast
+styles and the heavy 3D ones are opt-in via env overrides:
+
+```bash
+ANIM_MAP_SKILL=map-route ANIM_NOIR_SKILL=vox \
+    python3 scripts/anim_skills.py --timeline ... --out-dir ...
+```
+
+CI: `.github/workflows/animation-skills.yml`. On push/PR to `idea` it runs the
+unit tests, renders every scene in the deterministic smoke timeline with the
+fast styles, assembles `anim_preview.mp4`, then runs the NIM planner over
+`tests/fixtures/anim_nim_words.json` and maps `explain.json` to skills (falls
+back deterministically when `NVIDIA_API_KEY` is absent, e.g. fork PRs). The
+`heavy-3d` job is manual (`workflow_dispatch`) and best-effort.
+
+`scripts/anim_skills.py` is covered by `tests/test_anim_skills.py` (mapping,
+grounding, loaders, dry-run) — no browser needed for the unit gate.

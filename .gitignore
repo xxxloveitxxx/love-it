@@ -4,3 +4,6 @@ yunet.onnx
 graphics.json
 explain.json
 pick.json
+anim_scenes/
+anim_preview.mp4
+*.filter.txt
