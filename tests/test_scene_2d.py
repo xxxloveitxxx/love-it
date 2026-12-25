@@ -196,6 +196,10 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("actor.joints.torso", shrug)
         self.assertIn("actor.joints.thighR", shrug)
 
+    def test_arm_rig_has_visible_shoulder_and_elbow_sockets(self):
+        limb = self.html.split("const limb = (x, y, upper, lower, width) => {", 1)[1].split("const armR", 1)[0]
+        self.assertGreaterEqual(limb.count('r: 9, fill: INK'), 2)
+
     def test_pointing_targets_the_object_and_keeps_a_small_elbow_bend(self):
         point = self.html.split("point(actor, step, at, span) {", 1)[1].split("push(actor", 1)[0]
         self.assertIn("Math.abs(target - actor.x) < actor.scale * 70", point)
