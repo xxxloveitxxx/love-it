@@ -170,7 +170,7 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
         (r"\bperson\b|\bpeople\b|\bman\b|\bwoman\b|\bathlete\b|\brunner\b",
          r"person|people|figure|human|character|athlete|runner|man|woman|speaker|presenter|"
          r"worker|player|coach|trainer|avatar|silhouette|individual|cyclist|rider|dancer|"
-         r"performer|body|torso|head|limb|personage|guy|girl|boy|dude"),
+         r"performer|body|torso|limb|personage|guy|girl|boy|dude"),
         (r"\bfire\b", r"fire|flame|ember"),
         (r"\bflood\b|\bwave\b", r"flood|wave|water|surge"),
     ]

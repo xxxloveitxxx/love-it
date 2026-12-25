@@ -184,6 +184,12 @@ class CodeSceneTests(unittest.TestCase):
         errors = gen_code.lint(self.GOOD, "A person misses a workout")
         self.assertTrue(any("subject" in error for error in errors))
 
+    def test_headline_helper_does_not_count_as_a_person(self):
+        self.assertTrue(any(
+            "subject" in error
+            for error in gen_code.lint(self.GOOD, "A person misses a workout")
+        ))
+
     def test_lint_accepts_runner_as_a_person_subject(self):
         code = self.GOOD + "\nconst runner = new THREE.Group();"
         self.assertEqual(gen_code.lint(code, "A person is running"), [])
