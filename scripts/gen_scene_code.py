@@ -209,6 +209,10 @@ def runtime_error(code: str, bg: str, duration: float) -> str | None:
         vendor = Path(tmp) / "vendor"
         vendor.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / "animation" / "kit" / "vendor" / "gsap.min.js", vendor / "gsap.min.js")
+        fonts = Path(tmp) / "fonts"
+        fonts.mkdir(parents=True, exist_ok=True)
+        for font in (ROOT / "animation" / "kit" / "fonts").glob("*.woff2"):
+            shutil.copy2(font, fonts / font.name)
         html = template.read_text(encoding="utf-8")
         html = html.replace("__CODE__", code)
         html = html.replace("__DURATION__", f"{duration:.3f}")
