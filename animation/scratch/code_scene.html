@@ -150,18 +150,19 @@ import * as THREE from "./vendor/three/three.module.js";
     }
     if (subjectRoot.parent !== scene) scene.add(subjectRoot);
 
-    const measure = () => {
+    const measure = (relaxed = false) => {
       target.updateWorldMatrix(true, true);
       const box = new THREE.Box3();
       target.traverse(object => {
-        if (!object.isMesh || !object.visible) return;
+        if (!object.isMesh) return;
+        if (!relaxed && !object.visible) return;
         const geometry = object.geometry;
         const isGround = geometry && (
           (geometry.type === "PlaneGeometry" && Math.abs(object.rotation.x) > 1.2) ||
           (geometry.type === "CircleGeometry" && Math.abs(object.rotation.x) > 1.2 &&
             (geometry.parameters?.radius || 0) > 4)
         );
-        if (!isGround) box.union(new THREE.Box3().setFromObject(object));
+        if (relaxed || !isGround) box.union(new THREE.Box3().setFromObject(object));
       });
       return box;
     };
@@ -171,6 +172,16 @@ import * as THREE from "./vendor/three/three.module.js";
     if (!target.scale.x || !target.scale.y || !target.scale.z) target.scale.set(1, 1, 1);
 
     let bounds = measure();
+    // A flat hero, or pieces hidden until their entrance, still counts as a subject.
+    if (bounds.isEmpty()) bounds = measure(true);
+    if (bounds.isEmpty() && target !== scene) {
+      // The passed object may be an empty wrapper; frame the meshes the scene has.
+      const sceneBox = new THREE.Box3();
+      scene.traverse(object => {
+        if (object.isMesh && object.visible) sceneBox.union(new THREE.Box3().setFromObject(object));
+      });
+      if (!sceneBox.isEmpty()) bounds = sceneBox;
+    }
     if (bounds.isEmpty()) throw new Error("fitCamera target has no visible subject meshes");
     let size = bounds.getSize(new THREE.Vector3());
     const largest = Math.max(size.x, size.y, size.z);

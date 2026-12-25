@@ -230,6 +230,37 @@ class CodeSceneTests(unittest.TestCase):
         )
         self.assertIsNone(gen_code.runtime_error(hidden, "#000000", 3.0))
 
+    def test_runtime_validator_frames_hidden_or_flat_pieces(self):
+        hidden = (
+            "const subject = new THREE.Group();\n"
+            "for (let i = 0; i < 6; i++) {\n"
+            "  const mesh = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.6, 2.1), "
+            "new THREE.MeshStandardMaterial({color:0xf3c56b}));\n"
+            "  mesh.position.y = -1.5 + i * 0.6; mesh.visible = false; subject.add(mesh);\n"
+            "}\n"
+            "scene.add(subject); fitCamera(subject, 1.12);\n"
+            "tl.to(subject.rotation,{y:0.4,duration:dur*0.4});\n"
+            "tl.to(subject.position,{y:0.2,duration:dur*0.3},dur*0.5);\n"
+            "tl.to(subject.scale,{x:1.1,y:1.1,z:1.1,duration:dur*0.2},dur*0.8);\n"
+        )
+        self.assertIsNone(gen_code.runtime_error(hidden, "#000000", 3.0))
+
+    def test_runtime_validator_frames_the_scene_when_the_target_is_empty(self):
+        empty_target = (
+            "const wrapper = new THREE.Group(); scene.add(wrapper);\n"
+            "const subject = new THREE.Group();\n"
+            "for (let i = 0; i < 6; i++) {\n"
+            "  const mesh = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.6, 2.1), "
+            "new THREE.MeshStandardMaterial({color:0xf3c56b}));\n"
+            "  mesh.position.y = -1.5 + i * 0.6; subject.add(mesh);\n"
+            "}\n"
+            "scene.add(subject); fitCamera(wrapper, 1.12);\n"
+            "tl.to(subject.rotation,{y:0.4,duration:dur*0.4});\n"
+            "tl.to(subject.position,{y:0.2,duration:dur*0.3},dur*0.5);\n"
+            "tl.to(subject.scale,{x:1.1,y:1.1,z:1.1,duration:dur*0.2},dur*0.8);\n"
+        )
+        self.assertIsNone(gen_code.runtime_error(empty_target, "#000000", 3.0))
+
     def test_normalize_three_code_moves_timeline_position_last(self):
         fixed = gen_code.normalize_three_code("tl.to(mesh, 0.5, {y:1,duration:0.4});")
         self.assertIn("tl.to(mesh, {y:1,duration:0.4}, 0.5);", fixed)
