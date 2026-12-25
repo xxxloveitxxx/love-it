@@ -70,7 +70,7 @@ SYSTEM = (
     "- Do not include a huge floor, horizon, wide ring of posts or oversized environment that forces the camera far away. "
     "If a floor is needed, use a small plinth outside the subject group. Never put environment meshes inside subject.\n"
     "- Put every important hero mesh in a named root THREE.Group (e.g. subject). Call fitCamera(subject, 1.12) after building "
-    "it and before animation. Keep the main subject roughly 2..10 world units tall; avoid coordinates in the hundreds.\n"
+    "it and before animation. fitCamera automatically attaches this subject root to the rendered scene, so explicit scene.add(subject) is optional. Keep the main subject roughly 2..10 world units tall; avoid coordinates in the hundreds.\n"
     "- Use a deliberate three-quarter camera angle and strong foreground/midground separation. The scene must read clearly "
     "as a thumbnail before motion starts.\n\n"
     "ANIMATION AND TYPE:\n"
@@ -208,7 +208,7 @@ def syntax_error(code: str) -> str | None:
     if not node:
         return None
     with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as fh:
-        fh.write(f"(function(gsap,tl,stage,svg,clamp,dur,W,H){{\\n{{\\n{code}\\n}}\\n}});")
+        fh.write(f"(function(gsap,tl,stage,svg,clamp,dur,W,H){{\n{{\n{code}\n}}\n}});")
         path = fh.name
     try:
         r = subprocess.run([node, "--check", path], capture_output=True, text=True)
