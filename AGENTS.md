@@ -324,12 +324,15 @@ muxed — same `assemble`/`words_to_ass`/mux path as above.
 
 Model code is not trusted blindly:
 
-- each beat is planned first (`plan_shot`): CLAIM, HERO, MECHANISM, BEFORE/AFTER and three steps, staged vertically
-  for 9:16. The code prompt receives that plan and the header `// CLAIM/MECHANISM/CHANGE` is prepended, so the shot
-  has to animate a mechanism rather than decorate the frame;
+- each beat is planned first (`plan_shot`, which also rejects a repeated mechanism unless the previous AFTER is carried
+  forward): CLAIM, HERO, MECHANISM, BEFORE/AFTER and three steps, composed vertically for 9:16. The hero and mechanism
+  must be concrete things the beat names (a doorway, a room, a group) rather than invented forces. The code prompt gets
+  the plan and the header `// CLAIM/MECHANISM/CHANGE`. Labels are a last resort: at most one, only a word that appears
+  verbatim in the beat, because labels like "certainty bar" made shots harder to read, not easier;
 - lint no longer counts meshes; the runtime validator requires at least three real meshes in the fitted subject;
 - the runtime validator samples 19 timeline positions and rejects a shot whose meshes barely move (max world-matrix
-  delta < 0.15), so camera-only moves, fades or headline swaps cannot pass as an explanation;
+  delta < 0.15), so camera-only moves, fades or headline swaps cannot pass as an explanation. The prompt asks for one
+  action in three acts (hold BEFORE, transform through the middle, hold AFTER), since an instant jump reads as a glitch;
 - static lint rejects network calls, DOM globals, eval/timers, external URLs,
   scenes without a headline, and concrete subjects (truck,
   tornado, plane, ship, fire, flood) that the code never depicts. People are
