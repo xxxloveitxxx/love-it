@@ -103,8 +103,12 @@
       const wrap = el("g", {transform: `translate(${x},${y})`});
       const root = el("g", {class: "joint"});
       root.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: upper, stroke: INK, "stroke-width": width, "stroke-linecap": "round"}));
+      // Visible socket markers make the shoulder and elbow read as hinges,
+      // rather than two disconnected strokes when the pose bends.
+      root.appendChild(el("circle", {cx: 0, cy: 0, r: 9, fill: INK}));
       const foreWrap = el("g", {transform: `translate(0,${upper})`});
       const joint = el("g", {class: "joint"});
+      joint.appendChild(el("circle", {cx: 0, cy: 0, r: 9, fill: INK}));
       joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: lower, stroke: INK, "stroke-width": width - 2, "stroke-linecap": "round"}));
       joint.appendChild(el("circle", {cx: 0, cy: lower, r: 10, fill: INK}));
       foreWrap.appendChild(joint);
