@@ -22,11 +22,11 @@ import gen_scene_code as gc  # noqa: E402  (LLM config, _post, split helpers)
 
 ACTOR_ACTIONS = {
     "stand", "walk", "point", "push", "pull", "shrug", "nod", "shake",
-    "slump", "raise_hand", "turn", "idle", "enter", "exit",
+    "slump", "raise_hand", "turn", "idle", "enter", "exit", "look", "think",
 }
 PROP_TYPES = {"door", "phone", "bubble", "arrow"}
 PROP_ACTIONS = {"open", "close", "message", "show", "hide"}
-MOVES = {"walk", "push", "pull", "shrug", "shake", "slump", "raise_hand", "turn", "enter", "exit", "point"}
+MOVES = {"walk", "push", "pull", "shrug", "shake", "slump", "raise_hand", "turn", "enter", "exit", "point", "look", "think"}
 
 SYSTEM = """You direct 8-second vertical explainer shots for a stick-figure cartoon.
 You do not write code. You return one JSON choreography and nothing else.
@@ -37,14 +37,21 @@ The stage has one or two stick figures, a deep navy background and at most two p
   bubble - a speech bubble holding one short verbatim line from the beat, given as "text" (show)
   arrow  - a hand-drawn arrow between two points (show)
 
-Figure verbs: stand, walk, point, push, pull, shrug, nod, shake, slump, raise_hand, turn, enter, exit.
+Figure verbs: stand, walk, point, push, pull, shrug, nod, shake, slump, raise_hand, turn, enter, exit, look, think.
 Prop verbs: open, close, message, show, hide.
 
 Rules:
 - Show the beat literally. Use a phone with messages when friends or messages are mentioned, a speech bubble for one
   spoken line, and the door when the beat is about staying in, being stuck inside or leaving. Never invent labels or
   forces the words do not say.
-- One clear action per beat: setup, action, result. Two to five steps.
+- One clear physical action per beat: setup, action, result. Two to five steps.
+- Do not use shrug as a generic finishing pose. Use it only for a beat explicitly about uncertainty, doubt or not knowing.
+  Never use shrug in consecutive shots, and avoid repeating it within the previous two shots.
+- Use think when the speaker is considering, questioning or expressing doubt; use look when the character notices,
+  examines or reacts to a visible prop. These actions move the head, torso and weight, not just the arms.
+- A point action must target a prop or a different position from the actor. Never point at the actor's own x coordinate.
+- Do not stack decorative gestures. Prefer one purposeful action with a readable start, movement and held result.
+- Avoid stand/idle as filler when a meaningful action can start immediately.
 - Actors and props are placed on a 0-1 horizontal axis: x 0.15-0.45 is left, 0.55-0.85 is right.
 - Keep the figure and the prop on opposite sides until the figure walks to it. Never overlap a figure with a door.
 - headline: at most 5 words taken verbatim from the beat, uppercase, broken with \\n into at most 2 lines.
@@ -55,7 +62,7 @@ Return JSON:
  "props": [{"id": "door", "type": "door", "x": 0.78}],
  "steps": [{"t": 0.0, "actor": "you", "action": "walk", "x": 0.62},
            {"t": 1.2, "prop": "door", "action": "close"},
-           {"t": 2.2, "actor": "you", "action": "shrug"}],
+           {"t": 2.2, "actor": "you", "action": "think"}],
  "labels": []}"""
 
 
@@ -183,6 +190,59 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
     if not steps:
         return None
     steps.sort(key=lambda item: item["t"])
+
+    # A point at the actor's own x is not a direction. Redirect it to the
+    # strongest available visual target, or to clear space away from the body.
+    actor_by_id = {actor["id"]: actor for actor in actors}
+    for step in steps:
+        action = step.get("action")
+        actor = actor_by_id.get(step.get("actor"))
+        if not actor:
+            continue
+        if action == "point":
+            target = step.get("x")
+            if target is None or abs(float(target) - actor["x"]) < 0.12:
+                visible_targets = [p for p in props if abs(p["x"] - actor["x"]) >= 0.18]
+                if visible_targets:
+                    target = max(visible_targets, key=lambda p: abs(p["x"] - actor["x"]))["x"]
+                else:
+                    target = actor["x"] + (0.30 if actor["x"] <= 0.62 else -0.30)
+                step["x"] = _clamp(target, 0.08, 0.92, 0.72)
+        elif action == "look" and step.get("x") is None:
+            visible_targets = [p for p in props if abs(p["x"] - actor["x"]) >= 0.12]
+            if visible_targets:
+                step["x"] = max(visible_targets, key=lambda p: abs(p["x"] - actor["x"]))["x"]
+
+    # Keep emotionally loud gestures rare. If a shrug is not grounded in the
+    # line, or appeared in one of the last three shots, make the actor think
+    # or look at the prop instead of replaying the same wide-arm silhouette.
+    recent_actions = {
+        step.get("action")
+        for prior in (previous or [])[-3:]
+        for step in prior.get("steps", [])
+        if step.get("actor") and step.get("action")
+    }
+    uncertainty = bool(re.search(
+        r"\\b(doubt|uncertain|uncertainty|confus(?:ed|ion)|not sure|don't know|do not know|what causes|why am i|why are you)\\b",
+        beat_text.lower(),
+    ))
+    visual_attention = bool(re.search(
+        r"\\b(can't see|cannot see|see|notice|look|looking|watch|watching|message|messages|phone|friends?)\\b",
+        beat_text.lower(),
+    ))
+    for step in steps:
+        if step.get("action") == "shrug" and (not uncertainty or "shrug" in recent_actions):
+            if uncertainty:
+                step["action"] = "think"
+            elif visual_attention and props:
+                step["action"] = "look"
+                actor = actor_by_id.get(step.get("actor"))
+                if actor:
+                    target = max(props, key=lambda p: abs(p["x"] - actor["x"]))
+                    step["x"] = target["x"]
+            else:
+                step["action"] = "nod"
+
     if steps[0]["t"] > 1.2:
         steps[0]["t"] = 0.2
     if not any(step.get("action") in MOVES for step in steps) and not any(step.get("prop") for step in steps):
@@ -229,7 +289,7 @@ def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
         steps = [
             {"t": 0.2, "actor": "you", "action": "walk", "x": 0.44},
             {"t": 0.9, "prop": "phone", "action": "message", "count": 3},
-            {"t": 2.0, "actor": "you", "action": "slump"},
+            {"t": 2.0, "actor": "you", "action": "look", "x": 0.7},
         ]
     elif re.search(r"\b(door|room|stay(ing)? in|inside|leave|leaving|out of it|gym)\b", lower):
         props = [{"id": "door", "type": "door", "x": 0.76}]
@@ -245,7 +305,7 @@ def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
         steps = [
             {"t": 0.2, "actor": "you", "action": "walk", "x": 0.46},
             {"t": 1.0, "prop": "bubble", "action": "show"},
-            {"t": 2.0, "actor": "you", "action": "shrug"},
+            {"t": 2.0, "actor": "you", "action": "look", "x": 0.66},
         ]
     actors = [{"id": "you", "x": 0.3}]
     plan = {"headline": headline_for(beat_text), "actors": actors, "props": props, "steps": steps, "labels": []}
