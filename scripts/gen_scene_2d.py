@@ -218,7 +218,9 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
         props[0]["type"] = "bubble"
         preferred_type = "bubble"
     if props and props[0]["type"] == "bubble":
-        props[0]["text"] = _bubble_excerpt(beat_text)
+        existing_text = props[0].get("text", "")
+        if not existing_text or not _verbatim(beat_text, existing_text) or preferred_type == "bubble":
+            props[0]["text"] = _bubble_excerpt(beat_text)
     if props:
         active_prop = props[0]
         active_id = active_prop["id"]
