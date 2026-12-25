@@ -122,12 +122,16 @@
       const shinWrap = el("g", {transform: "translate(0,106)"});
       const joint = el("g", {class: "joint"});
       joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 100, stroke: INK, "stroke-width": 17, "stroke-linecap": "round"}));
-      joint.appendChild(el("ellipse", {cx: mirror * 18, cy: 100, rx: 26, ry: 9, fill: INK}));
+      const footWrap = el("g", {transform: "translate(0,100)"});
+      const foot = el("g", {class: "joint"});
+      foot.appendChild(el("ellipse", {cx: mirror * 18, cy: 0, rx: 26, ry: 9, fill: INK}));
+      footWrap.appendChild(foot);
+      joint.appendChild(footWrap);
       shinWrap.appendChild(joint);
       root.appendChild(shinWrap);
       wrap.appendChild(root);
       hip.appendChild(wrap);
-      return {root, joint};
+      return {root, joint, foot};
     };
     const legR = leg(15, 1);
     const legL = leg(-15, -1);
@@ -137,7 +141,8 @@
     const joints = {
       sway, torso, head,
       armR: armR.root, foreR: armR.joint, armL: armL.root, foreL: armL.joint,
-      thighR: legR.root, shinR: legR.joint, thighL: legL.root, shinL: legL.joint,
+      thighR: legR.root, shinR: legR.joint, footR: legR.foot,
+      thighL: legL.root, shinL: legL.joint, footL: legL.foot,
     };
     const actor = {id: cfg.id || "you", g, scaler, sway, joints, x: px(cfg.x), scale, face: cfg.flip ? -1 : 1};
     gsap.set(g, {x: actor.x, y: GROUND});
@@ -254,15 +259,43 @@
     },
     walk(actor, step, at, span) {
       const target = px(step.x ?? 0.5);
-      const distance = Math.abs(target - actor.x);
-      const time = Math.max(0.4, Math.min(1.5, distance / 700));
-      tl.to(actor.g, {x: target, duration: time, ease: "sine.inOut"}, at);
+      const dist = Math.abs(target - actor.x);
+      if (dist < 8) {
+        actionFns.stand(actor, step, at, span);
+        return;
+      }
+      const speed = 430;                                   // px/s at scale 1
+      const time = clamp(dist / speed, 0.45, Math.min(span * 1.1, 2.8));
+      const halves = Math.max(2, Math.round(time / 0.32));
+      const half = time / halves;
+      const THIGH = 24, KNEE = 28, ARM = 16;
+      // one key per half step: contact, then the other leg passes with the knee
+      // bent. A leg swings back with a positive angle, so the opposite arm takes
+      // the negative one — that pairing is the walk
+      const keys = [
+        {thighR: 0, shinR: 2, thighL: -6, shinL: KNEE, armR: 0, armL: 0, lift: -6},
+        {thighR: THIGH, shinR: 12, thighL: -THIGH, shinL: 6, armR: -ARM, armL: ARM, lift: 0},
+        {thighR: -6, shinR: KNEE, thighL: 0, shinL: 2, armR: 0, armL: 0, lift: -6},
+        {thighR: -THIGH, shinR: 6, thighL: THIGH, shinL: 12, armR: ARM, armL: -ARM, lift: 0},
+      ];
+      tl.to(actor.g, {x: target, duration: time, ease: "none"}, at);
       actor.x = target;
-      tl.to(actor.joints.thighR, {rotation: -16, duration: time / 2, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
-      tl.to(actor.joints.thighL, {rotation: 16, duration: time / 2, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
-      tl.to(actor.joints.armR, {rotation: -16, duration: time / 2, yoyo: true, repeat: 1}, at);
-      tl.to(actor.joints.armL, {rotation: 16, duration: time / 2, yoyo: true, repeat: 1}, at);
-      tl.to(actor.g, {y: GROUND - 8, duration: time / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
+      tl.to(actor.joints.torso, {rotation: 4, duration: Math.min(0.3, time * 0.35), ease: "sine.out"}, at);
+      for (let i = 1; i <= halves; i += 1) {
+        const key = keys[i % keys.length];
+        const start = at + (i - 1) * half;
+        for (const [name, value] of Object.entries(key)) {
+          if (name !== "lift") tl.to(actor.joints[name], {rotation: value, duration: half, ease: "sine.inOut"}, start);
+        }
+        tl.to(actor.g, {y: GROUND + key.lift, duration: half, ease: "sine.inOut"}, start);
+      }
+      const settle = at + time;
+      const settleTime = clamp(span * 0.15, 0.12, 0.28);
+      const rest = {torso: 2, thighR: -3, thighL: 3, shinR: 3, shinL: 3, armR: -7, armL: 7};
+      for (const [name, value] of Object.entries(rest)) {
+        tl.to(actor.joints[name], {rotation: value, duration: settleTime, ease: "sine.out"}, settle);
+      }
+      tl.to(actor.g, {y: GROUND, duration: settleTime, ease: "sine.out"}, settle);
     },
     point(actor, step, at, span) {
       const target = step.x != null ? px(step.x) : (state.props[0] ? state.props[0].x : actor.x + 220);
@@ -411,6 +444,16 @@
         propFns[step.action](byId.get(step.prop), step, at, span);
       }
     });
+    tl.to({}, {duration: DUR, onUpdate: () => {
+      for (const actor of state.actors) {
+        for (const side of ["R", "L"]) {
+          const thigh = gsap.getProperty(actor.joints[`thigh${side}`], "rotation");
+          const shin = gsap.getProperty(actor.joints[`shin${side}`], "rotation");
+          gsap.set(actor.joints[`foot${side}`], {rotation: -(thigh + shin) + Math.max(0, shin) * 0.2});
+        }
+      }
+    }}, 0);
+
     // slow idle drift lives on its own wrapper: on the joints it overwrote every action pose
     state.actors.forEach((actor) => {
       tl.to(actor.sway, {rotation: 1.5, duration: DUR * 0.45, yoyo: true, repeat: 1, ease: "sine.inOut"}, 0);

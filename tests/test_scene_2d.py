@@ -1,6 +1,8 @@
 import argparse
 import json
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -8,8 +10,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "animation" / "kit"))
+import anim  # noqa: E402
 import animate_short as short  # noqa: E402
 import gen_scene_2d as two  # noqa: E402
+
+NODE = shutil.which("node")
+PLAYWRIGHT = (ROOT / "animation" / "kit" / "node_modules" / "playwright").exists()
 
 TEMPLATE = ROOT / "animation" / "scratch" / "scene2d.html"
 
@@ -134,6 +141,17 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("actor.sway", drift)
         self.assertNotIn("joints.", drift)
 
+    def test_walk_bends_knees_and_pairs_arms_with_the_other_leg(self):
+        walk = self.html.split("walk(actor, step, at, span) {", 1)[1].split("point(actor", 1)[0]
+        self.assertIn("shinR", walk)
+        self.assertIn("shinL", walk)
+        self.assertIn("armR: -ARM", walk)
+        self.assertIn("thighR: THIGH", walk)
+
+    def test_feet_have_their_own_pivot(self):
+        self.assertIn("footR", self.html)
+        self.assertIn("foot${side}", self.html)
+
     def test_template_never_injects_plan_text_as_markup(self):
         self.assertNotIn("innerHTML", self.html)
         self.assertNotIn("insertAdjacentHTML", self.html)
@@ -164,6 +182,28 @@ class ShortPipelineTests(unittest.TestCase):
             self.assertEqual(entry["renderer"], "2d")
             self.assertEqual(entry["scene_spec"]["duration"], round(entry["end"] - entry["start"], 3))
             self.assertTrue(entry["plan"]["steps"])
+
+
+@unittest.skipUnless(NODE and PLAYWRIGHT, "needs node and playwright chromium")
+class WalkRuntimeTests(unittest.TestCase):
+    def test_walk_moves_the_actor_and_settles_the_legs(self):
+        spec = {"duration": 4.5, "headline": "YOU GO",
+                "plan": {"headline": "YOU GO", "actors": [{"id": "you", "x": 0.3}],
+                         "props": [{"id": "door", "type": "door", "x": 0.8}],
+                         "steps": [{"t": 0.3, "actor": "you", "action": "walk", "x": 0.7}],
+                         "labels": []}}
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "work"
+            anim.prepare(TEMPLATE, spec, 4.5, work)
+            run = subprocess.run(
+                [NODE, str(ROOT / "animation" / "kit" / "pose_check.js"),
+                 str(work / "index.html"), "--json"],
+                capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            rows = {(r["name"], r["prop"]): r for r in json.loads(run.stdout)["rows"]}
+        self.assertAlmostEqual(rows[("you.root", "x")]["actual"], 0.7 * 1080, delta=1.5)
+        self.assertAlmostEqual(rows[("you.thighR", "rotation")]["actual"], -3, delta=1)
+        self.assertAlmostEqual(rows[("you.shinL", "rotation")]["actual"], 3, delta=1)
 
 
 if __name__ == "__main__":
