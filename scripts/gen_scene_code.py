@@ -74,6 +74,8 @@ SYSTEM = (
     "- Never invent facts, names, numbers, locations or events. An illustrative scene is not documentary footage.\n"
     "- Never use document, window, localStorage, location, navigator, fetch, XMLHttpRequest, eval, "
     "new Function, timers, requestAnimationFrame, Math.random, external URLs or src attributes.\n"
+    "- The only SVG root variable is stage. For svg(tag, attrs, parent), pass stage or omit parent; "
+    "never pass svg (the helper function) or an invented root such as svgStage.\n"
     "- Write 40–100 lines. Build a designed illustration, not a minimalist icon or decorative motion graphic."
 )
 
@@ -115,6 +117,11 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
         errs.append("scene needs at least three svg() elements (headline + graphics)")
     if not re.search(r"headline\s*\(|font-?size|fontSize", code):
         errs.append("scene needs a styled headline (use headline([...]) or font-size)")
+
+    if re.search(r",\s*svg\s*\)", code):
+        errs.append("invalid SVG parent: pass stage or omit the third argument; svg is a helper function")
+    if re.search(r"\bsvgStage\b", code):
+        errs.append("undefined SVG root: use the provided stage variable")
 
     # Syntactically valid icons are not explainers. Physical-event beats need
     # layered subject illustrations, not generic circles/lines/rings.
@@ -186,6 +193,75 @@ def _post(messages: list[dict], max_tokens: int) -> tuple[str | None, str]:
     return (content or None), str(choice.get("finish_reason") or "")
 
 
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def runtime_error(code: str, bg: str, duration: float) -> str | None:
+    """Execute the generated scene in the same local Chromium/GSAP environment before accepting it."""
+    node = shutil.which("node")
+    if not node:
+        return "Node.js is unavailable for browser runtime validation"
+    template = ROOT / "animation" / "scratch" / "code_scene.html"
+    if not template.is_file():
+        return "code_scene.html is missing"
+    with tempfile.TemporaryDirectory(prefix="scene-runtime-") as tmp:
+        page = Path(tmp) / "index.html"
+        vendor = Path(tmp) / "vendor"
+        vendor.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / "animation" / "kit" / "vendor" / "gsap.min.js", vendor / "gsap.min.js")
+        fonts = Path(tmp) / "fonts"
+        fonts.mkdir(parents=True, exist_ok=True)
+        for font in (ROOT / "animation" / "kit" / "fonts").glob("*.woff2"):
+            shutil.copy2(font, fonts / font.name)
+        html = template.read_text(encoding="utf-8")
+        html = html.replace("__CODE__", code)
+        html = html.replace("__DURATION__", f"{duration:.3f}")
+        html = html.replace("__FALLBACK_TEXT__", json.dumps("runtime validation"))
+        html = html.replace("__FALLBACK_BG__", json.dumps(bg))
+        page.write_text(html, encoding="utf-8")
+        script = r"""
+const { chromium } = require('playwright');
+const { pathToFileURL } = require('url');
+(async () => {
+  const browser = await chromium.launch({headless:true,args:['--no-sandbox']});
+  const page = await browser.newPage({viewport:{width:1080,height:1920}});
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e && e.stack || e)));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(pathToFileURL(process.argv[1]).href, {waitUntil:'load'});
+  const state = await page.evaluate(() => {
+    const timeline = window.__timelines && window.__timelines.main;
+    if (timeline) { timeline.progress(0.5); timeline.progress(1); timeline.progress(0); }
+    const stage = document.querySelector('#stage');
+    const children = stage ? Array.from(stage.children) : [];
+    return {
+      sceneError: window.__sceneError || null,
+      timelineDuration: timeline ? timeline.duration() : 0,
+      visuals: children.filter(n => n.tagName.toLowerCase() !== 'text' && n.tagName.toLowerCase() !== 'defs').length,
+      children: children.length
+    };
+  });
+  await browser.close();
+  if (state.sceneError || errors.length || state.timelineDuration <= 0 || state.visuals < 3) {
+    console.error(JSON.stringify({state, errors}));
+    process.exit(2);
+  }
+})().catch(e => { console.error(String(e && e.stack || e)); process.exit(3); });
+"""
+        env = os.environ.copy()
+        kit_modules = str(ROOT / "animation" / "kit" / "node_modules")
+        env["NODE_PATH"] = kit_modules + (os.pathsep + env["NODE_PATH"] if env.get("NODE_PATH") else "")
+        try:
+            result = subprocess.run([node, "-e", script, str(page)], capture_output=True,
+                                    text=True, timeout=25, env=env)
+        except subprocess.TimeoutExpired:
+            return "Chromium runtime validation timed out after 25 seconds"
+        if result.returncode:
+            detail = (result.stderr or result.stdout or "unknown browser error").strip()
+            return detail[-1200:]
+    return None
+
+
 def ask_code(beat: dict, bg: str, accent: str, adjacent_text: str = "") -> str | None:
     if not (LLM_ENABLED and KEY):
         return None
@@ -217,13 +293,18 @@ def ask_code(beat: dict, bg: str, accent: str, adjacent_text: str = "") -> str |
             if err:
                 errs = [f"JavaScript syntax error: {err}"]
         if not errs:
+            err = runtime_error(code, bg, wire["duration"])
+            if err:
+                errs = [f"browser runtime validation failed: {err}"]
+        if not errs:
             return code
         feedback = "; ".join(errs[:3])
         print(f"gen-code: rejected attempt {attempt + 1} ({feedback})", file=sys.stderr)
         messages = messages + [
             {"role": "assistant", "content": code[:4000] or "(empty)"},
             {"role": "user", "content": f"That code was rejected: {feedback}\n"
-                                        "Return the corrected JavaScript only, under 80 lines."},
+                                        "Return corrected JavaScript only. Use stage (or omit the parent argument) for every SVG node. "
+                                        "Do not use undefined variables. Keep the subject-specific illustration."},
         ]
         time.sleep(min(1.5 * (attempt + 1), 4.0))
     return None
