@@ -100,7 +100,7 @@ def run(args: argparse.Namespace) -> int:
         hints = [{"bg": s["bg"] if isinstance(s.get("bg"), str) else "#0a0a0f",
                   "accent": s.get("accent", "#ffd400")} for s in specs]
         codes, planner = gen_scene_code.generate_codes(beats, hints, use_llm=use_llm)
-        if use_llm and gen_scene_code.LLM_ENABLED and gen_scene_code.KEY and any(code is None for code in codes):
+        if use_llm and any(code is None for code in codes):
             missing = [str(i) for i, code in enumerate(codes) if code is None]
             raise SystemExit(
                 "Refusing to publish a short with placeholder scenes. "
