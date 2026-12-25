@@ -62,7 +62,10 @@ SYSTEM = (
     "Mesh objects (one clean form can be a force), but do not add detail that does not help recognition.\n"
     "- Use refined PBR materials (MeshPhysicalMaterial or MeshStandardMaterial), smooth geometry, controlled roughness, "
     "soft contact shadows, a motivated key light and a contrasting rim/fill. The look should feel like a premium product "
-    "render / editorial 3D diorama, not grey clay primitives.\n\n"
+    "render / editorial 3D diorama, not grey clay primitives.\n"
+    "- The hero must be bright: ivory, warm white or gold, clearly lighter than the deep-blue ground. Never render the "
+    "hero in near-black, and never let a dark object sit on the dark background. Screens, panels and signs need an "
+    "emissive or bright face so their surface reads at thumbnail size.\n\n"
     "SHOW THE LITERAL SITUATION — mandatory:\n"
     "- Depict what the beat names: the person, the room, the doorway, the group, the phone, the page. A viewer who "
     "cannot hear the audio and cannot read any label must still see who is doing what to whom.\n"
@@ -79,8 +82,8 @@ SYSTEM = (
     "instead of a crowd; intersections of meshes read as broken geometry, so figures stand clear of doors and walls.\n"
     "- The whole action belongs inside subject: the door, the figure, the crowd, the weight. fitCamera only frames "
     "subject, so anything left outside is cut or left tiny.\n"
-    "- If you add a floor or plinth, keep it inside subject and size it just under the hero so no edge crosses the "
-    "frame; never put a large plane in scene.\n"
+    "- Keep the deep-blue scene colour as the background: never add a wall, backdrop, ground plane or large panel "
+    "behind the hero, and never let a floor edge cross the frame. A small plinth directly under the hero is enough.\n"
     "- Follow the SHOT PLAN exactly: its HERO, MECHANISM and CHANGE specify the geometry.\n\n"
     "PORTRAIT COMPOSITION — mandatory:\n"
     "- Design for a PHONE held vertically. The hero arrangement must be tall and compact, not a wide landscape diorama. "
@@ -544,6 +547,36 @@ const { chromium } = require('playwright');
     if (timeline) { timeline.progress(0.5); timeline.progress(1); timeline.progress(0); }
     let meshes = 0;
     if (window.__scene3d) window.__scene3d.traverse(o => { if (o.isMesh) meshes++; });
+    const frame = (() => {
+      const r = window.__renderer3d, cam = window.__camera3d;
+      if (!r || !cam || !window.__scene3d) return null;
+      const gl = r.getContext();
+      const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+      if (!w || !h) return null;
+      const px = new Uint8Array(w * h * 4);
+      const out = {centerMean: 0, borderMean: 0, centerBright: 0};
+      for (const at of [0.35, 0.6, 0.85]) {
+        if (timeline) timeline.progress(at, true);
+        r.render(window.__scene3d, cam);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        let center = 0, centerN = 0, border = 0, borderN = 0, bright = 0;
+        for (let y = 0; y < h; y += 8) {
+          for (let x = 0; x < w; x += 8) {
+            const i = (y * w + x) * 4;
+            const l = (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255;
+            const inCenter = x > w * 0.32 && x < w * 0.68 && y > h * 0.30 && y < h * 0.72;
+            const inBorder = x < w * 0.12 || x > w * 0.88 || y < h * 0.08 || y > h * 0.92;
+            if (inCenter) { center += l; centerN += 1; if (l > 0.5) bright += 1; }
+            else if (inBorder) { border += l; borderN += 1; }
+          }
+        }
+        out.centerMean = Math.max(out.centerMean, centerN ? center / centerN : 0);
+        out.borderMean = Math.max(out.borderMean, borderN ? border / borderN : 0);
+        out.centerBright = Math.max(out.centerBright, centerN ? bright / centerN : 0);
+      }
+      if (timeline) timeline.progress(0, true);
+      return out;
+    })();
     const motion = (() => {
       if (!timeline || !window.__scene3d) return 0;
       const snap = () => {
@@ -579,6 +612,7 @@ const { chromium } = require('playwright');
       cameraFitted: !!window.__cameraFitted,
       timelineDuration: timeline ? timeline.duration() : 0,
       meshes,
+      frame,
       motion,
       renderCount: window.__renderCount || 0,
       canvasWidth: document.querySelector('#scene3d')?.width || 0,
@@ -606,6 +640,12 @@ const { chromium } = require('playwright');
         'instead of placing it far to one side');
     }
   }
+  if (state.frame && state.frame.centerMean - state.frame.borderMean < 0.05 &&
+      state.frame.centerBright < 0.12) {
+    errors.push('the hero does not read: the centre of the frame is as dark as the background (centre ' +
+      Math.round(state.frame.centerMean * 100) + '%, border ' + Math.round(state.frame.borderMean * 100) +
+      '%). Give the hero a bright ivory or gold surface and keep the background deep blue');
+  }
   if (state.meshes < 3) {
     errors.push('rendered Three.js scene contains only ' + state.meshes +
       ' meshes; fitCamera must attach the subject group and the scene must contain at least three visible meshes');
@@ -614,6 +654,10 @@ const { chromium } = require('playwright');
     errors.push('the shot barely changes over ' + state.timelineDuration.toFixed(1) + 's (max mesh motion ' +
       state.motion.toFixed(2) + ' world units): animate the subject through the plan BEFORE -> AFTER states; ' +
       'tweening the camera, headline or opacity alone is not an explanation; move, rotate or scale the hero meshes on tl');
+  }
+  if (state.sceneError && /setting '[a-z]'/.test(state.sceneError)) {
+    errors.push('the scene threw "' + state.sceneError + '": an object used in the timeline is undefined. Declare every '
+      + 'mesh and group before tweening it, and make sure .position/.scale/.rotation exist on that object');
   }
   if (state.sceneError || errors.length || !state.cameraFitted || state.timelineDuration <= 0 ||
       state.meshes < 3 || state.renderCount < 1 || state.canvasWidth !== 1080) {

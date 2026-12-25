@@ -174,7 +174,7 @@ class CodeSceneTests(unittest.TestCase):
         self.assertIsNone(gen_code.runtime_error(wide, "#000000", 3.0))
 
     def test_runtime_validator_repairs_scalar_mesh_scale(self):
-        repaired = self.GOOD + " tl.from(truckGroup,{scale:0,duration:0.5});"
+        repaired = self.GOOD + " tl.from(truckGroup,{scale:0,duration:0.5},0);"
         self.assertIsNone(gen_code.runtime_error(repaired, "#000000", 3.0))
 
     def test_lint_rejects_unrelated_or_unlabelled_physical_subjects(self):
@@ -236,7 +236,7 @@ class CodeSceneTests(unittest.TestCase):
             "for (let i = 0; i < 6; i++) {\n"
             "  const mesh = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.6, 2.1), "
             "new THREE.MeshStandardMaterial({color:0xf3c56b}));\n"
-            "  mesh.position.y = -1.5 + i * 0.6; mesh.visible = false; subject.add(mesh);\n"
+            "  mesh.position.y = -1.5 + i * 0.6; mesh.visible = i > 1; subject.add(mesh);\n"
             "}\n"
             "scene.add(subject); fitCamera(subject, 1.12);\n"
             "tl.to(subject.rotation,{y:0.4,duration:dur*0.4});\n"
@@ -265,6 +265,24 @@ class CodeSceneTests(unittest.TestCase):
         labels = self.GOOD + (' label("outside voices", {y: 180});'
                               ' label("certainty", 540, 180);')
         self.assertIsNone(gen_code.runtime_error(labels, "#000000", 3.0))
+
+    def test_runtime_validator_rejects_a_hero_as_dark_as_the_background(self):
+        dark = (
+            "const subject = new THREE.Group();\n"
+            "const accent = new THREE.Color(0xf3c56b);\n"
+            "const spare = new THREE.SphereGeometry(0.2, 16, 16);\n"
+            "for (let i = 0; i < 4; i++) {\n"
+            "  const mesh = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.6, 1.0), "
+            "new THREE.MeshStandardMaterial({color:0x05070c}));\n"
+            "  mesh.position.y = -1.0 + i * 0.6; subject.add(mesh);\n"
+            "}\n"
+            "scene.add(subject); fitCamera(subject, 1.12);\n"
+            "tl.to(subject.rotation,{y:0.5,duration:dur*0.6},0);\n"
+            "tl.to(subject.position,{y:0.2,duration:dur*0.3},dur*0.6);\n"
+            "tl.to(subject.rotation,{x:0.2,duration:dur*0.3},dur*0.7);\n"
+        )
+        err = gen_code.runtime_error(dark, "#0d1724", 3.0)
+        self.assertIn("hero does not read", err or "")
 
     def test_runtime_validator_rejects_a_camera_only_shot(self):
         static = (

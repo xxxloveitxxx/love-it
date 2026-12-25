@@ -330,6 +330,9 @@ Model code is not trusted blindly:
   the plan and the header `// CLAIM/MECHANISM/CHANGE`. Labels are a last resort: at most one, only a word that appears
   verbatim in the beat, because labels like "certainty bar" made shots harder to read, not easier;
 - lint no longer counts meshes; the runtime validator requires at least three real meshes in the fitted subject;
+- the runtime validator reads the rendered pixels at 35%, 60% and 85% of the beat and rejects a shot whose centre is as
+  dark as the border (no bright hero on the deep-blue ground), which is how black doors and unlit phone screens were
+  slipping through; the repair message names the rule;
 - the runtime validator samples 19 timeline positions and rejects a shot whose meshes barely move (max world-matrix
   delta < 0.15), so camera-only moves, fades or headline swaps cannot pass as an explanation. The prompt asks for one
   action in three acts (hold BEFORE, transform through the middle, hold AFTER), since an instant jump reads as a glitch;
