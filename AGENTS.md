@@ -315,39 +315,51 @@ python3 scripts/animate_short.py --pick pick.json --words words.full.json \
 ```
 
 `scripts/animate_short.py` windows the transcript to the picked clip and splits
-it into ~4.5 s beats. By default (`--mode code`) `scripts/gen_scene_code.py`
-asks NVIDIA NIM for a **self-contained GSAP/SVG scene per beat** — a short
-key-phrase headline plus graphics that move (path draws, spring-ins, camera
-push), authored for that beat; there is no template and no fixed vocabulary.
+it into ~4.5 s beats. `scripts/gen_scene_code.py` asks NVIDIA NIM for a
+**self-contained Three.js scene per beat** — a short key-phrase headline plus a
+semantic 3D hero that moves; there is no template and no fixed vocabulary.
 `animation/scratch/build_code.py` renders each scene, then the beats are
 stitched to the clip, the word-synced captions are burned and the narration is
 muxed — same `assemble`/`words_to_ass`/mux path as above.
 
 Model code is not trusted blindly:
 
-- static lint rejects network calls, DOM globals, eval/timers, external URLs and
-  scenes without a headline or enough elements;
+- static lint rejects network calls, DOM globals, eval/timers, external URLs,
+  scenes without a headline or enough meshes, and concrete subjects (truck,
+  tornado, plane, ship, fire, flood) that the code never depicts. People are
+  deliberately not linted: abstract beats ("what causes doubt?") are often best
+  told with a metaphor and the alias whitelist rejected good scenes;
+- `normalize_three_code` repairs common idioms before lint: bare class names
+  become `THREE.*`, scalar `scale` props become `x/y/z` on the Vector3, and a
+  timeline position passed as the second argument moves after the vars object;
 - `node --check` rejects syntax errors before render;
 - `animation/scratch/code_scene.html` is a sandboxed shell: CSP with
-  `connect-src 'none'` and no external assets, and only `gsap`, `tl`, `stage`,
-  `svg`, `headline`, `label`, `clamp`, `dur`, `W`, `H` in scope. It clamps text
-  above y=1000, fits it inside x 80..1000, fixes camelCase SVG attribute names,
-  and draws a plain fallback card if the code throws;
-- a beat whose code is rejected or fails falls back to the deterministic spec
-  (`--mode spec`, `scripts/gen_scene_specs.py` + `animation/scratch/runtime.html`,
-  a fixed element vocabulary), so the step never fails on the model. The plan
-  records `renderer` per beat and the planner reports `code(used/total)`.
+  `connect-src 'none'` and no external assets, exposing `gsap`, `tl`, `stage`,
+  `svg`, `headline`, `clamp`, `dur`, `W`, `H`, `THREE`, `fitCamera`, `popIn`,
+  `rand`. `fitCamera` searches azimuths, fills 46% of the 1080x1920 height (42%
+  is the validator floor), caps width at 1.55, allows a deliberate side crop for
+  wide heroes, and pans the target so the hero is centred above the burned
+  captions (centre y ~0.10 NDC). The shell also converts scalar `scale` tweens
+  to Vector3 tweens and accepts a numeric timeline position as the second
+  argument;
+- a beat that cannot be generated after five attempts aborts the step with the
+  rejected code and Chromium errors. There is no spec fallback: the workflow
+  asserts `planner == "code"` and that every beat has `code`, so a green run
+  always means four code-authored 3D scenes.
 
-- Nothing is invented: the prompts and the fallback only use words from the beat.
-- Keep generated text above y=1000: captions are burned across the lower third.
-- ~9 s per scene; a 30 s short is ~7 beats.
+- Nothing is invented: the prompts and headlines only use words from the beat.
+- Keep headlines above y=360 and the hero above the caption band: captions are
+  burned across y ~1250-1440.
+- ~4.5 s per scene; a 18 s short is ~4 beats.
 
-CI: `.github/workflows/animate-short.yml` (dispatch + push on these files). It
-runs the unit gate, prepares words/audio (fixture by default, or `source_url` +
-faster-whisper), runs `pick_moment.py`, then `animate_short.py` with NIM when the
-key is present (dispatch input `mode` = code/spec, `allow_llm` to disable the
-model), and uploads `animated-short` (mp4 + pick + plan + captions).
+CI: `.github/workflows/animate-short.yml` (dispatch + push on these files to
+`idea` or `main`). It runs the unit gate, downloads the source video (dispatch
+input `source_url`, default is the Hormozi test video), transcribes with
+faster-whisper, runs `pick_moment.py`, then `animate_short.py` with NIM, and
+uploads `animated-short` (mp4 + pick + plan + scenes + captions). A real source
+video is mandatory; the synthetic fixture is only used by unit tests.
 
 `tests/test_animate_short.py` covers beat bounds/coverage, schema validation,
-grounding (no invented words/numbers), the code-scene lint/syntax guards and a
-dry run of the full orchestrator.
+grounding (no invented words/numbers), the code-scene lint/syntax guards, the
+normalizer repairs, wide-subject portrait framing and a dry run of the full
+orchestrator.
