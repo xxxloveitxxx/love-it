@@ -70,7 +70,11 @@ const asJson = args.includes("--json");
     const labels = new Map();
     for (const actor of window.__scene2d.actors) {
       labels.set(actor.g, `${actor.id}.root`);
-      for (const [name, node] of Object.entries(actor.joints)) labels.set(node, `${actor.id}.${name}`);
+      for (const [name, node] of Object.entries(actor.joints)) {
+        const key = `${actor.id}.${name}`;
+        labels.set(node, key);
+        if (node.__jointState) labels.set(node.__jointState, key);
+      }
     }
     for (const prop of window.__scene2d.props) {
       if (prop.g) labels.set(prop.g, prop.id);
