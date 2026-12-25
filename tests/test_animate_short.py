@@ -174,8 +174,10 @@ class CodeSceneTests(unittest.TestCase):
     def test_normalize_three_code_repairs_scalar_mesh_scale(self):
         code = "tl.from(mesh,{scale:0,duration:0.5}); tl.to(group,{scale:1});"
         fixed = gen_code.normalize_three_code(code)
-        self.assertIn("tl.from(mesh.scale,{x:0,y:0,z:0,duration:0.5})", fixed)
-        self.assertIn("tl.to(group.scale,{x:1,y:1,z:1})", fixed)
+        # Whitespace is formatting, not part of the generated JavaScript contract.
+        compact = re.sub(r"\s+", "", fixed)
+        self.assertIn("tl.from(mesh.scale,{x:0,y:0,z:0,duration:0.5})", compact)
+        self.assertIn("tl.to(group.scale,{x:1,y:1,z:1})", compact)
 
     def test_normalize_three_code_uses_seeded_random(self):
         self.assertEqual(gen_code.normalize_three_code("const x = Math.random();"), "const x = rand();")
