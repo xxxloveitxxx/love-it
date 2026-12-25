@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -30,53 +31,48 @@ import gen_scene_specs as gen  # noqa: E402
 URL, MODEL, KEY = gen.URL, gen.MODEL, gen.KEY
 LLM_ENABLED = gen.LLM_ENABLED
 TIMEOUT = float(os.environ.get("EXPLAIN_LLM_TIMEOUT", "90"))
-MAX_TOKENS = int(os.environ.get("GEN_CODE_MAX_TOKENS", "4096"))
-RETRIES = max(0, min(3, int(os.environ.get("EXPLAIN_LLM_RETRIES", "2"))))
+MAX_TOKENS = int(os.environ.get("GEN_CODE_MAX_TOKENS", "6144"))
+RETRIES = max(0, min(4, int(os.environ.get("EXPLAIN_LLM_RETRIES", "3"))))
 MIN_CHARS, MAX_CHARS = 150, 9000
 
 SYSTEM = (
-    "You are a senior storyboard artist and motion designer, not a template generator. "
-    "Create ONE polished, subject-specific animated illustration for a 1080x1920 vertical short. "
-    "Reply with raw JavaScript only.\n"
-    "Available: GSAP 3 (gsap), paused timeline tl, SVG stage (1080x1920), "
-    "svg(tag, attrs, parent), headline(lines,{y,size,color}), label(text,x,y,opts), "
-    "clamp(v,a,b), dur, W=1080, H=1920.\n\n"
-    "STORYBOARD RULES — highest priority:\n"
-    "- Read the full story context, then design this beat as one shot in that story. "
-    "Keep recurring subjects visually consistent across adjacent beats; do not reset to an unrelated graphic.\n"
-    "- Depict the actual nouns and action being discussed. If the beat/context mentions a truck, "
-    "draw a recognisable truck (cab, trailer, chassis, wheels, windows/details); if it mentions a tornado, "
-    "draw a recognisable rotating funnel connected to storm clouds with layered spiral/wind bands and "
-    "debris. Show their spatial relationship and the action, not just labels.\n"
-    "- For physical subjects, construct a detailed layered vector illustration from multiple meaningful "
-    "SVG paths and shapes: foreground, subject silhouette, internal details, atmosphere/background. "
-    "Use perspective, overlap, varied scale, highlights/shadows and purposeful motion. At least 5 "
-    "meaningful path elements when depicting a physical event.\n"
-    "- For abstract ideas, use a clear visual metaphor or diagram whose parts encode the stated "
-    "relationship. Never use arbitrary circles, dots, lines, rings, bars or rectangles as decoration.\n"
-    "- A viewer should understand the subject with the headline hidden. The graphic must occupy the "
-    "central visual area; avoid empty black frames and tiny icons. Aim for a rich, full-frame composition.\n"
-    "- Do not make a sequence of unrelated title cards. Preserve visual continuity and evolve the same "
-    "scene when the story continues. Do not use the same generic composition for every beat.\n\n"
-    "TYPE AND CAPTIONS:\n"
-    "- Use headline([...],{y:760,size:88,color}) for a short key phrase (1–2 lines, <=20 chars/line). "
-    "Use only words from the beat. The burned captions already carry the full sentence; do not duplicate it.\n"
-    "- Keep all text above y=1320 and within x=80..1000. No extra narration or invented labels.\n\n"
-    "MOTION:\n"
-    "- Animate the subject, not just the camera: wind/turbulence, rotation, lift, drift, parallax, "
-    "object interaction or another action that matches the words. Use timeline tl and meaningful staging. "
-    "A slow camera push may support the action but cannot be the only motion.\n"
-    "- Use a deliberate entrance, sustained action, and an ending pose that can cut to the next shot.\n\n"
-    "CORRECTNESS AND SAFETY:\n"
-    "- Exact SVG attributes: 'text-anchor','font-size','font-weight','font-family'; rect x,y,width,height; "
-    "circle cx,cy,r; path d,stroke,strokeWidth,fill. Animate SVG attributes with attr:{}. "
-    "GSAP uses duration (not dur).\n"
-    "- Never invent facts, names, numbers, locations or events. An illustrative scene is not documentary footage.\n"
+    "You are a senior 3D explainer director and technical artist. Create ONE polished, "
+    "subject-specific THREE-DIMENSIONAL animated scene for a 1080x1920 vertical short. "
+    "Reply with raw JavaScript only.\\n"
+    "Available: THREE.js, scene, camera, renderer, GSAP (gsap), paused timeline tl, "
+    "duration dur, W=1080, H=1920, seeded rand(), clamp(v,a,b), svg(tag,attrs,parent), "
+    "headline(lines,opts), label(text,x,y,opts). The renderer automatically redraws on every tl update.\\n\\n"
+    "STORY AND SUBJECT RULES — highest priority:\\n"
+    "- Read the current beat and adjacent story context. This shot must explain the words, "
+    "not merely decorate them. Keep recurring subjects and visual style consistent across beats.\\n"
+    "- Do not introduce an unrelated vehicle, person, machine, clock, building, animal or weather event. "
+    "Only depict subjects explicitly named or directly implied by the beat/context.\\n"
+    "- For abstract ideas, build a clear 3D visual metaphor whose parts show the actual relationship "
+    "in the words (for example, tangled paths resolving into one clear path). Do not invent factual props.\\n"
+    "- Build a real 3D composition from THREE.Mesh objects, geometry and materials. Use meaningful "
+    "silhouettes, multiple components, depth, scale, overlap, lighting, shadows and a deliberate camera angle. "
+    "At least 3 visible meshes; not three arbitrary cubes or floating geometric placeholders.\\n"
+    "- Physical subjects must be recognisable from their shape and components, not just a text label. "
+    "Show the action being described and the relationship between the subjects.\\n"
+    "- Fill the central frame with the scene. Use a designed environment/background, foreground and "
+    "subject lighting; avoid mostly empty black space and tiny objects.\\n"
+    "- Continue or evolve the previous beat's subject when the narration continues. Do not reset to "
+    "a new unrelated composition on every beat.\\n\\n"
+    "ANIMATION AND TYPE:\\n"
+    "- Animate the subject's action with tl (rotation, translation, deformation, interaction, lift, "
+    "assembly, separation, flow, etc.). A camera push alone is not enough. The scene is rendered "
+    "automatically when tl updates.\\n"
+    "- Use headline([...],{y:300,size:82,color}) for a short phrase (1–2 lines, <=22 chars/line), "
+    "using only words from the beat. Use label() only when a label clarifies a real object. "
+    "Keep text above y=1100; burned captions occupy the lower third.\\n"
+    "- Use rand() for deterministic variation; never Math.random.\\n\\n"
+    "TECHNICAL RULES:\\n"
+    "- Use only THREE.js objects and the provided helpers. Add meshes/groups/lights to scene. "
+    "Use standard materials with readable contrast. No external textures, URLs or network.\\n"
+    "- The only SVG root is stage (hidden inside svg helper); use headline/label rather than raw DOM.\\n"
     "- Never use document, window, localStorage, location, navigator, fetch, XMLHttpRequest, eval, "
-    "new Function, timers, requestAnimationFrame, Math.random, external URLs or src attributes.\n"
-    "- The only SVG root variable is stage. For svg(tag, attrs, parent), pass stage or omit parent; "
-    "never pass svg (the helper function) or an invented root such as svgStage.\n"
-    "- Write 40–100 lines. Build a designed illustration, not a minimalist icon or decorative motion graphic."
+    "new Function, timers, requestAnimationFrame or external assets.\\n"
+    "- Write 40–110 lines of valid JavaScript. No markdown or explanations."
 )
 
 FORBIDDEN = [
@@ -113,47 +109,44 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
         errs.append(f"code length must be {MIN_CHARS}..{MAX_CHARS} characters (got {len(code)})")
     if "tl" not in code:
         errs.append("code must animate on the tl timeline")
-    if code.count("svg(") < 3:
-        errs.append("scene needs at least three svg() elements (headline + graphics)")
-    if not re.search(r"headline\s*\(|font-?size|fontSize", code):
-        errs.append("scene needs a styled headline (use headline([...]) or font-size)")
+    if "THREE." not in code or "scene.add" not in code:
+        errs.append("scene must create THREE.js objects and add them to scene")
+    three_objects = len(re.findall(r"new\\s+THREE\\.", code))
+    if three_objects < 3:
+        errs.append(f"scene needs at least 3 THREE.js objects/geometries/materials (got {three_objects})")
+    if not re.search(r"headline\\s*\\(|font-?size|fontSize", code):
+        errs.append("scene needs a styled headline (use headline([...]))")
 
-    if re.search(r",\s*svg\s*\)", code):
-        errs.append("invalid SVG parent: pass stage or omit the third argument; svg is a helper function")
-    if re.search(r"\bsvgStage\b", code):
-        errs.append("undefined SVG root: use the provided stage variable")
+    if re.search(r"\\bsvgStage\\b|,\\s*svg\\s*\\)", code):
+        errs.append("invalid SVG root/parent: use headline() or the provided stage-backed svg() helper")
 
-    # Syntactically valid icons are not explainers. Physical-event beats need
-    # layered subject illustrations, not generic circles/lines/rings.
     story = f"{beat_text} {adjacent_text}".lower()
     physical_terms = (
-        r"\btornado\b", r"\bsemi[ -]?truck\b", r"\btruck\b", r"\btrailer\b",
-        r"\bcar\b", r"\bvehicle\b", r"\bplane\b", r"\baircraft\b",
-        r"\bship\b", r"\bboat\b", r"\btrain\b", r"\bperson\b",
-        r"\bpeople\b", r"\bbuilding\b", r"\bhouse\b", r"\bfire\b",
-        r"\bflood\b", r"\bwave\b", r"\bmountain\b", r"\bexplosion\b",
-        r"\bbridge\b", r"\bearthquake\b",
+        r"\\btornado\\b", r"\\bsemi[ -]?truck\\b", r"\\btruck\\b", r"\\btrailer\\b",
+        r"\\bcar\\b", r"\\bvehicle\\b", r"\\bplane\\b", r"\\baircraft\\b",
+        r"\\bship\\b", r"\\bboat\\b", r"\\btrain\\b", r"\\bperson\\b",
+        r"\\bpeople\\b", r"\\bbuilding\\b", r"\\bhouse\\b", r"\\bfire\\b",
+        r"\\bflood\\b", r"\\bwave\\b", r"\\bmountain\\b", r"\\bexplosion\\b",
+        r"\\bbridge\\b", r"\\bearthquake\\b",
     )
     physical = any(re.search(term, story) for term in physical_terms)
-    path_count = len(re.findall(r"""svg\s*\(\s*(?:'path'|"path")""", code))
-    if physical and path_count < 5:
-        errs.append(f"physical-event illustration needs at least 5 meaningful SVG paths (got {path_count})")
-    if physical and code.count("svg(") < 8:
-        errs.append("physical-event illustration needs layered subject, detail and environment (8+ SVG elements)")
+    mesh_count = len(re.findall(r"new\\s+THREE\\.Mesh\\s*\\(", code))
+    if physical and mesh_count < 3:
+        errs.append(f"physical-event scene needs at least 3 subject meshes (got {mesh_count})")
 
     subject_groups = [
-        (r"\btornado\b", r"tornado|vortex|funnel"),
-        (r"\bsemi[ -]?truck\b|\btruck\b", r"truck|trailer|tractor|cab|lorry"),
-        (r"\btrailer\b", r"trailer|truck|axle"),
-        (r"\bplane\b|\baircraft\b", r"plane|aircraft|wing|jet"),
-        (r"\bship\b|\bboat\b", r"ship|boat|vessel|hull"),
-        (r"\bperson\b|\bpeople\b", r"person|figure|human|character"),
-        (r"\bfire\b", r"fire|flame|ember"),
-        (r"\bflood\b|\bwave\b", r"flood|wave|water|surge"),
+        (r"\\btornado\\b", r"tornado|vortex|funnel"),
+        (r"\\bsemi[ -]?truck\\b|\\btruck\\b", r"truck|trailer|tractor|cab|lorry"),
+        (r"\\btrailer\\b", r"trailer|truck|axle"),
+        (r"\\bplane\\b|\\baircraft\\b", r"plane|aircraft|wing|jet"),
+        (r"\\bship\\b|\\bboat\\b", r"ship|boat|vessel|hull"),
+        (r"\\bperson\\b|\\bpeople\\b", r"person|figure|human|character"),
+        (r"\\bfire\\b", r"fire|flame|ember"),
+        (r"\\bflood\\b|\\bwave\\b", r"flood|wave|water|surge"),
     ]
     code_lower = code.lower()
     for trigger, identifiers in subject_groups:
-        if re.search(trigger, beat_text.lower()) and not re.search(r"\b(?:" + identifiers + r")\w*\b", code_lower):
+        if re.search(trigger, beat_text.lower()) and not re.search(r"\\b(?:" + identifiers + r")\\w*\\b", code_lower):
             errs.append(f"scene does not name or depict the beat's subject ({trigger})")
 
     for pattern, label in FORBIDDEN:
@@ -197,7 +190,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def runtime_error(code: str, bg: str, duration: float) -> str | None:
-    """Execute the generated scene in the same local Chromium/GSAP environment before accepting it."""
+    """Execute the generated Three.js scene in local Chromium before accepting it."""
     node = shutil.which("node")
     if not node:
         return "Node.js is unavailable for browser runtime validation"
@@ -205,44 +198,55 @@ def runtime_error(code: str, bg: str, duration: float) -> str | None:
     if not template.is_file():
         return "code_scene.html is missing"
     with tempfile.TemporaryDirectory(prefix="scene-runtime-") as tmp:
-        page = Path(tmp) / "index.html"
-        vendor = Path(tmp) / "vendor"
+        root = Path(tmp)
+        page = root / "index.html"
+        vendor = root / "vendor"
         vendor.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / "animation" / "kit" / "vendor" / "gsap.min.js", vendor / "gsap.min.js")
-        fonts = Path(tmp) / "fonts"
+        fonts = root / "fonts"
         fonts.mkdir(parents=True, exist_ok=True)
         for font in (ROOT / "animation" / "kit" / "fonts").glob("*.woff2"):
             shutil.copy2(font, fonts / font.name)
+        three_src = ROOT / "animation" / "kit" / "node_modules" / "three" / "build"
+        three_dst = vendor / "three"
+        shutil.copytree(three_src, three_dst)
         html = template.read_text(encoding="utf-8")
         html = html.replace("__CODE__", code)
         html = html.replace("__DURATION__", f"{duration:.3f}")
-        html = html.replace("__FALLBACK_TEXT__", json.dumps("runtime validation"))
-        html = html.replace("__FALLBACK_BG__", json.dumps(bg))
         page.write_text(html, encoding="utf-8")
+
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        server = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"],
+                                  cwd=tmp, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         script = r"""
 const { chromium } = require('playwright');
-const { pathToFileURL } = require('url');
 (async () => {
-  const browser = await chromium.launch({headless:true,args:['--no-sandbox']});
+  const browser = await chromium.launch({headless:true,args:[
+    '--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-webgl','--ignore-gpu-blocklist'
+  ]});
   const page = await browser.newPage({viewport:{width:1080,height:1920}});
   const errors = [];
   page.on('pageerror', e => errors.push(String(e && e.stack || e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto(pathToFileURL(process.argv[1]).href, {waitUntil:'load'});
+  await page.goto(process.argv[1], {waitUntil:'load'});
   const state = await page.evaluate(() => {
     const timeline = window.__timelines && window.__timelines.main;
     if (timeline) { timeline.progress(0.5); timeline.progress(1); timeline.progress(0); }
-    const stage = document.querySelector('#stage');
-    const children = stage ? Array.from(stage.children) : [];
+    let meshes = 0;
+    if (window.__scene3d) window.__scene3d.traverse(o => { if (o.isMesh) meshes++; });
     return {
       sceneError: window.__sceneError || null,
       timelineDuration: timeline ? timeline.duration() : 0,
-      visuals: children.filter(n => n.tagName.toLowerCase() !== 'text' && n.tagName.toLowerCase() !== 'defs').length,
-      children: children.length
+      meshes,
+      renderCount: window.__renderCount || 0,
+      canvasWidth: document.querySelector('#scene3d')?.width || 0
     };
   });
   await browser.close();
-  if (state.sceneError || errors.length || state.timelineDuration <= 0 || state.visuals < 3) {
+  if (state.sceneError || errors.length || state.timelineDuration <= 0 ||
+      state.meshes < 3 || state.renderCount < 1 || state.canvasWidth !== 1080) {
     console.error(JSON.stringify({state, errors}));
     process.exit(2);
   }
@@ -252,13 +256,20 @@ const { pathToFileURL } = require('url');
         kit_modules = str(ROOT / "animation" / "kit" / "node_modules")
         env["NODE_PATH"] = kit_modules + (os.pathsep + env["NODE_PATH"] if env.get("NODE_PATH") else "")
         try:
-            result = subprocess.run([node, "-e", script, str(page)], capture_output=True,
-                                    text=True, timeout=25, env=env)
+            time.sleep(0.15)
+            result = subprocess.run([node, "-e", script, f"http://127.0.0.1:{port}/index.html"],
+                                    capture_output=True, text=True, timeout=35, env=env)
         except subprocess.TimeoutExpired:
-            return "Chromium runtime validation timed out after 25 seconds"
+            return "Three.js Chromium runtime validation timed out after 35 seconds"
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                server.kill()
         if result.returncode:
             detail = (result.stderr or result.stdout or "unknown browser error").strip()
-            return detail[-1200:]
+            return detail[-1600:]
     return None
 
 
