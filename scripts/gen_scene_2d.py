@@ -41,9 +41,9 @@ Figure verbs: stand, walk, point, push, pull, shrug, nod, shake, slump, raise_ha
 Prop verbs: open, close, message, show, hide.
 
 Rules:
-- Show the beat literally. Use a phone with messages when friends or messages are mentioned, a speech bubble for one
-  spoken line, and the door when the beat is about staying in, being stuck inside or leaving. Never invent labels or
-  forces the words do not say.
+- Show the beat literally. Use a phone only when the beat explicitly mentions a phone, text, SMS, DM or message. Friends speaking
+  should use a speech bubble, not a phone. Use the door when the beat is about staying in, getting out or leaving.
+  Do not repeat the same prop across beats unless the words still call for it. Never invent labels or forces.
 - One clear physical action per beat: setup, action, result. Two to five steps.
 - Do not use shrug as a generic finishing pose. Use it only for a beat explicitly about uncertainty, doubt or not knowing.
   Never use shrug in consecutive shots, and avoid repeating it within the previous two shots.
@@ -100,6 +100,14 @@ def _content_words(clause: str) -> list[str]:
     while len(words) > 2 and words[-1].lower() in TAIL_STOPWORDS:
         words.pop()
     return words
+
+
+def _bubble_excerpt(text: str) -> str:
+    """Choose a short phrase actually spoken in this beat for a speech bubble."""
+    sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+", text) if part.strip()]
+    source = sentences[0] if sentences else text
+    words = _words(source)[:7]
+    return " ".join(words)[:44]
 
 
 def headline_for(beat_text: str, proposed: str | None = None) -> str:
@@ -190,6 +198,41 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
     if not steps:
         return None
     steps.sort(key=lambda item: item["t"])
+
+    # Repair semantically wrong prop choices from the model. In particular,
+    # "friends are saying" is dialogue, not a phone scene; "getting out" is
+    # a doorway scene. Keep only the one strongest prop for a readable shot.
+    lower_text = beat_text.lower()
+    explicit_phone = bool(re.search(r"\b(phone|text|texting|sms|dm|messages?)\b", lower_text))
+    door_theme = bool(re.search(
+        r"\b(stay(?:ing)? in|want(?:ing)? to get out|get out|leave|leaving|inside|out of it|gym)\b",
+        lower_text,
+    ))
+    dialogue_theme = bool(re.search(r"\b(friends?|saying|said|asked|told|telling)\b", lower_text))
+    preferred_type = "door" if door_theme else ("phone" if explicit_phone else ("bubble" if dialogue_theme else None))
+    if props and preferred_type:
+        props = props[:1]
+        props[0]["type"] = preferred_type
+    elif props and props[0]["type"] == "phone" and not explicit_phone:
+        props = props[:1]
+        props[0]["type"] = "bubble"
+        preferred_type = "bubble"
+    if props and props[0]["type"] == "bubble":
+        props[0]["text"] = _bubble_excerpt(beat_text)
+    if props:
+        active_prop = props[0]
+        active_id = active_prop["id"]
+        active_type = active_prop["type"]
+        for step in steps:
+            if step.get("prop") != active_id:
+                continue
+            action = step.get("action")
+            if active_type == "bubble" and action in {"message", "open", "close"}:
+                step["action"] = "show"
+            elif active_type == "door" and action in {"message", "show", "hide"}:
+                step["action"] = "open"
+            elif active_type == "phone" and action in {"show", "open", "close"}:
+                step["action"] = "message"
 
     # A point at the actor's own x is not a direction. Redirect it to the
     # strongest available visual target, or to clear space away from the body.
@@ -313,14 +356,7 @@ def _advance_from_previous(plan: dict, previous: dict) -> dict:
 def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
     """A literal plan built from the words, used when the model returns nothing usable."""
     lower = beat_text.lower()
-    if re.search(r"\b(phone|message|messages|text|texting|friends?|saying)\b", lower):
-        props = [{"id": "phone", "type": "phone", "x": 0.7}]
-        steps = [
-            {"t": 0.2, "actor": "you", "action": "walk", "x": 0.44},
-            {"t": 0.9, "prop": "phone", "action": "message", "count": 3},
-            {"t": 2.0, "actor": "you", "action": "look", "x": 0.7},
-        ]
-    elif re.search(r"\b(door|room|stay(ing)? in|inside|leave|leaving|out of it|gym)\b", lower):
+    if re.search(r"\b(door|room|stay(ing)? in|inside|leave|leaving|get out|out of it|gym)\b", lower):
         props = [{"id": "door", "type": "door", "x": 0.76}]
         steps = [
             {"t": 0.2, "actor": "you", "action": "walk", "x": 0.54},
@@ -328,9 +364,16 @@ def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
             {"t": 1.6, "actor": "you", "action": "point", "x": 0.76},
             {"t": 2.3, "prop": "door", "action": "close"},
         ]
+    elif re.search(r"\b(phone|text|texting|sms|dm|messages?)\b", lower):
+        props = [{"id": "phone", "type": "phone", "x": 0.7}]
+        steps = [
+            {"t": 0.2, "actor": "you", "action": "walk", "x": 0.44},
+            {"t": 0.9, "prop": "phone", "action": "message", "count": 3},
+            {"t": 2.0, "actor": "you", "action": "look", "x": 0.7},
+        ]
     else:
         props = [{"id": "bubble", "type": "bubble", "x": 0.66}]
-        props[0]["text"] = " ".join(_words(beat_text)[:4])
+        props[0]["text"] = _bubble_excerpt(beat_text)
         steps = [
             {"t": 0.2, "actor": "you", "action": "walk", "x": 0.46},
             {"t": 1.0, "prop": "bubble", "action": "show"},
