@@ -230,7 +230,7 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("actor.joints.thighR", shrug)
 
     def test_arm_rig_uses_continuous_strokes_without_bead_like_joints(self):
-        limb = self.html.split("const limb = (x, y, upper, lower, width) => {", 1)[1].split("const armR", 1)[0]
+        limb = self.html.split('const limb = (x, y, upper, lower, width, kind = "arm") => {', 1)[1].split("const armR", 1)[0]
         self.assertIn('"stroke-linecap": "round"', limb)
         self.assertNotIn('r: 9, fill: INK', limb)
         self.assertNotIn('r: 10, fill: INK', limb)
