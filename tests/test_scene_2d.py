@@ -130,7 +130,7 @@ class SemanticPropTests(unittest.TestCase):
         self.assertEqual(plan["props"][0]["type"], "door")
         self.assertEqual(plan["steps"][0]["action"], "open")
 
-    def test_friends_speaking_becomes_a_speech_bubble_not_a_phone(self):
+    def test_staying_in_dialogue_prioritizes_a_door_over_a_phone(self):
         plan = two.coerce_plan({
             "headline": "FRIENDS ARE SAYING",
             "actors": [{"id": "you", "x": 0.34}],
