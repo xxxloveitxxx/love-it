@@ -154,12 +154,28 @@ class CodeSceneTests(unittest.TestCase):
 
     def test_runtime_validator_rejects_broken_generated_scene(self):
         broken = self.GOOD + " const invalid = svg('path',{},svgStage);"
-        self.assertIsNotNone(gen_code.runtime_error(broken, "#000000", 3.0))
-
-    def test_runtime_validator_rejects_scalar_mesh_scale(self):
-        broken = self.GOOD + " tl.from(truckGroup,{scale:0,duration:0.5});"
         error = gen_code.runtime_error(broken, "#000000", 3.0)
-        self.assertIn("Vector3", error or "")
+        self.assertIsNotNone(error)
+        self.assertNotIn("__FALLBACK", error or "")
+
+    def test_runtime_validator_fits_a_wide_subject_to_portrait(self):
+        wide = (
+            "const subject = new THREE.Group();\n"
+            "for (let i = 0; i < 6; i++) {\n"
+            "  const mesh = new THREE.Mesh(new THREE.BoxGeometry(8.08, 0.66, 5.49), "
+            "new THREE.MeshStandardMaterial({color:0xffffff}));\n"
+            "  mesh.position.y = -2 + i * 0.66; subject.add(mesh);\n"
+            "}\n"
+            "scene.add(subject); fitCamera(subject, 1.12);\n"
+            "tl.to(subject.rotation,{y:0.6,duration:dur*0.4});\n"
+            "tl.to(subject.position,{y:0.4,duration:dur*0.3},dur*0.4);\n"
+            "tl.to(subject.scale,{x:1.1,y:1.1,z:1.1,duration:dur*0.3},dur*0.7);\n"
+        )
+        self.assertIsNone(gen_code.runtime_error(wide, "#000000", 3.0))
+
+    def test_runtime_validator_repairs_scalar_mesh_scale(self):
+        repaired = self.GOOD + " tl.from(truckGroup,{scale:0,duration:0.5});"
+        self.assertIsNone(gen_code.runtime_error(repaired, "#000000", 3.0))
 
     def test_lint_rejects_unrelated_or_unlabelled_physical_subjects(self):
         errors = gen_code.lint(self.GOOD, "A tornado lifts a semi-truck trailer")

@@ -68,6 +68,31 @@ import * as THREE from "./vendor/three/three.module.js";
   const render = () => { renderer.render(scene, camera); window.__renderCount += 1; };
   tl.eventCallback("onUpdate", render);
 
+  // Object3D.scale is a Vector3, but model code keeps tweening it as a number.
+  // Convert those props to x/y/z on the vector, whatever the call shape.
+  const vectorizeScale = (props) => {
+    if (!props || typeof props !== "object" || typeof props.scale !== "number") return false;
+    const value = props.scale;
+    delete props.scale;
+    props.x = value; props.y = value; props.z = value;
+    return true;
+  };
+  for (const owner of [tl, gsap]) {
+    for (const name of ["to", "from", "set"]) {
+      const original = owner[name].bind(owner);
+      owner[name] = (target, props, ...rest) => {
+        if (vectorizeScale(props) && target && target.scale && target.scale.isVector3) target = target.scale;
+        return original(target, props, ...rest);
+      };
+    }
+    const fromTo = owner.fromTo.bind(owner);
+    owner.fromTo = (target, fromProps, toProps, ...rest) => {
+      const vector = vectorizeScale(fromProps) || vectorizeScale(toProps);
+      if (vector && target && target.scale && target.scale.isVector3) target = target.scale;
+      return fromTo(target, fromProps, toProps, ...rest);
+    };
+  }
+
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   let seed = 1729;
   const rand = () => {
@@ -149,12 +174,10 @@ import * as THREE from "./vendor/three/three.module.js";
     }
     const center = bounds.getCenter(new THREE.Vector3());
     const aspect = W / H;
-    const distanceForFit = Math.max(size.y, size.x / aspect, size.z) * padding /
-      (2 * Math.tan(camera.fov * Math.PI / 360));
-    let distance = Math.max(4.0, distanceForFit);
-    const direction = new THREE.Vector3(0.08, 0.10, 1).normalize();
+    const baseDistance = Math.max(4.0, Math.max(size.y, size.x / aspect, size.z) * padding /
+      (2 * Math.tan(camera.fov * Math.PI / 360)));
 
-    const updateCamera = () => {
+    const placeCamera = (direction, distance) => {
       camera.position.copy(center).addScaledVector(direction, distance);
       camera.near = Math.max(0.1, distance / 100);
       camera.far = Math.max(100, distance * 12);
@@ -181,17 +204,63 @@ import * as THREE from "./vendor/three/three.module.js";
       };
     };
 
-    updateCamera();
-    let projected = projectBounds();
+    // Portrait first: a wide subject looks flat from the default angle, so try
+    // several azimuths and keep the one that can fill the most frame height.
+    const targetHeight = 0.46, maxWidth = 1.5, maxHeight = 0.88;
+    const zoomFor = (p) => Math.min(
+      targetHeight / Math.max(0.0001, p.height),
+      maxWidth / Math.max(0.0001, p.width),
+      maxHeight / Math.max(0.0001, p.height)
+    );
+    let best = null;
+    for (const degrees of [0, 20, 40, 60, 80, 100, -20, -40, -60]) {
+      const angle = degrees * Math.PI / 180;
+      const direction = new THREE.Vector3(Math.sin(angle) * 0.98, 0.12, Math.cos(angle) * 0.98).normalize();
+      placeCamera(direction, baseDistance);
+      const first = projectBounds();
+      const fitScale = Math.max(1, first.width / 0.96, first.height / 0.88);
+      const distance = baseDistance * fitScale;
+      placeCamera(direction, distance);
+      const projected = projectBounds();
+      const score = projected.height * zoomFor(projected);
+      if (!best || score > best.score) best = { direction, distance, projected, score };
+    }
+    const direction = best.direction;
+    let distance = best.distance;
+    let projected = best.projected;
 
-    // Auto-fit the real projected bounds into the portrait safe area. The
-    // model is asked for a vertical composition, but this corrects small
-    // perspective/three-quarter-angle overshoots instead of wasting retries.
-    const zoomOut = Math.max(1, projected.width / 0.93, projected.height / 0.86);
-    const zoomIn = projected.height < 0.38 ? projected.height / 0.52 : 1;
-    distance *= zoomOut > 1 ? zoomOut : zoomIn;
-    updateCamera();
-    projected = projectBounds();
+    // Fill the portrait height; a wide hero may deliberately crop at the sides
+    // (a close-up), but never shrink to a thin landscape strip. Re-measure
+    // after each step because perspective is not linear in distance.
+    const targetCenterY = 0.10;
+    const applyZoom = () => {
+      for (let i = 0; i < 4; i++) {
+        const zoom = zoomFor(projected);
+        if (Math.abs(zoom - 1) < 0.01) break;
+        distance = Math.max(4.0, distance / zoom);
+        placeCamera(direction, distance);
+        projected = projectBounds();
+      }
+    };
+    // Perspective makes a big, angled bounding box project off-centre; pan the
+    // target so the hero sits in the middle and above the burned captions.
+    const pan = () => {
+      const visibleHeight = 2 * distance * Math.tan(camera.fov * Math.PI / 360);
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+      center.addScaledVector(right, projected.centerX * visibleHeight * aspect / 2);
+      center.addScaledVector(up, (projected.centerY - targetCenterY) * visibleHeight / 2);
+      placeCamera(direction, distance);
+      projected = projectBounds();
+    };
+    applyZoom();
+    for (let i = 0; i < 3; i++) {
+      pan();
+      pan();
+      if (Math.abs(projected.centerX) < 0.02 && Math.abs(projected.centerY - targetCenterY) < 0.02 &&
+          projected.width <= maxWidth + 0.03) break;
+      applyZoom();
+    }
 
     window.__cameraFitMetrics = {
       ...projected,

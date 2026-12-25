@@ -266,6 +266,8 @@ def runtime_error(code: str, bg: str, duration: float) -> str | None:
         html = template.read_text(encoding="utf-8")
         html = html.replace("__CODE__", code)
         html = html.replace("__DURATION__", f"{duration:.3f}")
+        html = html.replace("__FALLBACK_BG__", '"#0a0a0f"')
+        html = html.replace("__FALLBACK_TEXT__", '""')
         page.write_text(html, encoding="utf-8")
 
         with socket.socket() as sock:
@@ -302,15 +304,22 @@ const { chromium } = require('playwright');
   await browser.close();
   if (!state.cameraMetrics) errors.push('camera fit metrics are missing');
   else {
-    if (state.cameraMetrics.height < 0.38) {
+    const cm = state.cameraMetrics;
+    if (cm.height < 0.42) {
       errors.push('portrait hero is too small: projected height is ' +
-        Math.round(state.cameraMetrics.height * 100) +
-        '% of frame; increase its height and use a close vertical composition');
+        Math.round(cm.height * 100) + '% (need >= 42%). World size is ' +
+        cm.worldWidth.toFixed(1) + ' x ' + cm.worldHeight.toFixed(1) + ' x ' + cm.worldDepth.toFixed(1) +
+        '. Rotate the subject so its long axis is vertical (subject.rotation.z = Math.PI / 2), ' +
+        'stack its parts vertically, or make the hero taller before calling fitCamera(subject, 1.12).');
     }
-    if (state.cameraMetrics.width > 0.98) {
+    if (cm.width > 1.55) {
       errors.push('portrait hero is too wide: projected width is ' +
-        Math.round(state.cameraMetrics.width * 100) +
-        '% of frame; reduce side-to-side spread or rotate the subject vertically');
+        Math.round(cm.width * 100) + '% of frame; rotate the subject so its long axis is vertical ' +
+        'or reduce its side-to-side spread');
+    }
+    if (Math.abs(cm.centerX) > 0.30) {
+      errors.push('portrait hero is off-centre horizontally; build the hero around the origin ' +
+        'instead of placing it far to one side');
     }
   }
   if (state.meshes < 5) {
