@@ -50,7 +50,7 @@ SYSTEM = (
     "in the words (for example, tangled paths resolving into one clear path). Do not invent factual props.\n"
     "- Put the main subject meshes in a named root THREE.Group (e.g. subject). Keep the ground/background outside it. "
     "Call fitCamera(subject) after building it and before animation; do not override the camera afterwards. "
-    "Keep subject dimensions roughly within 2–14 world units; avoid coordinates in the hundreds.\\n"
+    "Keep subject dimensions roughly within 2–14 world units; avoid coordinates in the hundreds.\n"
     "- Build a real 3D composition from THREE.Mesh objects, geometry and materials. Use meaningful "
     "silhouettes, multiple components, depth, scale, overlap, lighting, shadows and a deliberate camera angle. "
     "At least 3 visible meshes; not three arbitrary cubes or floating geometric placeholders.\n"
@@ -114,7 +114,7 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
         errs.append("code must animate on the tl timeline")
     if "THREE." not in code or "scene.add" not in code:
         errs.append("scene must create THREE.js objects and add them to scene")
-    if not re.search(r"fitCamera\\s*\\(", code):
+    if not re.search(r"fitCamera\s*\(", code):
         errs.append("scene must call fitCamera(subject) so the 3D subject is framed")
     three_objects = len(re.findall(r"new\s+THREE\.", code))
     if three_objects < 3:
