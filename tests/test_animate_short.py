@@ -122,6 +122,18 @@ class CodeSceneTests(unittest.TestCase):
     def test_lint_accepts_a_real_scene(self):
         self.assertEqual(gen_code.lint(self.GOOD), [])
 
+    def test_lint_rejects_generic_shapes_for_physical_event(self):
+        errors = gen_code.lint(self.GOOD, "A tornado lifts a semi-truck trailer")
+        self.assertTrue(any("physical-event illustration" in e for e in errors))
+        self.assertTrue(any("subject" in e for e in errors))
+
+    def test_lint_accepts_layered_subject_specific_physical_scene(self):
+        code = self.GOOD + "\n".join(
+            f"const {name} = svg('path',{{d:'M{100+i*10},200 L{160+i*10},260',fill:'#777'}});"
+            for i, name in enumerate(("tornadoFunnel", "tornadoBand", "truckCab", "truckTrailer", "truckAxle"))
+        )
+        self.assertEqual(gen_code.lint(code, "A tornado lifts a semi-truck trailer"), [])
+
     def test_lint_rejects_network_and_thin_scenes(self):
         errs = gen_code.lint("const x = svg('circle',{}); fetch('/steal');")
         self.assertTrue(any("fetch" in e for e in errs))
