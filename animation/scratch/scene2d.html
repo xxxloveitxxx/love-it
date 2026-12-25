@@ -113,8 +113,9 @@
       torso.appendChild(wrap);
       return {root, joint};
     };
-    const armR = limb(0, -164, 88, 76, 17);
-    const armL = limb(-12, -164, 88, 76, 17);
+    // Shoulder sockets sit at the ends of the clavicle bar, not on the sternum.
+    const armR = limb(30, -164, 88, 76, 17);
+    const armL = limb(-30, -164, 88, 76, 17);
     const leg = (x, mirror) => {
       const wrap = el("g", {transform: `translate(${x},0)`});
       const root = el("g", {class: "joint"});
@@ -148,9 +149,10 @@
     gsap.set(g, {x: actor.x, y: GROUND});
     gsap.set(torso, {rotation: 2});
     gsap.set(head, {rotation: 0});
-    gsap.set(joints.armR, {rotation: -7});
-    gsap.set(joints.armL, {rotation: 7});
-    gsap.set([joints.foreR, joints.foreL], {rotation: 4});
+    gsap.set(joints.armR, {rotation: -9});
+    gsap.set(joints.armL, {rotation: 9});
+    gsap.set(joints.foreR, {rotation: 12});
+    gsap.set(joints.foreL, {rotation: -12});
     gsap.set(joints.thighR, {rotation: -3});
     gsap.set(joints.thighL, {rotation: 3});
     gsap.set(joints.shinR, {rotation: -2});
@@ -249,13 +251,65 @@
     }
   }
 
+  const ARM_REST = {
+    R: {shoulder: -9, elbow: 12},
+    L: {shoulder: 9, elbow: -12},
+  };
+
+  function armTo(actor, side, shoulder, elbow, at, span, ease = "power2.out") {
+    tl.to(actor.joints[`arm${side}`], {
+      rotation: shoulder, duration: span * 0.62, ease,
+    }, at);
+    // The forearm follows the shoulder with a slight delay, preserving a visible elbow.
+    tl.to(actor.joints[`fore${side}`], {
+      rotation: elbow, duration: span * 0.50, ease: "sine.out",
+    }, at + span * 0.22);
+  }
+
+  function addWeightShift(actor, direction, at, span, strength = 1) {
+    const sign = direction >= 0 ? 1 : -1;
+    const travel = 10 * strength;
+    const lean = 7 * strength;
+    const baseX = actor.x;
+    tl.to(actor.g, {
+      x: baseX + sign * travel, y: GROUND - 7 * strength,
+      duration: span * 0.24, ease: "power2.out",
+    }, at);
+    tl.to(actor.g, {
+      x: baseX, y: GROUND,
+      duration: span * 0.34, ease: "sine.inOut",
+    }, at + span * 0.24);
+    tl.to(actor.joints.torso, {
+      rotation: sign * lean, duration: span * 0.34, ease: "power2.out",
+    }, at);
+    tl.to(actor.joints.torso, {
+      rotation: sign * lean * 0.58, duration: span * 0.30, ease: "sine.out",
+    }, at + span * 0.34);
+    tl.to(actor.joints.thighR, {
+      rotation: sign > 0 ? -8 * strength : -1, duration: span * 0.26, ease: "sine.out",
+    }, at);
+    tl.to(actor.joints.thighL, {
+      rotation: sign > 0 ? 1 : 8 * strength, duration: span * 0.26, ease: "sine.out",
+    }, at);
+    tl.to(actor.joints.shinR, {
+      rotation: sign > 0 ? 8 * strength : 3, duration: span * 0.26, ease: "sine.out",
+    }, at);
+    tl.to(actor.joints.shinL, {
+      rotation: sign > 0 ? 3 : 8 * strength, duration: span * 0.26, ease: "sine.out",
+    }, at);
+    tl.to(actor.joints.thighR, {rotation: -3, duration: span * 0.24, ease: "sine.inOut"}, at + span * 0.62);
+    tl.to(actor.joints.thighL, {rotation: 3, duration: span * 0.24, ease: "sine.inOut"}, at + span * 0.62);
+    tl.to([actor.joints.shinR, actor.joints.shinL], {
+      rotation: 3, duration: span * 0.24, ease: "sine.inOut",
+    }, at + span * 0.62);
+  }
+
   const actionFns = {
     stand(actor, step, at, span) {
       tl.to(actor.joints.torso, {rotation: 2, duration: span, ease: "sine.inOut"}, at);
       tl.to(actor.joints.head, {rotation: 0, duration: span, ease: "sine.inOut"}, at);
-      tl.to(actor.joints.armR, {rotation: -6, duration: span}, at);
-      tl.to(actor.joints.armL, {rotation: 6, duration: span}, at);
-      tl.to([actor.joints.foreR, actor.joints.foreL], {rotation: 4, duration: span}, at);
+      armTo(actor, "R", ARM_REST.R.shoulder, ARM_REST.R.elbow, at, span, "sine.inOut");
+      armTo(actor, "L", ARM_REST.L.shoulder, ARM_REST.L.elbow, at, span, "sine.inOut");
     },
     walk(actor, step, at, span) {
       const target = px(step.x ?? 0.5);
@@ -298,72 +352,107 @@
       tl.to(actor.g, {y: GROUND, duration: settleTime, ease: "sine.out"}, settle);
     },
     point(actor, step, at, span) {
-      const target = step.x != null ? px(step.x) : (state.props[0] ? state.props[0].x : actor.x + 220);
-      const dx = target - actor.x, dy = -40;
-      const angle = clamp(Math.atan2(-dx, dy) * 180 / Math.PI, -160, -20);
-      tl.to(actor.joints.armR, {rotation: angle, duration: span, ease: "power2.out"}, at);
-      tl.to(actor.joints.foreR, {rotation: 0, duration: span, ease: "power2.out"}, at);
-      tl.to(actor.joints.head, {rotation: dx > 0 ? 5 : -5, duration: span}, at);
-      tl.to(actor.joints.torso, {rotation: dx > 0 ? 4 : -2, duration: span}, at);
+      const target = step.x != null ? px(step.x) : (state.props[0] ? state.props[0].x : actor.x + actor.face * 220);
+      const dx = target - actor.x;
+      const sign = dx >= 0 ? 1 : -1;
+      const side = sign > 0 ? "R" : "L";
+      const other = side === "R" ? "L" : "R";
+      const shoulderX = actor.x + sign * 30 * actor.scale;
+      const reach = clamp(Math.atan2(Math.abs(target - shoulderX), 190) * 180 / Math.PI, 34, 66);
+      const shoulder = sign > 0 ? -(reach + 31) : reach + 31;
+      const elbow = sign > 0 ? 31 : -31;
+
+      // Aim with the near-side arm and keep a visible 31-degree elbow bend.
+      armTo(actor, side, shoulder, elbow, at, span);
+      armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span, "sine.inOut");
+      tl.to(actor.joints.head, {rotation: sign * 9, duration: span * 0.62, ease: "sine.out"}, at);
+      addWeightShift(actor, sign, at, span, 1);
     },
     push(actor, step, at, span) {
-      tl.to(actor.joints.torso, {rotation: 14, duration: span, ease: "power2.inOut"}, at);
-      tl.to(actor.joints.head, {rotation: 8, duration: span}, at);
-      tl.to(actor.joints.armR, {rotation: -72, duration: span, ease: "power2.inOut"}, at);
-      tl.to(actor.joints.armL, {rotation: -62, duration: span, ease: "power2.inOut"}, at);
-      tl.to(actor.joints.foreR, {rotation: -4, duration: span}, at);
-      tl.to(actor.joints.foreL, {rotation: 8, duration: span}, at);
-      tl.to(actor.g, {x: actor.x + 26, duration: span, ease: "power2.inOut"}, at);
-      actor.x += 26;
+      const target = step.x != null ? px(step.x) : (state.props[0] ? state.props[0].x : actor.x + actor.face * 180);
+      const sign = target >= actor.x ? 1 : -1;
+      const shoulder = sign > 0 ? -104 : 104;
+      const elbow = sign > 0 ? 27 : -27;
+      tl.to(actor.joints.torso, {rotation: sign * 12, duration: span, ease: "power2.inOut"}, at);
+      tl.to(actor.joints.head, {rotation: sign * 5, duration: span * 0.6}, at);
+      armTo(actor, "R", shoulder, elbow, at, span);
+      armTo(actor, "L", sign > 0 ? -91 : 91, sign > 0 ? 20 : -20, at, span);
+      tl.to(actor.g, {x: actor.x + sign * 26, y: GROUND - 6, duration: span, ease: "power2.inOut"}, at);
+      actor.x += sign * 26;
     },
     pull(actor, step, at, span) {
-      tl.to([actor.joints.armR, actor.joints.armL], {rotation: -72, duration: span * 0.45, ease: "power2.out"}, at);
-      tl.to([actor.joints.foreR, actor.joints.foreL], {rotation: -18, duration: span * 0.45}, at);
-      tl.to(actor.joints.torso, {rotation: -10, duration: span * 0.55, ease: "power2.inOut"}, at + span * 0.45);
-      tl.to([actor.joints.armR, actor.joints.armL], {rotation: -18, duration: span * 0.55, ease: "power2.inOut"}, at + span * 0.45);
-      tl.to(actor.g, {x: actor.x - 30, duration: span * 0.55, ease: "power2.inOut"}, at + span * 0.45);
-      actor.x -= 30;
+      const target = step.x != null ? px(step.x) : (state.props[0] ? state.props[0].x : actor.x + actor.face * 180);
+      const sign = target >= actor.x ? 1 : -1;
+      const shoulder = sign > 0 ? -96 : 96;
+      const elbow = sign > 0 ? 34 : -34;
+      armTo(actor, "R", shoulder, elbow, at, span * 0.9);
+      armTo(actor, "L", sign > 0 ? -88 : 88, sign > 0 ? 28 : -28, at, span * 0.9);
+      tl.to(actor.joints.armR, {rotation: sign > 0 ? -62 : 62, duration: span * 0.42, ease: "power2.inOut"}, at + span * 0.48);
+      tl.to(actor.joints.armL, {rotation: sign > 0 ? -58 : 58, duration: span * 0.42, ease: "power2.inOut"}, at + span * 0.48);
+      tl.to(actor.joints.foreR, {rotation: sign > 0 ? 55 : -55, duration: span * 0.42, ease: "power2.inOut"}, at + span * 0.48);
+      tl.to(actor.joints.foreL, {rotation: sign > 0 ? 48 : -48, duration: span * 0.42, ease: "power2.inOut"}, at + span * 0.48);
+      tl.to(actor.joints.torso, {rotation: -sign * 10, duration: span * 0.55, ease: "power2.inOut"}, at + span * 0.45);
+      tl.to(actor.g, {x: actor.x - sign * 30, y: GROUND + 3, duration: span * 0.55, ease: "power2.inOut"}, at + span * 0.45);
+      actor.x -= sign * 30;
     },
     shrug(actor, step, at, span) {
-      tl.to(actor.joints.torso, {rotation: 1, duration: span}, at);
-      tl.to(actor.joints.armR, {rotation: -74, duration: span, ease: "back.out(2)"}, at);
-      tl.to(actor.joints.armL, {rotation: 74, duration: span, ease: "back.out(2)"}, at);
-      tl.to(actor.joints.foreR, {rotation: 58, duration: span, ease: "back.out(2)"}, at);
-      tl.to(actor.joints.foreL, {rotation: -58, duration: span, ease: "back.out(2)"}, at);
-      tl.to(actor.joints.head, {rotation: 7, duration: span / 2, yoyo: true, repeat: 1}, at);
+      tl.to(actor.joints.torso, {rotation: 1, duration: span, ease: "sine.inOut"}, at);
+      armTo(actor, "R", -118, 60, at, span, "back.out(1.6)");
+      armTo(actor, "L", 118, -60, at, span, "back.out(1.6)");
+      tl.to(actor.joints.head, {rotation: 8, duration: span * 0.34, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
+      tl.to(actor.g, {y: GROUND - 12, duration: span * 0.26, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
+      tl.to([actor.joints.thighR, actor.joints.thighL], {rotation: -5, duration: span * 0.35, yoyo: true, repeat: 1}, at);
     },
     nod(actor, step, at, span) {
-      tl.to(actor.joints.head, {rotation: 10, duration: span / 2, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
+      tl.to(actor.joints.head, {rotation: 11, duration: span / 2, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
+      tl.to(actor.joints.torso, {rotation: 5, duration: span * 0.3, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
+      tl.to(actor.g, {y: GROUND + 5, duration: span * 0.3, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
+      tl.to([actor.joints.armR, actor.joints.armL], {rotation: -12, duration: span * 0.3, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
     },
     shake(actor, step, at, span) {
       tl.to(actor.joints.head, {rotation: 10, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
+      tl.to(actor.joints.torso, {rotation: 4, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
+      tl.to(actor.g, {x: actor.x + 5, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
+      tl.to(actor.joints.armR, {rotation: -17, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
+      tl.to(actor.joints.armL, {rotation: 17, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
     },
     slump(actor, step, at, span) {
       tl.to(actor.joints.torso, {rotation: 16, duration: span, ease: "power2.inOut"}, at);
       tl.to(actor.joints.head, {rotation: 18, duration: span}, at);
-      tl.to([actor.joints.armR, actor.joints.armL], {rotation: 2, duration: span}, at);
-      tl.to([actor.joints.foreR, actor.joints.foreL], {rotation: 2, duration: span}, at);
+      armTo(actor, "R", -5, 26, at, span);
+      armTo(actor, "L", 5, -26, at, span);
+      tl.to(actor.g, {y: GROUND + 12, duration: span * 0.42, ease: "power2.in"}, at);
+      tl.to([actor.joints.thighR, actor.joints.thighL], {rotation: 9, duration: span * 0.42, ease: "power2.in"}, at);
+      tl.to([actor.joints.shinR, actor.joints.shinL], {rotation: 16, duration: span * 0.42, ease: "power2.in"}, at);
     },
     raise_hand(actor, step, at, span) {
-      tl.to(actor.joints.armR, {rotation: -138, duration: span, ease: "back.out(1.8)"}, at);
-      tl.to(actor.joints.foreR, {rotation: 24, duration: span}, at);
-      tl.to(actor.joints.head, {rotation: -4, duration: span}, at);
+      armTo(actor, "R", -148, 28, at, span, "back.out(1.7)");
+      armTo(actor, "L", ARM_REST.L.shoulder, ARM_REST.L.elbow, at, span, "sine.inOut");
+      tl.to(actor.joints.head, {rotation: -7, duration: span * 0.65}, at);
+      tl.to(actor.joints.torso, {rotation: -5, duration: span * 0.65, ease: "sine.out"}, at);
+      tl.to(actor.g, {y: GROUND - 8, duration: span * 0.3, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
     },
     turn(actor, step, at, span) {
       const dir = step.flip != null ? (step.flip ? -1 : 1) : (actor.face === 1 ? -1 : 1);
       actor.face = dir;
       tl.to(actor.joints.head, {rotation: dir * 16, duration: span, ease: "power2.inOut"}, at);
-      tl.to(actor.joints.torso, {rotation: dir * 3, duration: span, ease: "power2.inOut"}, at);
+      tl.to(actor.joints.torso, {rotation: dir * 7, duration: span, ease: "power2.inOut"}, at);
+      tl.to(actor.g, {x: actor.x + dir * 9, duration: span * 0.34, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
+      armTo(actor, "R", -9 - dir * 8, 16, at, span);
+      armTo(actor, "L", 9 - dir * 8, -16, at, span);
+      tl.to([actor.joints.thighR, actor.joints.thighL], {rotation: dir * 4, duration: span * 0.45, yoyo: true, repeat: 1}, at);
     },
     idle(actor, step, at, span) {
       actionFns.stand(actor, step, at, span);
     },
     enter(actor, step, at, span) {
       const target = px(step.x ?? 0.5);
-      gsap.set(actor.g, {x: target, opacity: 0});
-      tl.to(actor.g, {opacity: 1, duration: span * 0.5}, at);
+      gsap.set(actor.g, {x: target, y: GROUND + 12, opacity: 0});
+      tl.to(actor.g, {opacity: 1, y: GROUND, duration: span * 0.5, ease: "back.out(1.4)"}, at);
       actor.x = target;
-      tl.to(actor.joints.armR, {rotation: 12, duration: span}, at);
+      armTo(actor, "R", -48, 52, at, span, "back.out(1.5)");
+      tl.to(actor.joints.torso, {rotation: 4, duration: span * 0.45, yoyo: true, repeat: 1}, at);
+      tl.to(actor.g, {x: target + 5, duration: span * 0.25, yoyo: true, repeat: 1}, at + span * 0.15);
     },
     exit(actor, step, at, span) {
       const target = px(step.x ?? 1.05);
