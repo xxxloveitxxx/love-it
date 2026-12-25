@@ -161,6 +161,29 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
             errs.append(f"forbidden: {label}")
     return errs
 
+def normalize_three_code(code: str) -> str:
+    """Repair two safe, deterministic Three.js idioms before lint/runtime checks."""
+    code = re.sub(r"\\bMath\\.random\\s*\\(\\s*\\)", "rand()", code)
+
+    def vectorize(props: str) -> str:
+        return re.sub(
+            r"\\bscale\\s*:\\s*([^,}]+)",
+            lambda m: "x:" + m.group(1).strip() + ",y:" + m.group(1).strip() + ",z:" + m.group(1).strip(),
+            props,
+        )
+
+    single = re.compile(r"((?:tl|gsap)\\.(?:from|to)\\(\\s*)([A-Za-z_$][\\w$]*)\\s*,\\s*\\{([^{}]*)\\}")
+    code = single.sub(lambda m: m.group(1) + m.group(2) + ".scale, {" + vectorize(m.group(3)) + "}", code)
+
+    pair = re.compile(r"((?:tl|gsap)\\.fromTo\\(\\s*)([A-Za-z_$][\\w$]*)\\s*,\\s*\\{([^{}]*)\\}\\s*,\\s*\\{([^{}]*)\\}")
+    code = pair.sub(
+        lambda m: m.group(1) + m.group(2) + ".scale, {" + vectorize(m.group(3)) +
+                  "}, {" + vectorize(m.group(4)) + "}",
+        code,
+    )
+    return code
+
+
 def syntax_error(code: str) -> str | None:
     node = shutil.which("node")
     if not node:
@@ -309,7 +332,7 @@ def ask_code(beat: dict, bg: str, accent: str, adjacent_text: str = "") -> str |
         except Exception as exc:  # noqa: BLE001
             print(f"gen-code: LLM request failed ({exc})", file=sys.stderr)
             content, finish = None, ""
-        code = extract_code(content or "")
+        code = normalize_three_code(extract_code(content or ""))
         errs = lint(code, beat.get("text", ""), adjacent_text) if code else [f"empty reply (finish_reason={finish or '?'})"]
         if not errs:
             err = syntax_error(code)
