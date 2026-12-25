@@ -433,7 +433,7 @@
       const side = sign > 0 ? "R" : "L";
       const other = side === "R" ? "L" : "R";
       const targetLocalX = (target - actor.x) / actor.scale;
-      const pose = solveArmPose(side, targetLocalX, -190);
+      const pose = solveArmPose(side, targetLocalX, -230);
       armTo(actor, side, pose.shoulder, pose.elbow, at, span);
       armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span, "sine.inOut");
       jointTween(actor.joints.head, {rotation: sign * 10, duration: span * 0.62, ease: "sine.out"}, at);
