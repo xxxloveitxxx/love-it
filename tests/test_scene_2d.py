@@ -211,7 +211,7 @@ class TemplateContractTests(unittest.TestCase):
 
     def test_idle_drift_rides_its_own_wrapper(self):
         drift = self.html.split("slow idle drift", 1)[1].split("});", 1)[0]
-        self.assertIn("actor.sway", drift)
+        self.assertIn("jointTween(actor.sway", drift)
         self.assertNotIn("joints.", drift)
 
     def test_walk_bends_knees_and_pairs_arms_with_the_other_leg(self):
@@ -244,37 +244,43 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn('stroke: "#23384b"', self.html)
 
     def test_character_parts_use_their_actual_joint_origins(self):
-        self.assertIn('.joint.pivot-top { transform-origin: 50% 0%; }', self.html)
-        self.assertIn('.joint.pivot-elbow { transform-origin: 50% 0%; }', self.html)
+        self.assertIn('const torso = el("g", {transform: "rotate(0 0 0)"});', self.html)
+        self.assertIn('const head = el("g", {transform: "rotate(0 0 0)"});', self.html)
+        self.assertIn('const root = el("g", {transform: "rotate(0 0 0)"});', self.html)
+        self.assertIn('const joint = el("g", {transform: "rotate(0 0 0)"});', self.html)
+        self.assertNotIn(".joint.pivot-bottom", self.html)
+        self.assertNotIn(".joint.pivot-elbow", self.html)
 
     def test_articulated_parts_use_local_socket_pivots(self):
-        self.assertIn("transform-box: fill-box", self.html)
-        self.assertIn(".joint.pivot-top", self.html)
-        self.assertIn(".joint.pivot-elbow", self.html)
-        self.assertIn(".joint.pivot-bottom", self.html)
-        self.assertIn("pivot-ankle-r", self.html)
-        self.assertIn("pivot-ankle-l", self.html)
+        self.assertIn('node.setAttribute("transform", `rotate(${rotation} 0 0)`);', self.html)
+        self.assertIn("function solveArmPose(side, requestedX, requestedY)", self.html)
+        self.assertIn("const maxReach = upper + lower - 8;", self.html)
+        self.assertIn("const along = (upper * upper - lower * lower + distance * distance) / (2 * distance);", self.html)
+        self.assertIn("jointSet(actor.joints[", self.html)
+        self.assertIn("-(thigh + shin)", self.html)
 
     def test_pointing_targets_the_object_and_keeps_a_small_elbow_bend(self):
         point = self.html.split("point(actor, step, at, span) {", 1)[1].split("push(actor", 1)[0]
         self.assertIn("Math.abs(target - actor.x) < actor.scale * 70", point)
-        self.assertIn("const elbow = sign > 0 ? 28 : -28;", point)
-        self.assertIn("const shoulder = sign > 0 ? reach - 180 : 180 - reach;", point)
+        self.assertIn("const targetLocalX = (target - actor.x) / actor.scale;", point)
+        self.assertIn("solveArmPose(side, targetLocalX, -190)", point)
+        self.assertIn("armTo(actor, side, pose.shoulder, pose.elbow", point)
 
-    def test_look_and_think_move_more_than_the_arm(self):
+    def test_look_and_think_use_reachable_hand_positions(self):
         look = self.html.split("look(actor, step, at, span) {", 1)[1].split("think(actor", 1)[0]
         think = self.html.split("think(actor, step, at, span) {", 1)[1].split("exit(actor", 1)[0]
-        self.assertIn('armTo(actor, "R", -136, 82', look)
-        self.assertIn("actor.g", look)
+        self.assertIn("solveArmPose(side, sign * 42, -250)", look)
+        self.assertIn("solveArmPose(side, targetX, -200)", think)
         self.assertIn("actor.joints.torso", look)
-        self.assertIn("actor.joints.thighR", look)
-        self.assertIn('armTo(actor, "R", -144, -157', think)
-        self.assertIn("actor.g", think)
         self.assertIn("actor.joints.torso", think)
+        self.assertNotIn("actor.g", look)
+        self.assertNotIn("actor.g", think)
+        self.assertNotIn("actor.joints.thighR", look)
 
     def test_feet_have_their_own_pivot(self):
         self.assertIn("footR", self.html)
-        self.assertIn("foot${side}", self.html)
+        self.assertIn('const foot = el("g", {transform: "rotate(0 0 0)"});', self.html)
+        self.assertIn("-(thigh + shin)", self.html)
 
     def test_shoulders_are_anchored_at_the_torso_edges(self):
         self.assertIn("const armR = limb(30, -164, 88, 76, 17);", self.html)
@@ -283,15 +289,26 @@ class TemplateContractTests(unittest.TestCase):
     def test_pointing_uses_a_near_side_arm_and_bent_elbow(self):
         point = self.html.split("point(actor, step, at, span) {", 1)[1].split("push(actor", 1)[0]
         self.assertIn('const side = sign > 0 ? "R" : "L";', point)
-        self.assertIn("const elbow = sign > 0 ? 28 : -28;", point)
+        self.assertIn("solveArmPose(side, targetLocalX, -190)", point)
         self.assertNotIn("rotation: 0", point)
 
     def test_gestures_include_full_body_weight_shift(self):
         motion = self.html.split("function addWeightShift", 1)[1].split("const actionFns", 1)[0]
-        self.assertIn("actor.g", motion)
         self.assertIn("actor.joints.torso", motion)
-        self.assertIn("actor.joints.thighR", motion)
-        self.assertIn("actor.joints.shinL", motion)
+        self.assertIn("actor.joints.sway", motion)
+        self.assertNotIn("actor.g", motion)
+        self.assertNotIn("thigh", motion)
+        self.assertNotIn("shin", motion)
+
+    def test_stationary_gestures_keep_the_root_and_feet_planted(self):
+        actions = ("nod", "shake", "slump", "turn", "look", "think")
+        for index, action in enumerate(actions):
+            following = actions[index + 1] if index + 1 < len(actions) else "exit"
+            body = self.html.split(action + "(actor, step, at, span) {", 1)[1].split(following + "(actor", 1)[0]
+            with self.subTest(action=action):
+                self.assertNotIn("actor.g", body)
+        self.assertIn("jointSet(actor.joints[", self.html)
+        self.assertIn("-(thigh + shin)", self.html)
 
     def test_template_never_injects_plan_text_as_markup(self):
         self.assertNotIn("innerHTML", self.html)
@@ -350,7 +367,7 @@ class WalkRuntimeTests(unittest.TestCase):
 
 @unittest.skipUnless(NODE and PLAYWRIGHT, "needs node and playwright chromium")
 class GestureRuntimeTests(unittest.TestCase):
-    def _sample_point(self, actor_x, target_x):
+    def _sample_point(self, actor_x, target_x, action="point"):
         spec = {
             "duration": 4.5,
             "headline": "LOOK OVER THERE",
@@ -358,7 +375,7 @@ class GestureRuntimeTests(unittest.TestCase):
                 "headline": "LOOK OVER THERE",
                 "actors": [{"id": "you", "x": actor_x}],
                 "props": [{"id": "door", "type": "door", "x": target_x}],
-                "steps": [{"t": 0.3, "actor": "you", "action": "point", "x": target_x}],
+                "steps": [{"t": 0.3, "actor": "you", "action": action, "x": target_x}],
                 "labels": [],
             },
         }
@@ -376,15 +393,39 @@ const {chromium} = require(process.argv[1]);
   const out = await page.evaluate(() => {
     const tl = window.__timelines.main;
     const actor = window.__scene2d.actors[0];
+    const svg = document.getElementById("stage");
     const vectorFor = (group) => {
       const line = group.querySelector("line");
-      const p1 = document.getElementById("stage").createSVGPoint();
-      const p2 = document.getElementById("stage").createSVGPoint();
+      const p1 = svg.createSVGPoint();
+      const p2 = svg.createSVGPoint();
       p1.x = line.x1.baseVal.value; p1.y = line.y1.baseVal.value;
       p2.x = line.x2.baseVal.value; p2.y = line.y2.baseVal.value;
       const matrix = line.getCTM();
       const a = p1.matrixTransform(matrix), b = p2.matrixTransform(matrix);
       return {dx: b.x - a.x, dy: b.y - a.y};
+    };
+    const angleFor = (node) => {
+      const match = (node.getAttribute("transform") || "").match(/rotate\(\s*(-?[\d.]+)/);
+      return match ? Number(match[1]) : 0;
+    };
+    const originFor = (node) => {
+      const point = svg.createSVGPoint();
+      point.x = 0; point.y = 0;
+      const p = point.matrixTransform(node.getCTM());
+      return {x: p.x, y: p.y};
+    };
+    const handClearance = (actor, side) => {
+      const circle = actor.joints.head.querySelector("circle");
+      const path = actor.joints["fore" + side].querySelector("path");
+      const headPoint = svg.createSVGPoint();
+      headPoint.x = circle.cx.baseVal.value; headPoint.y = circle.cy.baseVal.value;
+      const center = headPoint.matrixTransform(circle.getCTM());
+      const tip = svg.createSVGPoint();
+      tip.x = 0; tip.y = 19;
+      const fingertip = tip.matrixTransform(path.getCTM());
+      const matrix = circle.getCTM();
+      const radius = circle.r.baseVal.value * Math.hypot(matrix.a, matrix.b);
+      return Math.hypot(fingertip.x - center.x, fingertip.y - center.y) - radius;
     };
     const sample = (time) => {
       tl.progress(0, true);
@@ -392,15 +433,19 @@ const {chromium} = require(process.argv[1]);
       return {
         x: Number(gsap.getProperty(actor.g, "x")),
         y: Number(gsap.getProperty(actor.g, "y")),
-        torso: Number(gsap.getProperty(actor.joints.torso, "rotation")),
-        armR: Number(gsap.getProperty(actor.joints.armR, "rotation")),
-        foreR: Number(gsap.getProperty(actor.joints.foreR, "rotation")),
-        armL: Number(gsap.getProperty(actor.joints.armL, "rotation")),
-        foreL: Number(gsap.getProperty(actor.joints.foreL, "rotation")),
+        torso: angleFor(actor.joints.torso),
+        armR: angleFor(actor.joints.armR),
+        foreR: angleFor(actor.joints.foreR),
+        armL: angleFor(actor.joints.armL),
+        foreL: angleFor(actor.joints.foreL),
         upperR: vectorFor(actor.joints.armR),
         lowerR: vectorFor(actor.joints.foreR),
         upperL: vectorFor(actor.joints.armL),
         lowerL: vectorFor(actor.joints.foreL),
+        rightFoot: originFor(actor.joints.footR),
+        leftFoot: originFor(actor.joints.footL),
+        handClearanceR: handClearance(actor, "R"),
+        handClearanceL: handClearance(actor, "L"),
       };
     };
     return {moving: sample(0.55), held: sample(2.0)};
@@ -417,18 +462,18 @@ const {chromium} = require(process.argv[1]);
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             return json.loads(run.stdout)
 
-    def test_right_and_left_points_bend_the_elbow_and_move_the_body(self):
+    def test_right_and_left_points_bend_the_elbow_without_sliding_the_feet(self):
         for actor_x, target_x, side in ((0.3, 0.8, "R"), (0.7, 0.18, "L")):
             with self.subTest(side=side):
                 samples = self._sample_point(actor_x, target_x)
                 moving, held = samples["moving"], samples["held"]
                 shoulder = moving[f"arm{side}"]
                 elbow = held[f"fore{side}"]
-                self.assertGreater(abs(shoulder), 55)
-                self.assertGreater(abs(elbow), 24)
-                self.assertLess(abs(elbow), 34)
-                self.assertGreater(abs(moving["x"] - actor_x * 1080), 2)
-                self.assertLess(moving["y"], 1250)
+                self.assertGreater(abs(shoulder), 45)
+                self.assertGreater(abs(elbow), 20)
+                self.assertLess(abs(elbow), 45)
+                self.assertAlmostEqual(moving["x"], actor_x * 1080, delta=1.5)
+                self.assertAlmostEqual(moving["y"], 1250, delta=1.5)
                 self.assertGreater(abs(moving["torso"]), 2)
                 self.assertGreater(abs(held["torso"]), 2)
                 upper = held[f"upper{side}"]
@@ -438,6 +483,15 @@ const {chromium} = require(process.argv[1]);
                 self.assertLess(upper["dy"], -15, upper)
                 self.assertGreater(lower["dx"] * expected_dx_sign, 15, lower)
                 self.assertLess(abs(lower["dy"]), 25, lower)
+                self.assertGreater(held[f"handClearance{side}"], 0)
+                for foot in ("rightFoot", "leftFoot"):
+                    self.assertAlmostEqual(moving[foot]["x"], held[foot]["x"], delta=0.5)
+                    self.assertAlmostEqual(moving[foot]["y"], held[foot]["y"], delta=0.5)
+
+    def test_thinking_hand_stays_outside_the_head(self):
+        held = self._sample_point(0.34, 0.78, action="think")["held"]
+        self.assertGreater(held["handClearanceR"], 3.0)
+
 
 if __name__ == "__main__":
     unittest.main()
