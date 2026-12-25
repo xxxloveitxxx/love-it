@@ -233,8 +233,6 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
     if three_objects < 6:
         errs.append(f"scene needs at least 6 purposeful THREE.js objects/geometries/materials (got {three_objects})")
     mesh_count = len(re.findall(r"new\s+THREE\.Mesh\s*\(", code))
-    if mesh_count < 3:
-        errs.append(f"scene needs at least 3 visible subject meshes (got {mesh_count})")
     # Count both tl.to(...) and chained .to(...) calls.
     tween_count = len(re.findall(r"(?:tl|gsap)\s*\.\s*(?:to|from|fromTo)\s*\(|\)\s*\.\s*(?:to|from|fromTo)\s*\(", code))
     if tween_count < 3:

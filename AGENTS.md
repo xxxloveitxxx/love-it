@@ -327,10 +327,11 @@ Model code is not trusted blindly:
 - each beat is planned first (`plan_shot`): CLAIM, HERO, MECHANISM, BEFORE/AFTER and three steps, staged vertically
   for 9:16. The code prompt receives that plan and the header `// CLAIM/MECHANISM/CHANGE` is prepended, so the shot
   has to animate a mechanism rather than decorate the frame;
+- lint no longer counts meshes; the runtime validator requires at least three real meshes in the fitted subject;
 - the runtime validator samples 19 timeline positions and rejects a shot whose meshes barely move (max world-matrix
   delta < 0.15), so camera-only moves, fades or headline swaps cannot pass as an explanation;
 - static lint rejects network calls, DOM globals, eval/timers, external URLs,
-  scenes without a headline or at least three purposeful meshes, and concrete subjects (truck,
+  scenes without a headline, and concrete subjects (truck,
   tornado, plane, ship, fire, flood) that the code never depicts. People are
   deliberately not linted: abstract beats ("what causes doubt?") are often best
   told with a metaphor and the alias whitelist rejected good scenes;
