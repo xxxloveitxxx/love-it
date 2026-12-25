@@ -86,6 +86,7 @@
     let state = jointAngles.get(node);
     if (!state) {
       state = {rotation: 0};
+      node.__jointState = state;
       jointAngles.set(node, state);
     }
     return state;
