@@ -118,7 +118,7 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
     if not re.search(r"headline\s*\(|font-?size|fontSize", code):
         errs.append("scene needs a styled headline (use headline([...]) or font-size)")
 
-    if re.search(r",\\s*svg\\s*\\)", code):
+    if re.search(r",\s*svg\s*\)", code):
         errs.append("invalid SVG parent: pass stage or omit the third argument; svg is a helper function")
     if re.search(r"\bsvgStage\b", code):
         errs.append("undefined SVG root: use the provided stage variable")
