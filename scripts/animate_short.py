@@ -22,6 +22,7 @@ ROOT = SCRIPTS.parent
 sys.path.insert(0, str(SCRIPTS))
 import anim_skills as anim  # noqa: E402
 import animate_episode as episode  # noqa: E402
+import gen_scene_2d  # noqa: E402
 import gen_scene_code  # noqa: E402
 import gen_scene_specs as gen  # noqa: E402
 
@@ -80,6 +81,15 @@ def render_code(code: str, spec: dict, out_path: Path, work: Path) -> Path:
     return out_path
 
 
+def render_scene2d(plan: dict, spec: dict, out_path: Path, work: Path) -> Path:
+    spec_path = out_path.with_suffix(".scene2d.json")
+    spec_path.write_text(json.dumps({**spec, "out": str(out_path.resolve())}, indent=2), encoding="utf-8")
+    subprocess.run([sys.executable, str(SCRATCH / "build_scene2d.py"), str(spec_path)], check=True, cwd=str(work))
+    if not out_path.is_file():
+        raise SystemExit(f"2d render produced no output: {out_path}")
+    return out_path
+
+
 def run(args: argparse.Namespace) -> int:
     pick = json.loads(Path(args.pick).read_text(encoding="utf-8"))
     start, end = float(pick["start"]), float(pick["end"])
@@ -95,7 +105,12 @@ def run(args: argparse.Namespace) -> int:
     beats = gen.split_beats(windowed, 0.0, duration, max_beat=args.beat_seconds)
     use_llm = not args.no_llm and not args.dry_run
     codes: list[str | None] = [None] * len(beats)
-    if getattr(args, "mode", "code") == "code":
+    plans: list[dict | None] = [None] * len(beats)
+    if getattr(args, "mode", "2d") == "2d":
+        specs, _ = gen.generate_specs(beats, use_llm=False)
+        context = " ".join(beat["text"] for beat in beats)
+        plans, planner = gen_scene_2d.generate_scenes(beats, use_llm=use_llm, context=context)
+    elif getattr(args, "mode", "2d") == "code":
         specs, _ = gen.generate_specs(beats, use_llm=False)
         hints = [{"bg": s["bg"] if isinstance(s.get("bg"), str) else "#0a0a0f",
                   "accent": s.get("accent", "#ffd400")} for s in specs]
@@ -119,13 +134,22 @@ def run(args: argparse.Namespace) -> int:
     for i, (beat, spec) in enumerate(zip(beats, specs)):
         out_path = scenes / f"beat_{i:03d}.mp4"
         code = codes[i] if i < len(codes) else None
+        scene_plan = plans[i] if i < len(plans) else None
         entry = {"index": i, "start": beat["start"], "end": beat["end"], "text": beat["text"],
-                 "renderer": "code" if code else "spec", "spec": spec, "mp4": None}
+                 "renderer": "2d" if scene_plan else ("code" if code else "spec"), "spec": spec, "mp4": None}
+        if scene_plan:
+            entry["plan"] = scene_plan
+            entry["scene_spec"] = gen_scene_2d.scene_spec(beat, scene_plan, spec.get("bg") or "#0d1724",
+                                                          spec.get("accent") or "#f3c56b")
         if code:
             entry["code"] = code
         if not args.dry_run:
-            entry["mp4"] = str(render_code(code, spec, out_path, work) if code
-                               else render_spec(spec, out_path, work))
+            if scene_plan:
+                entry["mp4"] = str(render_scene2d(scene_plan, entry["scene_spec"], out_path, work))
+            elif code:
+                entry["mp4"] = str(render_code(code, spec, out_path, work))
+            else:
+                entry["mp4"] = str(render_spec(spec, out_path, work))
         plan.append(entry)
         print(f"  {beat['start']:6.1f}-{beat['end']:6.1f}  [{entry['renderer']}]  {beat['text'][:40]!r}",
               file=sys.stderr)
@@ -157,7 +181,7 @@ def main() -> int:
     ap.add_argument("--out", default="short_animated.mp4")
     ap.add_argument("--work-dir", default="anim_short")
     ap.add_argument("--beat-seconds", type=float, default=4.5)
-    ap.add_argument("--mode", choices=("code", "spec"), default="code",
+    ap.add_argument("--mode", choices=("2d", "code", "spec"), default="2d",
                     help="code = NIM-authored GSAP scene per beat (default); spec = fixed element vocabulary")
     ap.add_argument("--no-llm", action="store_true", help="use the deterministic fallback only")
     ap.add_argument("--dry-run", action="store_true")

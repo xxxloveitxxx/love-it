@@ -97,7 +97,7 @@ class DryRunTests(unittest.TestCase):
             pick.write_text(json.dumps({"start": 5.5, "end": 17.0, "duration": 11.5}))
             args = argparse.Namespace(pick=str(pick), words=str(ROOT / "tests/fixtures/anim_nim_words.json"),
                                       audio="", out=str(Path(tmp) / "out.mp4"), work_dir=str(Path(tmp) / "w"),
-                                      beat_seconds=4.5, no_llm=True, dry_run=True)
+                                      beat_seconds=4.5, mode="code", no_llm=True, dry_run=True)
             self.assertEqual(short.run(args), 0)
             plan = json.loads((Path(tmp) / "w" / "short_plan.json").read_text())
         self.assertGreaterEqual(len(plan["beats"]), 1)

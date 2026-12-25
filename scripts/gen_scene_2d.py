@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""Direct 2D stick-figure explainer scenes from a beat.
+
+The renderer (animation/scratch/scene2d.html) is a fixed SVG stage: a rigged
+stick figure, a door, a phone, speech bubbles and arrows. This module only
+writes the choreography — who moves where, which prop changes, what the
+headline says — so a bad model response can never break the renderer.
+
+    plan, _ = plan_beat(beat, context)
+    spec = scene_spec(beat, plan, "#0d1724", "#f3c56b")
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import gen_scene_code as gc  # noqa: E402  (LLM config, _post, split helpers)
+
+ACTOR_ACTIONS = {
+    "stand", "walk", "point", "push", "pull", "shrug", "nod", "shake",
+    "slump", "raise_hand", "turn", "idle", "enter", "exit",
+}
+PROP_TYPES = {"door", "phone", "bubble", "arrow"}
+PROP_ACTIONS = {"open", "close", "message", "show", "hide"}
+MOVES = {"walk", "push", "pull", "shrug", "shake", "slump", "raise_hand", "turn", "enter", "exit", "point"}
+
+SYSTEM = """You direct 8-second vertical explainer shots for a stick-figure cartoon.
+You do not write code. You return one JSON choreography and nothing else.
+
+The stage has one or two stick figures, a deep navy background and at most two props:
+  door  - a doorway with a hinged panel (open/close)
+  phone - a phone screen that fills with message bubbles (message)
+  bubble - a speech bubble holding one short verbatim line from the beat, given as "text" (show)
+  arrow  - a hand-drawn arrow between two points (show)
+
+Figure verbs: stand, walk, point, push, pull, shrug, nod, shake, slump, raise_hand, turn, enter, exit.
+Prop verbs: open, close, message, show, hide.
+
+Rules:
+- Show the beat literally. Use a phone with messages when friends or messages are mentioned, a speech bubble for one
+  spoken line, and the door when the beat is about staying in, being stuck inside or leaving. Never invent labels or
+  forces the words do not say.
+- One clear action per beat: setup, action, result. Two to five steps.
+- Actors and props are placed on a 0-1 horizontal axis: x 0.15-0.45 is left, 0.55-0.85 is right.
+- Keep the figure and the prop on opposite sides until the figure walks to it. Never overlap a figure with a door.
+- headline: at most 5 words taken verbatim from the beat, uppercase, broken with \\n into at most 2 lines.
+- labels: usually empty. Only a word that appears verbatim in the beat, at most one.
+
+Return JSON:
+{"headline": "WHY ARE YOU\\nSTAYING IN?", "actors": [{"id": "you", "x": 0.34}],
+ "props": [{"id": "door", "type": "door", "x": 0.78}],
+ "steps": [{"t": 0.0, "actor": "you", "action": "walk", "x": 0.62},
+           {"t": 1.2, "prop": "door", "action": "close"},
+           {"t": 2.2, "actor": "you", "action": "shrug"}],
+ "labels": []}"""
+
+
+def _json_object(text: str) -> dict | None:
+    text = text.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", text)
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        value = json.loads(text[start:end + 1])
+    except json.JSONDecodeError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[A-Za-z']+", text)
+
+
+def _verbatim(text: str, phrase: str) -> bool:
+    want = [w.lower() for w in _words(phrase)]
+    have = " " + " ".join(w.lower() for w in _words(text)) + " "
+    return bool(want) and f" {' '.join(want)} " in have
+
+
+TAIL_STOPWORDS = {"the", "a", "an", "to", "of", "in", "for", "at", "on", "with", "it", "is", "are", "was", "and"}
+PROFANITY = {"fuck", "fucked", "fucking", "shit", "shits", "bitch", "cunt", "dick", "pussy", "asshole"}
+
+
+def _content_words(clause: str) -> list[str]:
+    words = [w for w in _words(clause)
+             if w.lower() not in {"and", "but", "so", "because", "that", "like", "just", "well"} and w.lower() not in PROFANITY]
+    while len(words) > 2 and words[-1].lower() in TAIL_STOPWORDS:
+        words.pop()
+    return words
+
+
+def headline_for(beat_text: str, proposed: str | None = None) -> str:
+    """A short headline built from words the narrator actually says."""
+    if proposed and _verbatim(beat_text, proposed.replace("\n", " ")) \
+            and not (set(w.lower() for w in _words(proposed)) & PROFANITY):
+        lines = [line.strip().upper() for line in str(proposed).split("\n") if line.strip()][:2]
+        if lines and len(" ".join(lines)) <= 42:
+            return "\n".join(lines)
+    clauses = [c.strip() for c in re.split(r"[.!;:,\u2014]", beat_text) if c.strip()]
+    if "?" in beat_text:
+        before = beat_text.split("?")[0]
+        clauses = [c.strip() for c in re.split(r"[.!;:,\u2014]", before) if c.strip()]
+    words: list[str] = []
+    for clause in clauses[::-1]:
+        candidate = _content_words(clause)
+        if 2 <= len(candidate) <= 8:
+            words = candidate
+            break
+    if not words:
+        words = _content_words(" ".join(clauses))[-6:]
+    words = words[:6]
+    if not words:
+        return ""
+    if len(words) <= 3:
+        return " ".join(words).upper()
+    half = (len(words) + 1) // 2
+    return f"{' '.join(words[:half]).upper()}\n{' '.join(words[half:]).upper()}"
+
+
+def _clamp(value, lo: float, hi: float, fallback: float) -> float:
+    try:
+        return max(lo, min(hi, float(value)))
+    except (TypeError, ValueError):
+        return fallback
+
+
+def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = None) -> dict | None:
+    """Keep only the vocabulary the renderer knows; drop everything else."""
+    if not isinstance(raw, dict):
+        return None
+    actors = []
+    for index, actor in enumerate((raw.get("actors") or [])[:2]):
+        if not isinstance(actor, dict):
+            continue
+        actors.append({"id": str(actor.get("id") or f"a{index}")[:12],
+                       "x": _clamp(actor.get("x"), 0.12, 0.88, 0.35 + index * 0.2)})
+    if not actors:
+        return None
+    ids = {actor["id"] for actor in actors}
+
+    props, prop_ids, prop_types = [], set(), set()
+    for index, prop in enumerate((raw.get("props") or [])[:2]):
+        if not isinstance(prop, dict):
+            continue
+        kind = str(prop.get("type") or "").lower()
+        if kind not in PROP_TYPES:
+            continue
+        pid = str(prop.get("id") or kind)[:12]
+        entry = {"id": pid, "type": kind, "x": _clamp(prop.get("x"), 0.12, 0.88, 0.74)}
+        if kind == "bubble":
+            text = str(prop.get("text") or "").strip()[:44]
+            if not text or not _verbatim(beat_text, text):
+                text = " ".join(w for w in _words(beat_text) if w.lower() not in PROFANITY)[:44]
+            if not text:
+                continue
+            entry["text"] = text
+        props.append(entry)
+        prop_ids.add(pid)
+        prop_types.add(kind)
+
+    steps = []
+    for step in (raw.get("steps") or [])[:6]:
+        if not isinstance(step, dict):
+            continue
+        action = str(step.get("action") or "").lower()
+        t = _clamp(step.get("t"), 0.0, 30.0, 0.0)
+        if step.get("actor") in ids and action in ACTOR_ACTIONS:
+            entry = {"t": t, "actor": step["actor"], "action": action}
+            if step.get("x") is not None:
+                entry["x"] = _clamp(step.get("x"), 0.05, 0.95, 0.5)
+            steps.append(entry)
+        elif step.get("prop") in prop_ids and action in PROP_ACTIONS:
+            entry = {"t": t, "prop": step["prop"], "action": action}
+            if step.get("count") is not None:
+                entry["count"] = int(_clamp(step.get("count"), 1, 4, 3))
+            steps.append(entry)
+    if not steps:
+        return None
+    steps.sort(key=lambda item: item["t"])
+    if steps[0]["t"] > 1.2:
+        steps[0]["t"] = 0.2
+    if not any(step.get("action") in MOVES for step in steps) and not any(step.get("prop") for step in steps):
+        return None
+
+    labels = []
+    for label in (raw.get("labels") or [])[:1]:
+        text = str((label or {}).get("text") or "").strip() if isinstance(label, dict) else ""
+        if text and _verbatim(beat_text, text):
+            labels.append({"text": text, "x": _clamp((label or {}).get("x"), 0.2, 0.8, 0.5), "y": 560})
+
+    headline = headline_for(beat_text, raw.get("headline"))
+    if not headline:
+        return None
+    plan = {"headline": headline, "actors": actors, "props": props, "steps": steps, "labels": labels}
+    if previous:
+        plan = _advance_from_previous(plan, previous[-1])
+    return plan
+
+
+def _advance_from_previous(plan: dict, previous: dict) -> dict:
+    """Start where the last shot ended instead of resetting the world."""
+    if not previous or not previous.get("props") or not plan.get("props"):
+        return plan
+    prev_prop = previous["props"][0]
+    prop = plan["props"][0]
+    if prev_prop.get("type") != prop.get("type"):
+        return plan
+    last_state = None
+    for step in previous.get("steps", []):
+        if step.get("prop") == prev_prop.get("id") and step.get("action") in {"open", "close", "show", "hide"}:
+            last_state = step["action"]
+    if last_state in {"open", "close", "show", "hide"}:
+        t = plan["steps"][0]["t"]
+        plan["steps"].insert(0, {"t": max(0.0, t - 0.05), "prop": prop["id"], "action": last_state})
+    return plan
+
+
+def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
+    """A literal plan built from the words, used when the model returns nothing usable."""
+    lower = beat_text.lower()
+    if re.search(r"\b(phone|message|messages|text|texting|friends?|saying)\b", lower):
+        props = [{"id": "phone", "type": "phone", "x": 0.7}]
+        steps = [
+            {"t": 0.2, "actor": "you", "action": "walk", "x": 0.44},
+            {"t": 0.9, "prop": "phone", "action": "message", "count": 3},
+            {"t": 2.0, "actor": "you", "action": "slump"},
+        ]
+    elif re.search(r"\b(door|room|stay(ing)? in|inside|leave|leaving|out of it|gym)\b", lower):
+        props = [{"id": "door", "type": "door", "x": 0.76}]
+        steps = [
+            {"t": 0.2, "actor": "you", "action": "walk", "x": 0.54},
+            {"t": 1.0, "prop": "door", "action": "open"},
+            {"t": 1.6, "actor": "you", "action": "point", "x": 0.76},
+            {"t": 2.3, "prop": "door", "action": "close"},
+        ]
+    else:
+        props = [{"id": "bubble", "type": "bubble", "x": 0.66}]
+        props[0]["text"] = " ".join(_words(beat_text)[:4])
+        steps = [
+            {"t": 0.2, "actor": "you", "action": "walk", "x": 0.46},
+            {"t": 1.0, "prop": "bubble", "action": "show"},
+            {"t": 2.0, "actor": "you", "action": "shrug"},
+        ]
+    actors = [{"id": "you", "x": 0.3}]
+    plan = {"headline": headline_for(beat_text), "actors": actors, "props": props, "steps": steps, "labels": []}
+    return _advance_from_previous(plan, previous[-1]) if previous else plan
+
+
+def plan_beat(beat: dict, context: str = "", previous: list[dict] | None = None) -> tuple[dict, bool]:
+    if not (gc.LLM_ENABLED and gc.KEY):
+        return fallback_plan(beat["text"], previous), False
+    prior = "\n".join(
+        f"BEAT {i + 1}: {p.get('headline', '').replace(chr(10), ' ')}; props={[x['type'] for x in p.get('props', [])]}; "
+        f"last={p.get('steps', [{}])[-1]}"
+        for i, p in enumerate(previous or [])
+    )
+    messages = [
+        {"role": "system", "content": SYSTEM},
+        {"role": "user", "content": (
+            f"BEAT TEXT: {beat['text']!r}\n"
+            f"DURATION: {round(float(beat['end']) - float(beat['start']), 2)}s\n"
+            f"FULL SHORT (context): {context!r}\n"
+            + (f"PREVIOUS SHOTS (do not repeat their action, keep the same world):\n{prior}\n" if prior else "")
+            + "Return the JSON choreography for this beat only.")},
+    ]
+    try:
+        content, _ = gc._post(messages, 700)
+    except Exception:
+        return fallback_plan(beat["text"], previous), False
+    plan = coerce_plan(_json_object(content or ""), beat["text"], previous)
+    return (plan, True) if plan else (fallback_plan(beat["text"], previous), False)
+
+
+def scene_spec(beat: dict, plan: dict, bg: str, accent: str) -> dict:
+    return {
+        "duration": round(float(beat["end"]) - float(beat["start"]), 3),
+        "accent": accent,
+        "ink": "#f4ead8",
+        "headline": plan.get("headline", ""),
+        "plan": plan,
+    }
+
+
+def generate_scenes(beats: list[dict], use_llm: bool = True, context: str = "") -> tuple[list[dict], str]:
+    plans, used_llm = [], False
+    for beat in beats:
+        if use_llm:
+            plan, authored = plan_beat(beat, context, plans)
+            used_llm = used_llm or authored
+        else:
+            plan = fallback_plan(beat["text"], plans)
+        plans.append(plan)
+    return plans, ("2d" if used_llm else "2d-rules")

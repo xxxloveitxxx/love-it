@@ -143,6 +143,48 @@ Remotion only paints the payload.
 BOX_W BOX_H CROP_W` and reads `YUNET_MODEL` / `./yunet.onnx` for face
 detection (falls back to Haar, which is much worse).
 
+## 2D stick-figure beats (default for `animate_short.py`)
+
+`animate_short.py --mode 2d` is the default path. The renderer is fixed SVG
+(`animation/scratch/scene2d.html`); the model never writes renderer code, it
+writes a choreography:
+
+```json
+{"headline": "WHY ARE YOU\nSTAYING IN?",
+ "actors": [{"id": "you", "x": 0.34}],
+ "props": [{"id": "door", "type": "door", "x": 0.78}],
+ "steps": [{"t": 0, "actor": "you", "action": "walk", "x": 0.62},
+           {"t": 1.2, "prop": "door", "action": "open"}],
+ "labels": []}
+```
+
+`scripts/gen_scene_2d.py` prompts Nemotron for that JSON, then `coerce_plan`
+keeps only the known vocabulary (actor verbs in `ACTOR_ACTIONS`, prop verbs in
+`PROP_ACTIONS`, prop types in `PROP_TYPES`), clamps `x` to 0.12–0.88, drops
+invented labels, and rejects a plan with no movement. Anything unusable falls
+back to `fallback_plan`, which picks the phone for messages, the door for
+staying in/leaving and a speech bubble otherwise, so the phrase always comes
+from the beat.
+
+`animation/scratch/build_scene2d.py spec.json` is the builder (same CLI as
+`build_code.py`: `--snap 1.5,3.2` writes PNGs next to the mp4). Renders are
+deterministic because the stage is fixed: the same plan always produces the
+same frames, and there is no browser-side code validation step.
+
+Rig rules worth knowing before touching `scene2d.html`:
+
+- Every animated node sits inside a static transform wrapper. GSAP overwrites
+  a node's `transform` attribute, so translate/scale must live on the wrapper
+  and only rotation/opacity on the `.joint` child.
+- Never scale the actor root: GSAP resolves percentage transform origins from
+  the bounding box, which drops a scaled figure below the ground line. The
+  rig has a dedicated `scale(s)` wrapper inside the translating root.
+- Rotation is clockwise and limbs start pointing down, so a positive angle
+  swings a limb to the left. Mirroring the whole rig flips the outward rest
+  angles into crossing limbs — `turn` rotates the head and torso instead.
+- A door opens by shrinking its panel (`scaleX: 0.14`) around the hinge; a 2D
+  swing rotation reads as the door flying out of frame.
+
 ## Gotchas that cost a run each
 
 - ffmpeg refuses an input and output that are the same file. A URL source

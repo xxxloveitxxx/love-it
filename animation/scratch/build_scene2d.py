@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""Render a 2D stick-figure explainer scene from a choreography plan.
+
+The scene is deterministic SVG drawn by scene2d.html: a rigged stick figure,
+a few props (door, phone, speech bubble, arrow) and a fixed verb vocabulary.
+The plan says who does what and when; it never writes renderer code.
+
+    python3 build_scene2d.py <spec.json> [--snap 1.5,3.2]
+"""
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "kit"))
+import anim  # noqa: E402
+
+TEMPLATE = HERE / "scene2d.html"
+DEFAULTS = {"duration": 4.0, "plan": {}, "accent": "#f3c56b", "ink": "#f4ead8", "headline": ""}
+
+
+def main() -> int:
+    anim.build(TEMPLATE, DEFAULTS, duration=lambda spec: float(spec.get("duration", 4.0)), three=False)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

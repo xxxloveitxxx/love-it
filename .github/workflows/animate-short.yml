@@ -127,13 +127,15 @@ jobs:
           timeout 2400 python scripts/animate_short.py \
             --pick pick.json --words words.json --audio "$AUDIO" \
             --out short_animated.mp4 --work-dir anim_short \
-            --beat-seconds "$BEAT" --mode code
+            --beat-seconds "$BEAT" --mode 2d
           python - <<'PY'
           import json, subprocess
           plan = json.load(open("anim_short/short_plan.json"))
           print("planner:", plan["planner"], "beats:", len(plan["beats"]))
-          assert plan["planner"] == "code", "Nemotron did not generate every scene; refusing fallback output"
-          assert all(beat["renderer"] == "code" and beat.get("code") for beat in plan["beats"]), "A beat used a non-LLM fallback renderer"
+          assert plan["planner"] == "2d", "Nemotron did not choreograph every beat; refusing fallback output"
+          assert all(beat["renderer"] == "2d" and beat.get("plan") for beat in plan["beats"]), "A beat used a non-LLM fallback choreography"
+          assert all(beat["plan"].get("steps") for beat in plan["beats"]), "A beat has no choreography steps"
+          print("headlines:", [beat["plan"]["headline"].replace("\n", " / ") for beat in plan["beats"]])
           probe = subprocess.check_output([
               "ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height",
               "-show_entries", "format=duration", "-of", "default=nw=1", "short_animated.mp4"], text=True)
