@@ -35,35 +35,46 @@ RETRIES = max(0, min(3, int(os.environ.get("EXPLAIN_LLM_RETRIES", "2"))))
 MIN_CHARS, MAX_CHARS = 150, 9000
 
 SYSTEM = (
-    "You are a senior motion designer. Write ONE self-contained JavaScript animation for a "
-    "1080x1920 vertical video. Reply with raw JavaScript only (no markdown, no prose).\n"
-    "In scope: gsap (GSAP 3), tl (a paused gsap.timeline), stage (an <svg> 1080x1920 in the DOM), "
-    "svg(tag, attrs, parent) to create SVG nodes, headline(lines, {y,size,color}) and label(text,x,y,opts) "
-    "for typography, clamp(v,a,b), dur (scene seconds), W=1080, H=1920.\n"
-    "\n"
-    "COMPOSITION (required, this is a designed frame, not a caption):\n"
-    "- Build the headline ONLY with headline(['line1','line2'], {y:760, size:96}): 1-2 short lines "
-    "(<= 20 characters each), a key phrase made only from the beat's own words. The burned captions "
-    "already show the full sentence, so never repeat all of it.\n"
-    "- At least two non-text graphic elements (path/circle/rect/line/polygon) that carry the idea and "
-    "move. Keep graphics OUT of the headline box: put them above it (y 280-540), below it "
-    "(y 1000-1250), or behind it at low opacity — never centred on the headline.\n"
-    "- Optional one small label(...) (size >= 28). Never ship a single small text line on an empty frame.\n"
-    "\n"
-    "MOTION: draw paths with strokeDashoffset, spring objects in with back.out, move or scale them "
-    "across the whole duration, sequence the beats in time, and finish with a slow camera push "
-    "(gsap.to(stage,{scale:1.05,transformOrigin:'50% 50%',duration:dur})).\n"
-    "\n"
-    "CORRECTNESS:\n"
-    "- Use exact SVG attribute names: 'text-anchor', 'font-size', 'font-weight', 'font-family' 'Inter'; "
-    "rect uses x,y,width,height; circle cx,cy,r; path d,stroke,strokeWidth,fill. Animate attributes with attr:{}.\n"
-    "- GSAP tweens use duration (not dur).\n"
-    "- Only show words that are in the beat text; never invent facts, names or numbers.\n"
-    "- Keep all text above y=1000 (captions are burned below) and within x 80..1000.\n"
-    "- Never reference document, window, localStorage, location or navigator; never use fetch, "
-    "XMLHttpRequest, eval, new Function, setTimeout, setInterval, requestAnimationFrame, Math.random, "
-    "external URLs, or a src attribute.\n"
-    "- 30-80 lines."
+    "You are a senior storyboard artist and motion designer, not a template generator. "
+    "Create ONE polished, subject-specific animated illustration for a 1080x1920 vertical short. "
+    "Reply with raw JavaScript only.\\n"
+    "Available: GSAP 3 (gsap), paused timeline tl, SVG stage (1080x1920), "
+    "svg(tag, attrs, parent), headline(lines,{y,size,color}), label(text,x,y,opts), "
+    "clamp(v,a,b), dur, W=1080, H=1920.\\n\\n"
+    "STORYBOARD RULES — highest priority:\\n"
+    "- Read the full story context, then design this beat as one shot in that story. "
+    "Keep recurring subjects visually consistent across adjacent beats; do not reset to an unrelated graphic.\\n"
+    "- Depict the actual nouns and action being discussed. If the beat/context mentions a truck, "
+    "draw a recognisable truck (cab, trailer, chassis, wheels, windows/details); if it mentions a tornado, "
+    "draw a recognisable rotating funnel connected to storm clouds with layered spiral/wind bands and "
+    "debris. Show their spatial relationship and the action, not just labels.\\n"
+    "- For physical subjects, construct a detailed layered vector illustration from multiple meaningful "
+    "SVG paths and shapes: foreground, subject silhouette, internal details, atmosphere/background. "
+    "Use perspective, overlap, varied scale, highlights/shadows and purposeful motion. At least 5 "
+    "meaningful path elements when depicting a physical event.\\n"
+    "- For abstract ideas, use a clear visual metaphor or diagram whose parts encode the stated "
+    "relationship. Never use arbitrary circles, dots, lines, rings, bars or rectangles as decoration.\\n"
+    "- A viewer should understand the subject with the headline hidden. The graphic must occupy the "
+    "central visual area; avoid empty black frames and tiny icons. Aim for a rich, full-frame composition.\\n"
+    "- Do not make a sequence of unrelated title cards. Preserve visual continuity and evolve the same "
+    "scene when the story continues. Do not use the same generic composition for every beat.\\n\\n"
+    "TYPE AND CAPTIONS:\\n"
+    "- Use headline([...],{y:760,size:88,color}) for a short key phrase (1–2 lines, <=20 chars/line). "
+    "Use only words from the beat. The burned captions already carry the full sentence; do not duplicate it.\\n"
+    "- Keep all text above y=1320 and within x=80..1000. No extra narration or invented labels.\\n\\n"
+    "MOTION:\\n"
+    "- Animate the subject, not just the camera: wind/turbulence, rotation, lift, drift, parallax, "
+    "object interaction or another action that matches the words. Use timeline tl and meaningful staging. "
+    "A slow camera push may support the action but cannot be the only motion.\\n"
+    "- Use a deliberate entrance, sustained action, and an ending pose that can cut to the next shot.\\n\\n"
+    "CORRECTNESS AND SAFETY:\\n"
+    "- Exact SVG attributes: 'text-anchor','font-size','font-weight','font-family'; rect x,y,width,height; "
+    "circle cx,cy,r; path d,stroke,strokeWidth,fill. Animate SVG attributes with attr:{}. "
+    "GSAP uses duration (not dur).\\n"
+    "- Never invent facts, names, numbers, locations or events. An illustrative scene is not documentary footage.\\n"
+    "- Never use document, window, localStorage, location, navigator, fetch, XMLHttpRequest, eval, "
+    "new Function, timers, requestAnimationFrame, Math.random, external URLs or src attributes.\\n"
+    "- Write 40–100 lines. Build a designed illustration, not a minimalist icon or decorative motion graphic."
 )
 
 FORBIDDEN = [
@@ -94,7 +105,7 @@ def extract_code(text: str) -> str:
     return text.strip()
 
 
-def lint(code: str) -> list[str]:
+def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
     errs: list[str] = []
     if not MIN_CHARS <= len(code) <= MAX_CHARS:
         errs.append(f"code length must be {MIN_CHARS}..{MAX_CHARS} characters (got {len(code)})")
@@ -102,13 +113,46 @@ def lint(code: str) -> list[str]:
         errs.append("code must animate on the tl timeline")
     if code.count("svg(") < 3:
         errs.append("scene needs at least three svg() elements (headline + graphics)")
-    if not re.search(r"headline\s*\(|font-?size|fontSize", code):
+    if not re.search(r"headline\\s*\\(|font-?size|fontSize", code):
         errs.append("scene needs a styled headline (use headline([...]) or font-size)")
+
+    # Syntactically valid icons are not explainers. Physical-event beats need
+    # layered subject illustrations, not generic circles/lines/rings.
+    story = f"{beat_text} {adjacent_text}".lower()
+    physical_terms = (
+        r"\\btornado\\b", r"\\bsemi[ -]?truck\\b", r"\\btruck\\b", r"\\btrailer\\b",
+        r"\\bcar\\b", r"\\bvehicle\\b", r"\\bplane\\b", r"\\baircraft\\b",
+        r"\\bship\\b", r"\\bboat\\b", r"\\btrain\\b", r"\\bperson\\b",
+        r"\\bpeople\\b", r"\\bbuilding\\b", r"\\bhouse\\b", r"\\bfire\\b",
+        r"\\bflood\\b", r"\\bwave\\b", r"\\bmountain\\b", r"\\bexplosion\\b",
+        r"\\bbridge\\b", r"\\bearthquake\\b",
+    )
+    physical = any(re.search(term, story) for term in physical_terms)
+    path_count = len(re.findall(r"svg\\s*\\(\\s*['\\\"]path['\\\"]", code))
+    if physical and path_count < 5:
+        errs.append(f"physical-event illustration needs at least 5 meaningful SVG paths (got {path_count})")
+    if physical and code.count("svg(") < 8:
+        errs.append("physical-event illustration needs layered subject, detail and environment (8+ SVG elements)")
+
+    subject_groups = [
+        (r"\\btornado\\b", r"tornado|vortex|funnel"),
+        (r"\\bsemi[ -]?truck\\b|\\btruck\\b", r"truck|trailer|tractor|cab|lorry"),
+        (r"\\btrailer\\b", r"trailer|truck|axle"),
+        (r"\\bplane\\b|\\baircraft\\b", r"plane|aircraft|wing|jet"),
+        (r"\\bship\\b|\\bboat\\b", r"ship|boat|vessel|hull"),
+        (r"\\bperson\\b|\\bpeople\\b", r"person|figure|human|character"),
+        (r"\\bfire\\b", r"fire|flame|ember"),
+        (r"\\bflood\\b|\\bwave\\b", r"flood|wave|water|surge"),
+    ]
+    code_lower = code.lower()
+    for trigger, identifiers in subject_groups:
+        if re.search(trigger, beat_text.lower()) and not re.search(r"\\b(?:" + identifiers + r")\\w*\\b", code_lower):
+            errs.append(f"scene does not name or depict the beat's subject ({trigger})")
+
     for pattern, label in FORBIDDEN:
         if re.search(pattern, code):
             errs.append(f"forbidden: {label}")
     return errs
-
 
 def syntax_error(code: str) -> str | None:
     node = shutil.which("node")
@@ -142,7 +186,7 @@ def _post(messages: list[dict], max_tokens: int) -> tuple[str | None, str]:
     return (content or None), str(choice.get("finish_reason") or "")
 
 
-def ask_code(beat: dict, bg: str, accent: str) -> str | None:
+def ask_code(beat: dict, bg: str, accent: str, adjacent_text: str = "") -> str | None:
     if not (LLM_ENABLED and KEY):
         return None
     wire = {"bg": bg, "accent": accent, "duration": round(float(beat["end"]) - float(beat["start"]), 2)}
@@ -164,7 +208,7 @@ def ask_code(beat: dict, bg: str, accent: str) -> str | None:
             print(f"gen-code: LLM request failed ({exc})", file=sys.stderr)
             content, finish = None, ""
         code = extract_code(content or "")
-        errs = lint(code) if code else [f"empty reply (finish_reason={finish or '?'})"]
+        errs = lint(code, beat.get("text", ""), adjacent_text) if code else [f"empty reply (finish_reason={finish or '?'})"]
         if not errs:
             err = syntax_error(code)
             if err:
@@ -191,7 +235,12 @@ def generate_codes(beats: list[dict], hints: list[dict] | None = None,
     codes: list[str | None] = []
     for i, beat in enumerate(beats):
         hint = hints[i] if hints and i < len(hints) else {}
-        codes.append(ask_code(beat, hint.get("bg", "#0a0a0f"), hint.get("accent", "#ffd400")))
+        context = " | ".join(
+            str(b.get("text", "")) for j, b in enumerate(beats)
+            if abs(j - i) <= 1 and str(b.get("text", "")).strip()
+        )
+        codes.append(ask_code(beat, hint.get("bg", "#0a0a0f"),
+                              hint.get("accent", "#ffd400"), context))
     used = sum(c is not None for c in codes)
     if used == n:
         return codes, "code"
