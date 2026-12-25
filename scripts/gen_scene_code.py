@@ -51,6 +51,8 @@ SYSTEM = (
     "- Put the main subject meshes in a named root THREE.Group (e.g. subject). Keep the ground/background outside it. "
     "Call fitCamera(subject) after building it and before animation; do not override the camera afterwards. "
     "Keep subject dimensions roughly within 2–14 world units; avoid coordinates in the hundreds.\n"
+    "- Translate the meaning into a specific visual: complexity/simplification = one coherent mechanism whose parts become organized; time/duration = a readable clock, calendar or timeline with the stated intervals; focus = one central work subject while distractions recede. Reuse the same metaphor across related beats.\n"
+    "- A viewer must understand the idea with the headline hidden. Do not substitute a pile of cubes, floating blocks or generic pillars for a meaningful object or relationship.\n"
     "- Build a real 3D composition from THREE.Mesh objects, geometry and materials. Use meaningful "
     "silhouettes, multiple components, depth, scale, overlap, lighting, shadows and a deliberate camera angle. "
     "At least 3 visible meshes; not three arbitrary cubes or floating geometric placeholders.\n"
