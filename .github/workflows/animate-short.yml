@@ -26,6 +26,7 @@ on:
     paths:
       - "scripts/animate_short.py"
       - "scripts/gen_scene_specs.py"
+      - "scripts/pick_moment.py"
       - "animation/scratch/**"
       - "tests/test_animate_short.py"
       - ".github/workflows/animate-short.yml"
@@ -91,11 +92,9 @@ jobs:
 
       - name: Prepare transcript and narration
         env:
-          SECONDS: ${{ inputs.seconds }}
           SRC: ${{ inputs.source_url }}
         run: |
           set -euo pipefail
-          SECONDS="${SECONDS:-18}"
           SRC="${SRC:-}"
           if [ -n "$SRC" ]; then
             curl -fsSL "$SRC" -o source.mp4
@@ -113,10 +112,10 @@ jobs:
 
       - name: Pick the short
         env:
-          SECONDS: ${{ inputs.seconds }}
+          TARGET: ${{ inputs.seconds }}
         run: |
           set -euo pipefail
-          python scripts/pick_moment.py words.json "${SECONDS:-18}" pick.json
+          python scripts/pick_moment.py words.json "${TARGET:-18}" pick.json
           python - <<'PY'
           import json
           p = json.load(open("pick.json"))

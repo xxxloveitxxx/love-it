@@ -418,6 +418,8 @@ def main() -> None:
         raise SystemExit("usage: pick_moment.py words.json seconds [out.json]")
     words = load_words(sys.argv[1])
     target = float(sys.argv[2])
+    if target <= 0:
+        raise SystemExit("pick: target length must be greater than 0 seconds")
     dst = sys.argv[3] if len(sys.argv) > 3 else "pick.json"
 
     if not words:
