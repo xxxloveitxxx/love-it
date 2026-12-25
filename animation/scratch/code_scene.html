@@ -5,8 +5,10 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data: file:; img-src 'self' data:; connect-src 'none'; worker-src 'self' blob:">
 <title>3D explainer scene</title>
 <style>
-  html, body { margin:0; width:1080px; height:1920px; overflow:hidden; background:#080b12; }
-  #root { position:relative; width:1080px; height:1920px; overflow:hidden; background:#080b12; }
+  html, body { margin:0; width:1080px; height:1920px; overflow:hidden;
+    background:radial-gradient(ellipse at 50% 46%, #24394c 0%, #142333 46%, #080d15 100%); }
+  #root { position:relative; width:1080px; height:1920px; overflow:hidden;
+    background:radial-gradient(ellipse at 50% 46%, #24394c 0%, #142333 46%, #080d15 100%); }
   #scene3d { position:absolute; inset:0; width:1080px; height:1920px; display:block; }
   #stage { position:absolute; inset:0; width:1080px; height:1920px; display:block; pointer-events:none; }
   @font-face { font-family:Inter; font-weight:400; src:url(fonts/inter-500-normal.woff2) format("woff2"); }
@@ -29,18 +31,20 @@ import * as THREE from "./vendor/three/three.module.js";
   const stage = document.getElementById("stage");
   const NS = "http://www.w3.org/2000/svg";
   const renderer = new THREE.WebGLRenderer({
-    canvas: document.getElementById("scene3d"), antialias: true, alpha: false,
+    canvas: document.getElementById("scene3d"), antialias: true, alpha: true,
     powerPreference: "high-performance"
   });
   renderer.setPixelRatio(1);
   renderer.setSize(W, H, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.setClearColor(0x080b12, 1);
+  renderer.setClearColor(0x080b12, 0);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x080b12);
+  scene.background = null;
   const camera = new THREE.PerspectiveCamera(36, W / H, 0.1, 1000);
   camera.position.set(0, 2.8, 12);
   camera.lookAt(0, 0, 0);
@@ -86,11 +90,12 @@ import * as THREE from "./vendor/three/three.module.js";
   };
   const headline = (lines, opts = {}) => {
     const arr = (Array.isArray(lines) ? lines : [lines]).map(String).filter(x => x.trim()).slice(0, 3);
-    const size = clamp(opts.size || 88, 52, 112);
+    const size = clamp(opts.size || 56, 42, 64);
     const x = opts.x === undefined ? W / 2 : clamp(opts.x, 80, 1000);
-    const y = clamp(opts.y === undefined ? 300 : opts.y, 180, 1040);
+    const y = clamp(opts.y === undefined ? 210 : opts.y, 135, 380);
     const node = svg("text", {x, y, "text-anchor":"middle", "dominant-baseline":"middle",
-      fill:cssColor(opts.color), "font-size":size, "font-weight":800, "font-family":"Inter"});
+      fill:"#f3c56b", stroke:"#0b1420", "stroke-width":2, "paint-order":"stroke",
+      "font-size":size, "font-weight":800, "font-family":"Inter"});
     const lineH = size * 1.12, first = y - (arr.length - 1) * lineH / 2;
     arr.forEach((line, i) => {
       const span = document.createElementNS(NS, "tspan");
@@ -107,14 +112,18 @@ import * as THREE from "./vendor/three/three.module.js";
     node.textContent = String(text);
     return node;
   };
-  const fitCamera = (target, padding = 1.2) => {
+  const fitCamera = (target, padding = 1.12) => {
     const measure = () => {
       target.updateWorldMatrix(true, true);
       const box = new THREE.Box3();
       target.traverse(object => {
         if (!object.isMesh || !object.visible) return;
-        const isGround = object.geometry && object.geometry.type === "PlaneGeometry" &&
-          Math.abs(object.rotation.x) > 1.2;
+        const geometry = object.geometry;
+        const isGround = geometry && (
+          (geometry.type === "PlaneGeometry" && Math.abs(object.rotation.x) > 1.2) ||
+          (geometry.type === "CircleGeometry" && Math.abs(object.rotation.x) > 1.2 &&
+            (geometry.parameters?.radius || 0) > 4)
+        );
         if (!isGround) box.union(new THREE.Box3().setFromObject(object));
       });
       return box;
@@ -123,22 +132,52 @@ import * as THREE from "./vendor/three/three.module.js";
     if (bounds.isEmpty()) throw new Error("fitCamera target has no visible subject meshes");
     let size = bounds.getSize(new THREE.Vector3());
     const largest = Math.max(size.x, size.y, size.z);
-    if (largest > 14) {
-      target.scale.multiplyScalar(14 / largest);
+    if (largest > 12) {
+      target.scale.multiplyScalar(12 / largest);
       bounds = measure();
       size = bounds.getSize(new THREE.Vector3());
     }
     const center = bounds.getCenter(new THREE.Vector3());
     const aspect = W / H;
     const frameHeight = Math.max(size.y, size.x / aspect, size.z) * padding;
-    const distance = Math.max(8, frameHeight / (2 * Math.tan(camera.fov * Math.PI / 360)));
+    const distance = Math.max(4.5, frameHeight / (2 * Math.tan(camera.fov * Math.PI / 360)));
     const direction = new THREE.Vector3(0.12, 0.14, 1).normalize();
     camera.position.copy(center).addScaledVector(direction, distance);
     camera.near = Math.max(0.1, distance / 100);
     camera.far = Math.max(100, distance * 12);
     camera.updateProjectionMatrix();
     camera.lookAt(center);
+    camera.updateMatrixWorld(true);
+
+    // Project the subject bounds. A valid 3D scene can still be a terrible
+    // portrait shot if its hero is tiny or excessively wide.
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const x of [bounds.min.x, bounds.max.x]) {
+      for (const y of [bounds.min.y, bounds.max.y]) {
+        for (const z of [bounds.min.z, bounds.max.z]) {
+          const p = new THREE.Vector3(x, y, z).project(camera);
+          minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+          minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+        }
+      }
+    }
+    window.__cameraFitMetrics = {
+      width: (maxX - minX) / 2,
+      height: (maxY - minY) / 2,
+      centerX: (maxX + minX) / 2,
+      centerY: (maxY + minY) / 2,
+      worldWidth: size.x,
+      worldHeight: size.y,
+      worldDepth: size.z
+    };
     window.__cameraFitted = true;
+
+    // A restrained, frame-driven 4% push gives the shot a deliberate move.
+    const endPosition = camera.position.clone().addScaledVector(direction, -distance * 0.04);
+    tl.to(camera.position, {
+      x:endPosition.x, y:endPosition.y, z:endPosition.z,
+      duration:DUR, ease:"sine.inOut"
+    }, 0);
     return center;
   };
   const popIn = (mesh, at = 0, initial = 0.06) => {
@@ -155,6 +194,8 @@ __CODE__
     throw new Error("Generated 3D scene failed: " + window.__sceneError);
   }
 
+  // Keep the designed CSS gradient visible behind the transparent WebGL layer.
+  scene.background = null;
   const end = tl.duration();
   if (end < DUR) tl.to({}, {duration:DUR - end}, end);
   render();

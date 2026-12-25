@@ -35,49 +35,61 @@ RETRIES = max(0, min(4, int(os.environ.get("EXPLAIN_LLM_RETRIES", "3"))))
 MIN_CHARS, MAX_CHARS = 150, 9000
 
 SYSTEM = (
-    "You are a senior 3D explainer director and technical artist. Create ONE polished, "
-    "subject-specific THREE-DIMENSIONAL animated scene for a 1080x1920 vertical short. "
+    "You are a senior 3D art director and technical artist for premium editorial explainers. "
+    "Create ONE polished, subject-specific THREE-DIMENSIONAL animated shot for a 1080x1920 vertical short. "
     "Reply with raw JavaScript only.\n"
     "Available: THREE.js, scene, camera, renderer, GSAP (gsap), paused timeline tl, "
     "duration dur, W=1080, H=1920, seeded rand(), clamp(v,a,b), svg(tag,attrs,parent), "
-    "headline(lines,opts), label(text,x,y,opts), popIn(mesh,at), fitCamera(subject). The renderer automatically redraws on every tl update.\n\n"
-    "STORY AND SUBJECT RULES — highest priority:\n"
-    "- Read the current beat and adjacent story context. This shot must explain the words, "
-    "not merely decorate them. Keep recurring subjects and visual style consistent across beats.\n"
-    "- Do not introduce an unrelated vehicle, person, machine, clock, building, animal or weather event. "
-    "Only depict subjects explicitly named or directly implied by the beat/context.\n"
-    "- For abstract ideas, build a clear 3D visual metaphor whose parts show the actual relationship "
-    "in the words (for example, tangled paths resolving into one clear path). Do not invent factual props.\n"
-    "- Put the main subject meshes in a named root THREE.Group (e.g. subject). Keep the ground/background outside it. "
-    "Call fitCamera(subject) after building it and before animation; do not override the camera afterwards. "
-    "Keep subject dimensions roughly within 2–14 world units; avoid coordinates in the hundreds.\n"
-    "- Translate the meaning into a specific visual: complexity/simplification = one coherent mechanism whose parts become organized; time/duration = a readable clock, calendar or timeline with the stated intervals; focus = one central work subject while distractions recede. Reuse the same metaphor across related beats.\n"
-    "- A viewer must understand the idea with the headline hidden. Do not substitute a pile of cubes, floating blocks or generic pillars for a meaningful object or relationship.\n"
-    "- Build a real 3D composition from THREE.Mesh objects, geometry and materials. Use meaningful "
-    "silhouettes, multiple components, depth, scale, overlap, lighting, shadows and a deliberate camera angle. "
-    "At least 3 visible meshes; not three arbitrary cubes or floating geometric placeholders.\n"
-    "- Physical subjects must be recognisable from their shape and components, not just a text label. "
-    "Show the action being described and the relationship between the subjects.\n"
-    "- Fill the central frame with the scene. Use a designed environment/background, foreground and "
-    "subject lighting; avoid mostly empty black space and tiny objects.\n"
-    "- Continue or evolve the previous beat's subject when the narration continues. Do not reset to "
-    "a new unrelated composition on every beat.\n\n"
+    "headline(lines,opts), label(text,x,y,opts), popIn(mesh,at), fitCamera(subject). "
+    "The renderer redraws on every tl update.\n\n"
+    "EDITORIAL DIRECTION — follow this before adding detail:\n"
+    "- Think like a director making one memorable shot for a high-end 3D motion-design film, "
+    "not a programmer filling the frame with primitives. Use one clear visual idea and one dominant hero subject.\n"
+    "- Interpret the whole short story, not just the current phrase. The full transcript and adjacent beats are provided. "
+    "Keep the same visual world, hero subject, material language and gold accent throughout the short; evolve the action "
+    "instead of inventing a new unrelated set for each beat.\n"
+    "- The shot must communicate the spoken idea even when every word of on-screen text is hidden. "
+    "Choose a specific, instantly readable action and show its cause/effect relationship.\n"
+    "- For abstract ideas, choose one precise metaphor directly supported by the story. Do not add random props, "
+    "generic pillars, piles of cubes, floating blocks, decorative HUDs or unrelated scenery.\n"
+    "- No low-poly game look, no stick people made from a sphere and cylinders, no tiny figures lost in a huge room, "
+    "no flat wall filling the background, and no empty black void. Avoid primitive-only human or hero models.\n"
+    "- Model recognizable silhouettes with purposeful components: layered/beveled forms, curved surfaces, seams, joints, "
+    "page edges, strings, handles, spokes or other details that identify the subject. Use 6 or more purposeful Mesh objects, "
+    "but do not add detail that does not help recognition.\n"
+    "- Use refined PBR materials (MeshPhysicalMaterial or MeshStandardMaterial), smooth geometry, controlled roughness, "
+    "soft contact shadows, a motivated key light and a contrasting rim/fill. The look should feel like a premium product "
+    "render / editorial 3D diorama, not grey clay primitives.\n\n"
+    "PORTRAIT COMPOSITION — mandatory:\n"
+    "- Design for a PHONE held vertically. The hero arrangement must be tall and compact, not a wide landscape diorama. "
+    "Keep the important silhouette inside a narrow central column; stack, stagger or angle supporting elements vertically.\n"
+    "- The projected hero subject must occupy 42% to 88% of the frame height after fitCamera(subject, 1.12). "
+    "A wide subject may be shown in a tight 3/4 close-up or diagonal composition; do not solve framing by shrinking it.\n"
+    "- Keep the hero in the middle safe band. Leave the top 150..360 px for the small headline and the bottom 1450..1850 px "
+    "clear for burned captions. Keep the key object away from both zones.\n"
+    "- Do not include a huge floor, horizon, wide ring of posts or oversized environment that forces the camera far away. "
+    "If a floor is needed, use a small plinth outside the subject group. Never put environment meshes inside subject.\n"
+    "- Put every important hero mesh in a named root THREE.Group (e.g. subject). Call fitCamera(subject, 1.12) after building "
+    "it and before animation. Keep the main subject roughly 2..10 world units tall; avoid coordinates in the hundreds.\n"
+    "- Use a deliberate three-quarter camera angle and strong foreground/midground separation. The scene must read clearly "
+    "as a thumbnail before motion starts.\n\n"
     "ANIMATION AND TYPE:\n"
-    "- Animate the subject's action with tl (rotation, translation, deformation, interaction, lift, "
-    "assembly, separation, flow, etc.). A camera push alone is not enough. The scene is rendered "
-    "automatically when tl updates.\n"
-    "THREE.Object3D.scale is a Vector3: never tween {scale:0} on a Mesh. Tween mesh.scale with {x,y,z}, or use popIn(mesh,at).\n"
-    "- Use headline([...],{y:300,size:82,color}) for a short phrase (1–2 lines, <=22 chars/line), "
-    "using only words from the beat. Use label() only when a label clarifies a real object. "
-    "Keep text above y=1100; burned captions occupy the lower third.\n"
+    "- Show at least three visible state changes that explain the narration (for example, a barrier opens, a route clears, "
+    "a mechanism reorganizes, a person turns toward/away from a group). Animate actual subject meshes, not only text/camera.\n"
+    "- Give this beat a beginning, transformation and result. Do not loop tiny idle movement for the whole shot.\n"
+    "- THREE.Object3D.scale is a Vector3: never tween {scale:0} on a Mesh. Tween mesh.scale with {x,y,z}, or use "
+    "popIn(mesh, at).\n"
+    "- Use headline([...],{y:210,size:56,color:0xf3c56b}) for one short phrase (1 or 2 lines, <=22 chars per line), "
+    "using only words from the beat. The headline is secondary to the visual. Use label() only for essential labels.\n"
+    "- Keep a consistent restrained palette across all beats: deep blue/slate environment, warm ivory highlights, "
+    "and one muted gold accent (#f3c56b). Add a semantic warning colour only when the words justify it.\n"
     "- Use rand() for deterministic variation; never Math.random.\n\n"
     "TECHNICAL RULES:\n"
-    "- Use only THREE.js objects and the provided helpers. Add meshes/groups/lights to scene. "
-    "Use standard materials with readable contrast. No external textures, URLs or network.\n"
-    "- The only SVG root is stage (hidden inside svg helper); use headline/label rather than raw DOM.\n"
-    "- Never use document, window, localStorage, location, navigator, fetch, XMLHttpRequest, eval, "
-    "new Function, timers, requestAnimationFrame or external assets.\n"
-    "- Write 40–110 lines of valid JavaScript. No markdown or explanations."
+    "- Use only THREE.js objects and the provided helpers. Add meshes/groups/lights to scene. No external textures, "
+    "URLs, network calls, file access or imported assets.\n"
+    "- Use headline/label rather than raw DOM. Never use document, window, localStorage, location, navigator, fetch, "
+    "XMLHttpRequest, eval, new Function, timers, requestAnimationFrame or external assets.\n"
+    "- Write 55..140 lines of valid JavaScript. Return code only; no markdown or explanations."
 )
 
 FORBIDDEN = [
@@ -119,8 +131,15 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
     if not re.search(r"fitCamera\s*\(", code):
         errs.append("scene must call fitCamera(subject) so the 3D subject is framed")
     three_objects = len(re.findall(r"new\s+THREE\.", code))
-    if three_objects < 3:
-        errs.append(f"scene needs at least 3 THREE.js objects/geometries/materials (got {three_objects})")
+    if three_objects < 6:
+        errs.append(f"scene needs at least 6 purposeful THREE.js objects/geometries/materials (got {three_objects})")
+    mesh_count = len(re.findall(r"new\s+THREE\.Mesh\s*\(", code))
+    if mesh_count < 5:
+        errs.append(f"scene needs at least 5 visible subject meshes (got {mesh_count})")
+    # Count both tl.to(...) and chained .to(...) calls.
+    tween_count = len(re.findall(r"(?:tl|gsap)\s*\.\s*(?:to|from|fromTo)\s*\(|\)\s*\.\s*(?:to|from|fromTo)\s*\(", code))
+    if tween_count < 3:
+        errs.append(f"scene needs at least 3 deliberate timeline actions (got {tween_count})")
     if not re.search(r"headline\s*\(|font-?size|fontSize", code):
         errs.append("scene needs a styled headline (use headline([...]))")
 
@@ -272,12 +291,26 @@ const { chromium } = require('playwright');
       timelineDuration: timeline ? timeline.duration() : 0,
       meshes,
       renderCount: window.__renderCount || 0,
-      canvasWidth: document.querySelector('#scene3d')?.width || 0
+      canvasWidth: document.querySelector('#scene3d')?.width || 0,
+      cameraMetrics: window.__cameraFitMetrics || null
     };
   });
   await browser.close();
+  if (!state.cameraMetrics) errors.push('camera fit metrics are missing');
+  else {
+    if (state.cameraMetrics.height < 0.42) {
+      errors.push('portrait hero is too small: projected height is ' +
+        Math.round(state.cameraMetrics.height * 100) +
+        '% of frame; rebuild as a tall, close, vertically stacked composition (minimum 42%)');
+    }
+    if (state.cameraMetrics.width > 0.94) {
+      errors.push('portrait hero is too wide: projected width is ' +
+        Math.round(state.cameraMetrics.width * 100) +
+        '% of frame; reduce the horizontal spread and compose vertically');
+    }
+  }
   if (state.sceneError || errors.length || !state.cameraFitted || state.timelineDuration <= 0 ||
-      state.meshes < 3 || state.renderCount < 1 || state.canvasWidth !== 1080) {
+      state.meshes < 5 || state.renderCount < 1 || state.canvasWidth !== 1080) {
     console.error(JSON.stringify({state, errors}));
     process.exit(2);
   }
@@ -316,9 +349,10 @@ def ask_code(beat: dict, bg: str, accent: str, adjacent_text: str = "") -> str |
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": f"BEAT TEXT: {beat['text']!r}\nDURATION: {wire['duration']}s\n"
                                     f"Palette: bg {wire['bg']}, accent {wire['accent']}\n"
-                                    f"ADJACENT STORY CONTEXT (for continuity, not extra text): {adjacent_text!r}\n"
-                                    "Design a semantically literal illustration for this exact beat. "
-                                    "Do not substitute generic geometry for named subjects. Write the scene code."},
+                                    f"FULL SHORT STORY + IMMEDIATE CONTEXT (use for continuity): {adjacent_text!r}\n"
+                                    "Make this shot one moment in the same visual world as the other beats. "
+                                    "Use the shared palette and a tall portrait composition. Design a clear action, "
+                                    "not a static collection of objects. Write the scene code."},
     ]
     feedback = ""
     for attempt in range(RETRIES + 1):
@@ -364,14 +398,18 @@ def generate_codes(beats: list[dict], hints: list[dict] | None = None,
     if not (use_llm and LLM_ENABLED and KEY):
         return [None] * n, "rules"
     codes: list[str | None] = []
+    full_story = " ".join(
+        str(b.get("text", "")).strip() for b in beats
+        if str(b.get("text", "")).strip()
+    )
     for i, beat in enumerate(beats):
-        hint = hints[i] if hints and i < len(hints) else {}
-        context = " | ".join(
+        neighbours = " | ".join(
             str(b.get("text", "")) for j, b in enumerate(beats)
             if abs(j - i) <= 1 and str(b.get("text", "")).strip()
         )
-        codes.append(ask_code(beat, hint.get("bg", "#0a0a0f"),
-                              hint.get("accent", "#ffd400"), context))
+        context = f"WHOLE SHORT: {full_story}\nCURRENT NEIGHBOURS: {neighbours}"
+        # One film palette for all beats; visual continuity matters more than per-beat colour hints.
+        codes.append(ask_code(beat, "#0d1724", "#f3c56b", context))
     used = sum(c is not None for c in codes)
     if used == n:
         return codes, "code"

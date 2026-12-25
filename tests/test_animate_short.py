@@ -108,19 +108,25 @@ class DryRunTests(unittest.TestCase):
 
 class CodeSceneTests(unittest.TestCase):
     GOOD = (
-        "const ground = new THREE.Mesh(new THREE.PlaneGeometry(12,12), "
-        "new THREE.MeshStandardMaterial({color:0x17243a}));\n"
         "const truckGroup = new THREE.Group();\n"
-        "const truckBody = new THREE.Mesh(new THREE.BoxGeometry(2.8,1.1,1.3), "
+        "const truckBody = new THREE.Mesh(new THREE.BoxGeometry(2.4,4.6,1.1), "
         "new THREE.MeshStandardMaterial({color:0xffcc33}));\n"
         "const wheelA = new THREE.Mesh(new THREE.TorusGeometry(0.32,0.12,12,24), "
         "new THREE.MeshStandardMaterial({color:0x111111}));\n"
         "const wheelB = new THREE.Mesh(new THREE.TorusGeometry(0.32,0.12,12,24), "
         "new THREE.MeshStandardMaterial({color:0x111111}));\n"
-        "truckGroup.add(truckBody,wheelA,wheelB); scene.add(ground,truckGroup);\n"
-        "fitCamera(truckGroup);\n"
-        "headline(['A TRUCK'],{y:320,size:88});\n"
-        "tl.to(truckGroup.rotation,{y:Math.PI*2,duration:dur,ease:'none'});\n"
+        "const wheelC = new THREE.Mesh(new THREE.TorusGeometry(0.32,0.12,12,24), "
+        "new THREE.MeshStandardMaterial({color:0x111111}));\n"
+        "const wheelD = new THREE.Mesh(new THREE.TorusGeometry(0.32,0.12,12,24), "
+        "new THREE.MeshStandardMaterial({color:0x111111}));\n"
+        "wheelA.position.set(-0.8,-1.5,0.65); wheelB.position.set(0.8,-1.5,0.65);\n"
+        "wheelC.position.set(-0.8,1.5,0.65); wheelD.position.set(0.8,1.5,0.65);\n"
+        "truckGroup.add(truckBody,wheelA,wheelB,wheelC,wheelD); scene.add(truckGroup);\n"
+        "fitCamera(truckGroup,1.2);\n"
+        "headline(['A TRUCK'],{y:210,size:56});\n"
+        "tl.to(truckGroup.rotation,{y:0.2,duration:dur,ease:'power2.inOut'})\n"
+        "  .to(truckBody.position,{y:0.2,duration:0.5,yoyo:true,repeat:1})\n"
+        "  .to(wheelA.rotation,{x:Math.PI*2,duration:dur,ease:'none'});\n"
     )
 
     def test_extract_code_from_fence(self):
