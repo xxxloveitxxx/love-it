@@ -39,7 +39,7 @@ def normalize_code(code: str) -> str:
 def fill_code(work: Path, spec: dict) -> None:
     page = work / "index.html"
     html = page.read_text(encoding="utf-8")
-    html = html.replace("__CODE__", normalize_code(spec.get("code") or ""))
+    html = html.replace("__CODE__", spec.get("code") or "")
     html = html.replace("__FALLBACK_TEXT__", json.dumps(spec.get("fallback_text") or ""))
     html = html.replace("__FALLBACK_BG__", json.dumps(spec.get("fallback_bg") or "#0a0a0f"))
     page.write_text(html, encoding="utf-8")
