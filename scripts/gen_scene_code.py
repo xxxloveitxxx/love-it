@@ -268,6 +268,10 @@ const { chromium } = require('playwright');
                 server.kill()
         if result.returncode:
             detail = (result.stderr or result.stdout or "unknown browser error").strip()
+            if "Cannot assign to read only property 'scale'" in detail:
+                return ("THREE.Object3D.scale is a Vector3, not a scalar property. "
+                        "Do not tween {scale:0} on a Mesh. Use tl.from(mesh.scale, "
+                        "{x:0.1,y:0.1,z:0.1,duration:0.5}) or popIn(mesh, at).")
             return detail[-1600:]
     return None
 
