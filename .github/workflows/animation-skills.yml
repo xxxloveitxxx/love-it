@@ -128,9 +128,12 @@ jobs:
           print("NIM provider:", plan.get("llm_provider"))
           print("NIM status:", plan.get("llm_status"), "planner:", plan.get("planner"))
           assert plan.get("spans"), "the planner produced no spans (not even the fallback)"
-          if plan.get("llm_status") != "success":
-              print("::warning::Nemotron was unavailable; the deterministic fallback plan was "
+          if plan.get("planner") != "llm":
+              print("::warning::NVIDIA NIM was not used; the deterministic fallback plan was "
                     "mapped to the animation skills instead.")
+          elif plan.get("llm_status") != "success":
+              print(f"::notice::NIM plan status: {plan.get('llm_status')} "
+                    "(some spans were repaired/fallback-filled).")
           PY
           # The adapter maps whatever plan came back (LLM or fallback) to skills.
           python scripts/anim_skills.py --explain explain.json --out-dir anim_nim_specs --dry-run
