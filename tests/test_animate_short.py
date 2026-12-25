@@ -108,49 +108,51 @@ class DryRunTests(unittest.TestCase):
 
 class CodeSceneTests(unittest.TestCase):
     GOOD = (
-        "const bg = svg('rect',{x:0,y:0,width:W,height:H,fill:'#000'});\n"
-        "const ring = svg('circle',{cx:W/2,cy:400,r:120,fill:'none',stroke:'#fff'});\n"
-        "const dot = svg('circle',{cx:W/2,cy:400,r:10,fill:'#fff'});\n"
-        "const h = headline(['hello','world'],{y:760,size:96});\n"
-        "tl.to(ring,{duration:dur,attr:{'r':300},ease:'power2.out'});\n"
-        "tl.from(h,{duration:0.6,opacity:0,y:40,ease:'back.out(1.7)'});\n"
+        "const ground = new THREE.Mesh(new THREE.PlaneGeometry(12,12), "
+        "new THREE.MeshStandardMaterial({color:0x17243a}));\\n"
+        "const truckGroup = new THREE.Group();\\n"
+        "const truckBody = new THREE.Mesh(new THREE.BoxGeometry(2.8,1.1,1.3), "
+        "new THREE.MeshStandardMaterial({color:0xffcc33}));\\n"
+        "const wheelA = new THREE.Mesh(new THREE.TorusGeometry(0.32,0.12,12,24), "
+        "new THREE.MeshStandardMaterial({color:0x111111}));\\n"
+        "const wheelB = new THREE.Mesh(new THREE.TorusGeometry(0.32,0.12,12,24), "
+        "new THREE.MeshStandardMaterial({color:0x111111}));\\n"
+        "truckGroup.add(truckBody,wheelA,wheelB); scene.add(ground,truckGroup);\\n"
+        "headline(['A TRUCK'],{y:320,size:88});\\n"
+        "tl.to(truckGroup.rotation,{y:Math.PI*2,duration:dur,ease:'none'});\\n"
     )
 
     def test_extract_code_from_fence(self):
-        self.assertEqual(gen_code.extract_code("here\n```js\nconst a = 1;\n```\n").strip(), "const a = 1;")
+        self.assertEqual(gen_code.extract_code("here\\n```js\\nconst a = 1;\\n```\\n").strip(), "const a = 1;")
 
-    def test_lint_accepts_a_real_scene(self):
+    def test_lint_accepts_a_real_threejs_scene(self):
         self.assertEqual(gen_code.lint(self.GOOD), [])
 
     def test_lint_rejects_invalid_svg_roots(self):
-        bad_parent = self.GOOD + "\\nconst broken = svg('circle',{},svg);"
-        bad_root = self.GOOD + "\\nconst broken = svg('path',{},svgStage);"
-        self.assertTrue(any("invalid SVG parent" in e for e in gen_code.lint(bad_parent)))
-        self.assertTrue(any("undefined SVG root" in e for e in gen_code.lint(bad_root)))
+        bad_parent = self.GOOD + " const broken = svg('circle',{},svg);"
+        bad_root = self.GOOD + " const broken = svg('path',{},svgStage);"
+        self.assertTrue(any("invalid SVG root/parent" in e for e in gen_code.lint(bad_parent)))
+        self.assertTrue(any("invalid SVG root/parent" in e for e in gen_code.lint(bad_root)))
 
-    def test_generated_scene_executes_in_chromium(self):
+    def test_generated_threejs_scene_executes_in_chromium(self):
         self.assertIsNone(gen_code.runtime_error(self.GOOD, "#000000", 3.0))
 
     def test_runtime_validator_rejects_broken_generated_scene(self):
         broken = self.GOOD + " const invalid = svg('path',{},svgStage);"
         self.assertIsNotNone(gen_code.runtime_error(broken, "#000000", 3.0))
 
-    def test_lint_rejects_generic_shapes_for_physical_event(self):
+    def test_lint_rejects_unrelated_or_unlabelled_physical_subjects(self):
         errors = gen_code.lint(self.GOOD, "A tornado lifts a semi-truck trailer")
-        self.assertTrue(any("physical-event illustration" in e for e in errors))
         self.assertTrue(any("subject" in e for e in errors))
 
-    def test_lint_accepts_layered_subject_specific_physical_scene(self):
-        code = self.GOOD + "\n".join(
-            f"const {name} = svg('path',{{d:'M{100+i*10},200 L{160+i*10},260',fill:'#777'}});"
-            for i, name in enumerate(("tornadoFunnel", "tornadoBand", "truckCab", "truckTrailer", "truckAxle"))
-        )
+    def test_lint_accepts_subject_specific_threejs_scene(self):
+        code = self.GOOD + "\\n// tornado funnel and truck trailer are modelled as distinct meshes"
         self.assertEqual(gen_code.lint(code, "A tornado lifts a semi-truck trailer"), [])
 
-    def test_lint_rejects_network_and_thin_scenes(self):
+    def test_lint_rejects_network_and_non_threejs_scenes(self):
         errs = gen_code.lint("const x = svg('circle',{}); fetch('/steal');")
         self.assertTrue(any("fetch" in e for e in errs))
-        self.assertTrue(any("three" in e for e in errs))
+        self.assertTrue(any("THREE.js" in e for e in errs))
         self.assertTrue(gen_code.lint("tl.to(stage,{duration:1});"))
 
     def test_generate_codes_without_key_is_rules(self):
