@@ -61,6 +61,7 @@
   };
   const tl = gsap.timeline({ paused: true });
   let failed = null;
+  window.__sceneError = null;
   try {
 __CODE__
   } catch (err) {
@@ -68,19 +69,11 @@ __CODE__
     console.error("scene code failed:", failed);
   }
   if (failed) {
-    tl.clear();
-    svg("rect", { x: 0, y: 0, width: W, height: H, fill: __FALLBACK_BG__ });
-    const lines = String(__FALLBACK_TEXT__).split("\n").filter((l) => l.trim()).slice(0, 3);
-    const t = svg("text", { x: W / 2, y: 740, "text-anchor": "middle", "dominant-baseline": "middle",
-                            fill: "#ffffff", "font-size": 84, "font-weight": 800 });
-    lines.forEach((line, i) => {
-      const span = document.createElementNS(NS, "tspan");
-      span.setAttribute("x", W / 2);
-      span.setAttribute("y", 740 + i * 102);
-      span.textContent = line;
-      t.appendChild(span);
-    });
-    tl.to(t, { opacity: 1, duration: 0.35 }, 0);
+    window.__sceneError = failed;
+    console.error("scene code failed:", failed);
+    // Do not silently replace a broken explainer with a text-only card.
+    // The Python planner validates in Chromium and asks Nemotron to repair it.
+    throw new Error("Generated scene failed at runtime: " + failed);
   }
   // burned captions own the lower third; keep generated text above y=1000, inside x 80..1000,
   // and shrink anything too wide to fit (the model does not know the real glyph widths)
