@@ -33,7 +33,7 @@ permissions:
 env:
   EXPLAIN_LLM_BASE_URL: https://integrate.api.nvidia.com/v1
   EXPLAIN_LLM_MODEL: nvidia/nemotron-3.5-super-vl-120b-a12b
-  EXPLAIN_LLM_TIMEOUT: "55"
+  EXPLAIN_LLM_TIMEOUT: "90"
   EXPLAIN_LLM: "1"
   GEN_SCENES_LLM: "1"
   NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}

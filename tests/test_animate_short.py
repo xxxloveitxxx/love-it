@@ -169,6 +169,21 @@ class CodeSceneTests(unittest.TestCase):
         code = self.GOOD + "\n// tornado funnel and truck trailer are modelled as distinct meshes"
         self.assertEqual(gen_code.lint(code, "A tornado lifts a semi-truck trailer"), [])
 
+    def test_lint_accepts_person_scene_synonyms(self):
+        code = self.GOOD + """
+        const athlete = new THREE.Group();
+        const athleteHead = new THREE.Mesh(
+            new THREE.SphereGeometry(0.25, 16, 12),
+            new THREE.MeshStandardMaterial({color:0xd7b18b})
+        );
+        athlete.add(athleteHead);
+        """
+        self.assertEqual(gen_code.lint(code, "A person misses a workout"), [])
+
+    def test_lint_accepts_runner_as_a_person_subject(self):
+        code = self.GOOD + "\nconst runner = new THREE.Group();"
+        self.assertEqual(gen_code.lint(code, "A person is running"), [])
+
     def test_lint_rejects_network_and_non_threejs_scenes(self):
         errs = gen_code.lint("const x = svg('circle',{}); fetch('/steal');")
         self.assertTrue(any("fetch" in e for e in errs))
