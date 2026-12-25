@@ -128,7 +128,7 @@ class CodeSceneTests(unittest.TestCase):
         self.assertTrue(any("subject" in e for e in errors))
 
     def test_lint_accepts_layered_subject_specific_physical_scene(self):
-        code = self.GOOD + "\\n".join(
+        code = self.GOOD + "\n".join(
             f"const {name} = svg('path',{{d:'M{100+i*10},200 L{160+i*10},260',fill:'#777'}});"
             for i, name in enumerate(("tornadoFunnel", "tornadoBand", "truckCab", "truckTrailer", "truckAxle"))
         )
