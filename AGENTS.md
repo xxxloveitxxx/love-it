@@ -302,3 +302,40 @@ it also runs the NIM planner and passes its scenes through. Uploads
 
 `tests/test_animate_episode.py` covers contiguity/coverage, NIM-span usage,
 bounded runs and caption generation.
+
+### Animated shorts generated from the pick
+
+For a *short* (not the full episode) the animation is authored per beat instead
+of picked from the skill templates. It runs **after** the short picker:
+
+```bash
+python3 scripts/pick_moment.py words.full.json 45 pick.json   # the short picker
+python3 scripts/animate_short.py --pick pick.json --words words.full.json \
+    --audio source.mp4 --out short.mp4
+```
+
+`scripts/animate_short.py` windows the transcript to the picked clip, splits it
+into ~4.5 s beats, and asks NVIDIA NIM (`scripts/gen_scene_specs.py`) to write a
+**scene spec per beat**: background, accent, and elements (text/rect/circle/line)
+with coordinates, timing and motion. A deterministic, transcript-grounded spec is
+used when the model is absent or returns something invalid, so the step never
+fails on the model. `animation/scratch/runtime.html` draws any spec (SVG + a
+single GSAP timeline registered as `window.__timelines["main"]`, which HyperFrames
+needs to seek it deterministically); `animation/scratch/build.py` renders it.
+Then the beats are stitched to the clip, the word-synced captions are burned and
+the narration is muxed — same `assemble`/`words_to_ass`/mux path as above.
+
+- Nothing is invented: the fallback only types words from the beat, and the
+  prompt forbids facts/names/numbers that are not in the beat.
+- The spec is data, not arbitrary code — validated in `build.py` (types, bounds,
+  text length) before render, and per-beat fallback on invalid model output.
+- Keep generated text above y=1300: captions are burned across the lower third.
+- ~9 s per 2D scene; a 30 s short is ~7 beats.
+
+CI: `.github/workflows/animate-short.yml` (dispatch + push on these files). It
+runs the unit gate, prepares words/audio (fixture by default, or `source_url` +
+faster-whisper), runs `pick_moment.py`, then `animate_short.py` with NIM when the
+key is present, and uploads `animated-short` (mp4 + pick + plan + captions).
+
+`tests/test_animate_short.py` covers beat bounds/coverage, schema validation,
+grounding (no invented words/numbers) and a dry run of the full orchestrator.

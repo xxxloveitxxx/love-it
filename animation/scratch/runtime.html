@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face{font-family:Inter;font-weight:400;src:url(fonts/inter-500-normal.woff2) format("woff2")}
+  @font-face{font-family:Inter;font-weight:600;src:url(fonts/inter-600-normal.woff2) format("woff2")}
+  @font-face{font-family:Inter;font-weight:800;src:url(fonts/inter-700-normal.woff2) format("woff2")}
+  html,body{margin:0;background:#000;overflow:hidden;width:1080px;height:1920px}
+  #root{width:1080px;height:1920px;position:relative;overflow:hidden}
+  #stage{position:absolute;inset:0;width:1080px;height:1920px}
+  svg{display:block}
+  text{font-family:Inter,"Helvetica Neue",Arial,sans-serif}
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="__DURATION__"
+     data-fps="30" data-width="1080" data-height="1920">
+  <div id="stage"></div>
+</div>
+<script src="vendor/gsap.min.js"></script>
+<script>
+const SPEC = __SPEC__;
+const DUR = __DURATION__;
+const W = 1080, H = 1920, NS = "http://www.w3.org/2000/svg";
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const num = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
+
+const svg = document.createElementNS(NS, "svg");
+svg.setAttribute("width", W);
+svg.setAttribute("height", H);
+svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+
+const bg = SPEC.bg || "#0a0a0f";
+const defs = document.createElementNS(NS, "defs");
+if (bg && typeof bg === "object" && bg.from) {
+  const g = document.createElementNS(NS, "linearGradient");
+  g.setAttribute("id", "bgGrad");
+  g.setAttribute("x1", "0"); g.setAttribute("y1", "0");
+  g.setAttribute("x2", "0"); g.setAttribute("y2", "1");
+  [[0, bg.from], [1, bg.to || bg.from]].forEach(([o, c]) => {
+    const s = document.createElementNS(NS, "stop");
+    s.setAttribute("offset", String(o)); s.setAttribute("stop-color", c);
+    g.appendChild(s);
+  });
+  defs.appendChild(g);
+}
+svg.appendChild(defs);
+const bgRect = document.createElementNS(NS, "rect");
+bgRect.setAttribute("width", W); bgRect.setAttribute("height", H);
+bgRect.setAttribute("fill", bg && bg.from ? "url(#bgGrad)" : bg);
+svg.appendChild(bgRect);
+
+const ANIMS = new Set(["fade", "rise", "drop", "slide", "scale", "wipe", "grow", "draw", "pop"]);
+const els = Array.isArray(SPEC.elements) ? SPEC.elements : [];
+const tl = gsap.timeline();
+
+for (const e of els) {
+  const type = e.type;
+  const color = e.color || "#ffffff";
+  const anim = ANIMS.has(e.anim) ? e.anim : "fade";
+  const at = Math.max(0, num(e.delay, 0));
+  const dur = Math.max(0.05, num(e.dur, 0.6));
+  const ease = e.ease || "power3.out";
+
+  if (type === "text") {
+    const x = clamp(num(e.x, W / 2), 0, W);
+    const y = clamp(num(e.y, H / 2), 0, H);
+    const size = clamp(num(e.size, 84), 24, 260);
+    const lines = (Array.isArray(e.text) ? e.text : String(e.text ?? "").split("\n"))
+      .filter((l) => String(l).trim() !== "");
+    const t = document.createElementNS(NS, "text");
+    t.setAttribute("x", x); t.setAttribute("y", y);
+    t.setAttribute("text-anchor", e.align === "left" ? "start" : e.align === "right" ? "end" : "middle");
+    t.setAttribute("dominant-baseline", "middle");
+    t.setAttribute("fill", color);
+    t.setAttribute("font-size", size);
+    t.setAttribute("font-weight", num(e.weight, 800));
+    t.setAttribute("letter-spacing", num(e.tracking, -0.5));
+    const lh = size * 1.12;
+    const y0 = y - ((lines.length - 1) * lh) / 2;
+    lines.forEach((line, i) => {
+      const span = document.createElementNS(NS, "tspan");
+      span.setAttribute("x", x);
+      span.setAttribute("y", y0 + i * lh);
+      span.textContent = line;
+      t.appendChild(span);
+    });
+    svg.appendChild(t);
+    const from = {};
+    if (anim === "rise") from.y = 46;
+    if (anim === "drop") from.y = -46;
+    if (anim === "slide") from.x = e.from === "right" ? 70 : -70;
+    if (anim === "scale") from.scale = 0.86;
+    const hidden = ["fade", "rise", "drop", "slide", "scale"].includes(anim);
+    gsap.set(t, { opacity: hidden ? 0 : 1 });
+    if (Object.keys(from).length) gsap.set(t, from);
+    tl.to(t, { opacity: 1, x: 0, y: 0, scale: 1, duration: dur, ease }, at);
+  } else if (type === "rect" || type === "bar") {
+    const w = clamp(num(e.w, 300), 0, W), h = clamp(num(e.h, 6), 0, H);
+    let x = num(e.x, (W - w) / 2), y = num(e.y, H / 2);
+    if (e.anchor === "center") { x -= w / 2; y -= h / 2; }
+    const r = document.createElementNS(NS, "rect");
+    r.setAttribute("x", x); r.setAttribute("y", y);
+    r.setAttribute("width", w); r.setAttribute("height", h);
+    r.setAttribute("fill", e.fill === false ? "none" : color);
+    if (e.stroke) { r.setAttribute("stroke", e.stroke); r.setAttribute("stroke-width", num(e.sw, 6)); }
+    if (num(e.radius, 0)) { r.setAttribute("rx", String(num(e.radius, 0))); }
+    svg.appendChild(r);
+    if (anim === "wipe") {
+      gsap.set(r, { transformOrigin: `${x}px ${y + h / 2}px`, scaleX: 0 });
+      tl.to(r, { scaleX: 1, duration: dur, ease }, at);
+    } else if (anim === "grow") {
+      gsap.set(r, { transformOrigin: `${x + w / 2}px ${y + h}px`, scaleY: 0 });
+      tl.to(r, { scaleY: 1, duration: dur, ease }, at);
+    } else if (anim === "scale") {
+      gsap.set(r, { transformOrigin: `${x + w / 2}px ${y + h / 2}px`, scale: 0.8, opacity: 0 });
+      tl.to(r, { scale: 1, opacity: 1, duration: dur, ease }, at);
+    } else {
+      gsap.set(r, { opacity: 0 });
+      tl.to(r, { opacity: 1, duration: dur }, at);
+    }
+  } else if (type === "circle" || type === "dot") {
+    const cx = clamp(num(e.x, W / 2), 0, W), cy = clamp(num(e.y, H / 2), 0, H);
+    const rad = clamp(num(e.r || e.radius, type === "dot" ? 14 : 120), 2, 700);
+    const c = document.createElementNS(NS, "circle");
+    c.setAttribute("cx", cx); c.setAttribute("cy", cy); c.setAttribute("r", rad);
+    c.setAttribute("fill", e.fill ? color : "none");
+    c.setAttribute("stroke", e.stroke || color);
+    c.setAttribute("stroke-width", num(e.sw, 5));
+    svg.appendChild(c);
+    if (anim === "draw") {
+      const len = 2 * Math.PI * rad;
+      c.setAttribute("stroke-dasharray", String(len));
+      c.setAttribute("stroke-dashoffset", String(len));
+      tl.to(c, { strokeDashoffset: 0, duration: dur, ease }, at);
+    } else {
+      gsap.set(c, { transformOrigin: `${cx}px ${cy}px`, scale: 0, opacity: 0 });
+      tl.to(c, { scale: 1, opacity: 1, duration: dur, ease }, at);
+    }
+  } else if (type === "line") {
+    const l = document.createElementNS(NS, "line");
+    const x1 = clamp(num(e.x1, 140), 0, W), y1 = clamp(num(e.y1, H / 2), 0, H);
+    const x2 = clamp(num(e.x2, W - 140), 0, W), y2 = clamp(num(e.y2, H / 2), 0, H);
+    l.setAttribute("x1", x1); l.setAttribute("y1", y1);
+    l.setAttribute("x2", x2); l.setAttribute("y2", y2);
+    l.setAttribute("stroke", color); l.setAttribute("stroke-width", num(e.sw, 4));
+    l.setAttribute("stroke-linecap", "round");
+    svg.appendChild(l);
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+    l.setAttribute("stroke-dasharray", String(len));
+    l.setAttribute("stroke-dashoffset", String(len));
+    tl.to(l, { strokeDashoffset: 0, duration: dur, ease }, at);
+  }
+}
+
+document.getElementById("stage").appendChild(svg);
+tl.set({}, {}, DUR);            // extend the timeline to the composition length
+window.__timelines = window.__timelines || {};
+window.__timelines["main"] = tl;
+</script>
+</body>
+</html>

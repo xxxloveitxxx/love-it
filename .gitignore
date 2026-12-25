@@ -11,3 +11,5 @@ anim_preview.mp4
 # full-episode animation outputs
 anim_episode/
 episode_animated.mp4
+anim_short/
+short_animated.mp4
