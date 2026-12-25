@@ -253,6 +253,7 @@ class TemplateContractTests(unittest.TestCase):
 
     def test_articulated_parts_use_local_socket_pivots(self):
         self.assertIn('node.setAttribute("transform", `rotate(${rotation} 0 0)`);', self.html)
+        self.assertIn("node.__jointState = state;", self.html)
         self.assertIn("function solveArmPose(side, requestedX, requestedY)", self.html)
         self.assertIn("const maxReach = upper + lower - 8;", self.html)
         self.assertIn("const along = (upper * upper - lower * lower + distance * distance) / (2 * distance);", self.html)
@@ -263,7 +264,7 @@ class TemplateContractTests(unittest.TestCase):
         point = self.html.split("point(actor, step, at, span) {", 1)[1].split("push(actor", 1)[0]
         self.assertIn("Math.abs(target - actor.x) < actor.scale * 70", point)
         self.assertIn("const targetLocalX = (target - actor.x) / actor.scale;", point)
-        self.assertIn("solveArmPose(side, targetLocalX, -190)", point)
+        self.assertIn("solveArmPose(side, targetLocalX, -230)", point)
         self.assertIn("armTo(actor, side, pose.shoulder, pose.elbow", point)
 
     def test_look_and_think_use_reachable_hand_positions(self):
