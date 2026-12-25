@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""/scratch code mode: render a scene whose animation is JavaScript authored for its beat.
+"""Render a model-authored Three.js explainer scene with GSAP animation.
 
-Unlike runtime.html (a fixed element vocabulary), this hands the model a real
-GSAP/SVG stage, so the scene can have any motion — path draws, crowds of objects,
-camera moves — with no topical template. The code is linted and syntax-checked
-before render; if it fails at runtime the page draws a plain fallback card.
+The scene uses a real WebGL renderer, perspective camera, lights, materials and
+meshes. Generated code is linted, syntax-checked and executed in Chromium before
+it is accepted; broken scenes are repaired or rejected rather than replaced by
+text-only cards.
 
     python3 build_code.py <spec.json> [--snap 1.5,3.2]
 """
@@ -39,7 +39,7 @@ def normalize_code(code: str) -> str:
 def fill_code(work: Path, spec: dict) -> None:
     page = work / "index.html"
     html = page.read_text(encoding="utf-8")
-    html = html.replace("__CODE__", normalize_code(spec.get("code") or ""))
+    html = html.replace("__CODE__", spec.get("code") or "")
     html = html.replace("__FALLBACK_TEXT__", json.dumps(spec.get("fallback_text") or ""))
     html = html.replace("__FALLBACK_BG__", json.dumps(spec.get("fallback_bg") or "#0a0a0f"))
     page.write_text(html, encoding="utf-8")
@@ -52,7 +52,7 @@ def main() -> int:
     spec_path = Path(args[0]).resolve()
     snap = [float(x) for x in args[args.index("--snap") + 1].split(",")] if "--snap" in args else None
 
-    anim.check_setup(three=False)
+    anim.check_setup(three=True)
     spec = anim.load_spec(spec_path, DEFAULTS)
     dur = float(spec.get("duration", 4.0))
     out = Path(spec["out"]) if spec.get("out") else spec_path.with_suffix(".mp4")
@@ -60,7 +60,7 @@ def main() -> int:
         out = spec_path.parent / out
     work = spec_path.parent / ".work" / out.stem
 
-    anim.prepare(TEMPLATE, spec, dur, work)
+    anim.prepare(TEMPLATE, spec, dur, work, three=True)
     fill_code(work, spec)
     if snap:
         anim.snapshots(work, snap, out.with_suffix(".snaps"))
