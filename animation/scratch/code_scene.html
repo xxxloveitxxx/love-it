@@ -112,7 +112,16 @@ import * as THREE from "./vendor/three/three.module.js";
     node.textContent = String(text);
     return node;
   };
-  const fitCamera = (target, padding = 1.12) => {
+  const fitCamera = (target, padding = 1.04) => {
+    // Attach the highest unparented ancestor of the model-authored subject.
+    // This prevents a common failure where camera fitting succeeds on an
+    // orphaned Group while the actual WebGL scene contains zero subject meshes.
+    let subjectRoot = target;
+    while (subjectRoot.parent && subjectRoot.parent !== scene) {
+      subjectRoot = subjectRoot.parent;
+    }
+    if (subjectRoot.parent !== scene) scene.add(subjectRoot);
+
     const measure = () => {
       target.updateWorldMatrix(true, true);
       const box = new THREE.Box3();
@@ -128,6 +137,7 @@ import * as THREE from "./vendor/three/three.module.js";
       });
       return box;
     };
+
     let bounds = measure();
     if (bounds.isEmpty()) throw new Error("fitCamera target has no visible subject meshes");
     let size = bounds.getSize(new THREE.Vector3());
@@ -139,45 +149,57 @@ import * as THREE from "./vendor/three/three.module.js";
     }
     const center = bounds.getCenter(new THREE.Vector3());
     const aspect = W / H;
-    const frameHeight = Math.max(size.y, size.x / aspect, size.z) * padding;
-    const distance = Math.max(4.5, frameHeight / (2 * Math.tan(camera.fov * Math.PI / 360)));
-    const direction = new THREE.Vector3(0.12, 0.14, 1).normalize();
-    camera.position.copy(center).addScaledVector(direction, distance);
-    camera.near = Math.max(0.1, distance / 100);
-    camera.far = Math.max(100, distance * 12);
-    camera.updateProjectionMatrix();
-    camera.lookAt(center);
-    camera.updateMatrixWorld(true);
+    const distanceForFit = Math.max(size.y, size.x / aspect, size.z) * padding /
+      (2 * Math.tan(camera.fov * Math.PI / 360));
+    let distance = Math.max(4.0, distanceForFit);
+    const direction = new THREE.Vector3(0.08, 0.10, 1).normalize();
 
-    // Project the subject bounds. A valid 3D scene can still be a terrible
-    // portrait shot if its hero is tiny or excessively wide.
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (const x of [bounds.min.x, bounds.max.x]) {
-      for (const y of [bounds.min.y, bounds.max.y]) {
-        for (const z of [bounds.min.z, bounds.max.z]) {
-          const p = new THREE.Vector3(x, y, z).project(camera);
-          minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
-          minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+    const updateCamera = () => {
+      camera.position.copy(center).addScaledVector(direction, distance);
+      camera.near = Math.max(0.1, distance / 100);
+      camera.far = Math.max(100, distance * 12);
+      camera.updateProjectionMatrix();
+      camera.lookAt(center);
+      camera.updateMatrixWorld(true);
+    };
+    const projectBounds = () => {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const x of [bounds.min.x, bounds.max.x]) {
+        for (const y of [bounds.min.y, bounds.max.y]) {
+          for (const z of [bounds.min.z, bounds.max.z]) {
+            const p = new THREE.Vector3(x, y, z).project(camera);
+            minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+            minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+          }
         }
       }
-    }
+      return {
+        width: (maxX - minX) / 2,
+        height: (maxY - minY) / 2,
+        centerX: (maxX + minX) / 2,
+        centerY: (maxY + minY) / 2
+      };
+    };
+
+    updateCamera();
+    let projected = projectBounds();
+
+    // Auto-fit the real projected bounds into the portrait safe area. The
+    // model is asked for a vertical composition, but this corrects small
+    // perspective/three-quarter-angle overshoots instead of wasting retries.
+    const zoomOut = Math.max(1, projected.width / 0.93, projected.height / 0.86);
+    const zoomIn = projected.height < 0.38 ? projected.height / 0.52 : 1;
+    distance *= zoomOut > 1 ? zoomOut : zoomIn;
+    updateCamera();
+    projected = projectBounds();
+
     window.__cameraFitMetrics = {
-      width: (maxX - minX) / 2,
-      height: (maxY - minY) / 2,
-      centerX: (maxX + minX) / 2,
-      centerY: (maxY + minY) / 2,
+      ...projected,
       worldWidth: size.x,
       worldHeight: size.y,
       worldDepth: size.z
     };
     window.__cameraFitted = true;
-
-    // A restrained, frame-driven 4% push gives the shot a deliberate move.
-    const endPosition = camera.position.clone().addScaledVector(direction, -distance * 0.04);
-    tl.to(camera.position, {
-      x:endPosition.x, y:endPosition.y, z:endPosition.z,
-      duration:DUR, ease:"sine.inOut"
-    }, 0);
     return center;
   };
   const popIn = (mesh, at = 0, initial = 0.06) => {

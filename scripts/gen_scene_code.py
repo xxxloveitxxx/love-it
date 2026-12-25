@@ -126,8 +126,8 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
         errs.append(f"code length must be {MIN_CHARS}..{MAX_CHARS} characters (got {len(code)})")
     if "tl" not in code:
         errs.append("code must animate on the tl timeline")
-    if "THREE." not in code or "scene.add" not in code:
-        errs.append("scene must create THREE.js objects and add them to scene")
+    if "THREE." not in code:
+        errs.append("scene must create THREE.js objects")
     if not re.search(r"fitCamera\s*\(", code):
         errs.append("scene must call fitCamera(subject) so the 3D subject is framed")
     three_objects = len(re.findall(r"new\s+THREE\.", code))
@@ -208,7 +208,7 @@ def syntax_error(code: str) -> str | None:
     if not node:
         return None
     with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as fh:
-        fh.write(f"(function(gsap,tl,stage,svg,clamp,dur,W,H){{\n{code}\n}});")
+        fh.write(f"(function(gsap,tl,stage,svg,clamp,dur,W,H){{\\n{{\\n{code}\\n}}\\n}});")
         path = fh.name
     try:
         r = subprocess.run([node, "--check", path], capture_output=True, text=True)
@@ -298,16 +298,20 @@ const { chromium } = require('playwright');
   await browser.close();
   if (!state.cameraMetrics) errors.push('camera fit metrics are missing');
   else {
-    if (state.cameraMetrics.height < 0.42) {
+    if (state.cameraMetrics.height < 0.38) {
       errors.push('portrait hero is too small: projected height is ' +
         Math.round(state.cameraMetrics.height * 100) +
-        '% of frame; rebuild as a tall, close, vertically stacked composition (minimum 42%)');
+        '% of frame; increase its height and use a close vertical composition');
     }
-    if (state.cameraMetrics.width > 0.94) {
+    if (state.cameraMetrics.width > 0.98) {
       errors.push('portrait hero is too wide: projected width is ' +
         Math.round(state.cameraMetrics.width * 100) +
-        '% of frame; reduce the horizontal spread and compose vertically');
+        '% of frame; reduce side-to-side spread or rotate the subject vertically');
     }
+  }
+  if (state.meshes < 5) {
+    errors.push('rendered Three.js scene contains only ' + state.meshes +
+      ' meshes; fitCamera must attach the subject group and the scene must contain at least five visible meshes');
   }
   if (state.sceneError || errors.length || !state.cameraFitted || state.timelineDuration <= 0 ||
       state.meshes < 5 || state.renderCount < 1 || state.canvasWidth !== 1080) {

@@ -144,6 +144,14 @@ class CodeSceneTests(unittest.TestCase):
     def test_generated_threejs_scene_executes_in_chromium(self):
         self.assertIsNone(gen_code.runtime_error(self.GOOD, "#000000", 3.0))
 
+    def test_runtime_validator_attaches_unparented_subject_group(self):
+        orphaned = self.GOOD.replace(" scene.add(truckGroup);", "")
+        self.assertIsNone(gen_code.runtime_error(orphaned, "#000000", 3.0))
+
+    def test_syntax_validator_allows_local_runtime_name_declarations(self):
+        code = "const dur = 4.5; const W = 1080; const H = 1920; const subject = new THREE.Group();"
+        self.assertIsNone(gen_code.syntax_error(code))
+
     def test_runtime_validator_rejects_broken_generated_scene(self):
         broken = self.GOOD + " const invalid = svg('path',{},svgStage);"
         self.assertIsNotNone(gen_code.runtime_error(broken, "#000000", 3.0))
