@@ -409,6 +409,9 @@ def normalize_three_code(code: str) -> str:
     # A chained .to/.from after a vars object usually means the call before it
     # never got its closing paren.
     code = re.sub(r"\}(\s*\n\s*\.(?:to|from|fromTo|set)\s*\()", r"})\1", code)
+    # A Vector3 is not an Object3D: adding one throws inside three and aborts the scene.
+    code = re.sub(r"\.add\(\s*new\s+THREE\.Vector3\([^()]*\)\s*\)", "", code)
+    code = re.sub(r"\.add\(\s*[A-Za-z_$][\w$]*\.position\s*\)", "", code)
 
     # Models often write bare `new SphereGeometry(...)`; the shell only exposes THREE.
     classes = (
@@ -683,6 +686,10 @@ const { chromium } = require('playwright');
                 server.kill()
         if result.returncode:
             detail = (result.stderr or result.stdout or "unknown browser error").strip()
+            if "not an instance of THREE.Object3D" in detail:
+                return ("scene.add()/group.add() received a Vector3 or another non-object. Add only meshes, groups, "
+                        "lights or cameras; to place something use mesh.position.set(x,y,z) or "
+                        "mesh.position.copy(vec) instead of adding the vector.")
             if "Cannot assign to read only property 'scale'" in detail:
                 return ("THREE.Object3D.scale is a Vector3, not a scalar property. "
                         "Do not tween {scale:0} on a Mesh. Use tl.from(mesh.scale, "

@@ -369,6 +369,12 @@ class CodeSceneTests(unittest.TestCase):
         }
         self.assertIsNone(gen_code._plan_redundancy_reason(different, [previous]))
 
+    def test_normalize_three_code_drops_vectors_added_to_the_scene(self):
+        fixed = gen_code.normalize_three_code(
+            "subject.add(new THREE.Vector3(0,1,0)); scene.add(subject.position);")
+        self.assertNotIn("Vector3", fixed)
+        self.assertNotIn("scene.add(subject.position)", fixed)
+
     def test_normalize_three_code_moves_timeline_position_last(self):
         fixed = gen_code.normalize_three_code("tl.to(mesh, 0.5, {y:1,duration:0.4});")
         self.assertIn("tl.to(mesh, {y:1,duration:0.4}, 0.5);", fixed)
