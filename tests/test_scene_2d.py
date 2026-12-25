@@ -90,6 +90,22 @@ class CoerceTests(unittest.TestCase):
         repeated = two.coerce_plan(raw, "what causes doubt?", previous)
         self.assertEqual(repeated["steps"][0]["action"], "think")
 
+    def test_filler_stand_becomes_a_look_and_repeated_look_varies(self):
+        plan = two.coerce_plan({
+            "headline": "FRIENDS ARE SAYING",
+            "actors": [{"id": "you", "x": 0.34}],
+            "props": [{"id": "phone", "type": "phone", "x": 0.78}],
+            "steps": [
+                {"t": 0.0, "actor": "you", "action": "stand"},
+                {"t": 1.0, "prop": "phone", "action": "message"},
+                {"t": 2.0, "actor": "you", "action": "look", "x": 0.78},
+            ],
+        }, "friends are saying something to you")
+        actor_steps = [step for step in plan["steps"] if step.get("actor")]
+        self.assertEqual(actor_steps[0]["action"], "look")
+        self.assertAlmostEqual(actor_steps[0]["x"], 0.78)
+        self.assertEqual(actor_steps[1]["action"], "nod")
+
     def test_prop_state_carries_over_between_beats(self):
         first = two.fallback_plan("open the door and walk outside")
         second = two.coerce_plan({
