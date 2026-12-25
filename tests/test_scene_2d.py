@@ -152,6 +152,23 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("footR", self.html)
         self.assertIn("foot${side}", self.html)
 
+    def test_shoulders_are_anchored_at_the_torso_edges(self):
+        self.assertIn("const armR = limb(30, -164, 88, 76, 17);", self.html)
+        self.assertIn("const armL = limb(-30, -164, 88, 76, 17);", self.html)
+
+    def test_pointing_uses_a_near_side_arm_and_bent_elbow(self):
+        point = self.html.split("point(actor, step, at, span) {", 1)[1].split("push(actor", 1)[0]
+        self.assertIn('const side = sign > 0 ? "R" : "L";', point)
+        self.assertIn("const elbow = sign > 0 ? 31 : -31;", point)
+        self.assertNotIn("rotation: 0", point)
+
+    def test_gestures_include_full_body_weight_shift(self):
+        motion = self.html.split("function addWeightShift", 1)[1].split("const actionFns", 1)[0]
+        self.assertIn("actor.g", motion)
+        self.assertIn("actor.joints.torso", motion)
+        self.assertIn("actor.joints.thighR", motion)
+        self.assertIn("actor.joints.shinL", motion)
+
     def test_template_never_injects_plan_text_as_markup(self):
         self.assertNotIn("innerHTML", self.html)
         self.assertNotIn("insertAdjacentHTML", self.html)
@@ -205,6 +222,77 @@ class WalkRuntimeTests(unittest.TestCase):
         self.assertAlmostEqual(rows[("you.thighR", "rotation")]["actual"], -3, delta=1)
         self.assertAlmostEqual(rows[("you.shinL", "rotation")]["actual"], 3, delta=1)
 
+
+
+@unittest.skipUnless(NODE and PLAYWRIGHT, "needs node and playwright chromium")
+class GestureRuntimeTests(unittest.TestCase):
+    def _sample_point(self, actor_x, target_x, active_side):
+        spec = {
+            "duration": 4.5,
+            "headline": "LOOK OVER THERE",
+            "plan": {
+                "headline": "LOOK OVER THERE",
+                "actors": [{"id": "you", "x": actor_x}],
+                "props": [{"id": "door", "type": "door", "x": target_x}],
+                "steps": [{"t": 0.3, "actor": "you", "action": "point", "x": target_x}],
+                "labels": [],
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "work"
+            anim.prepare(TEMPLATE, spec, 4.5, work)
+            script = r"""
+const path = require("path");
+const {chromium} = require(process.argv[1]);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
+  await page.goto("file://" + path.resolve(process.argv[2]));
+  await page.waitForFunction("window.__sceneReady");
+  const out = await page.evaluate(() => {
+    const tl = window.__timelines.main;
+    const actor = window.__scene2d.actors[0];
+    const sample = (time) => {
+      tl.progress(0, true);
+      tl.time(time, true);
+      return {
+        x: Number(gsap.getProperty(actor.g, "x")),
+        y: Number(gsap.getProperty(actor.g, "y")),
+        torso: Number(gsap.getProperty(actor.joints.torso, "rotation")),
+        armR: Number(gsap.getProperty(actor.joints.armR, "rotation")),
+        foreR: Number(gsap.getProperty(actor.joints.foreR, "rotation")),
+        armL: Number(gsap.getProperty(actor.joints.armL, "rotation")),
+        foreL: Number(gsap.getProperty(actor.joints.foreL, "rotation")),
+      };
+    };
+    return {moving: sample(0.48), held: sample(2.0)};
+  });
+  await browser.close();
+  process.stdout.write(JSON.stringify(out));
+})().catch((error) => { console.error(error); process.exit(1); });
+"""
+            playwright = ROOT / "animation" / "kit" / "node_modules" / "playwright"
+            run = subprocess.run(
+                [NODE, "-e", script, str(playwright), str(work / "index.html")],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            return json.loads(run.stdout)
+
+    def test_right_and_left_points_bend_the_elbow_and_move_the_body(self):
+        for actor_x, target_x, side in ((0.3, 0.8, "R"), (0.7, 0.18, "L")):
+            with self.subTest(side=side):
+                samples = self._sample_point(actor_x, target_x, side)
+                moving, held = samples["moving"], samples["held"]
+                shoulder = moving[f"arm{side}"]
+                elbow = held[f"fore{side}"]
+                self.assertGreater(abs(shoulder), 55)
+                self.assertGreater(abs(elbow), 20)
+                self.assertLess(abs(elbow), 45)
+                self.assertGreater(abs(moving["x"] - actor_x * 1080), 2)
+                self.assertLess(moving["y"], 1250)
+                self.assertGreater(abs(moving["torso"]), 2)
+                self.assertGreater(abs(held["torso"]), 2)
 
 if __name__ == "__main__":
     unittest.main()
