@@ -171,6 +171,15 @@ class CodeSceneTests(unittest.TestCase):
         self.assertEqual(planner, "rules")
         self.assertEqual(codes, [None])
 
+    def test_normalize_three_code_repairs_scalar_mesh_scale(self):
+        code = "tl.from(mesh,{scale:0,duration:0.5}); tl.to(group,{scale:1});"
+        fixed = gen_code.normalize_three_code(code)
+        self.assertIn("tl.from(mesh.scale,{x:0,y:0,z:0,duration:0.5})", fixed)
+        self.assertIn("tl.to(group.scale,{x:1,y:1,z:1})", fixed)
+
+    def test_normalize_three_code_uses_seeded_random(self):
+        self.assertEqual(gen_code.normalize_three_code("const x = Math.random();"), "const x = rand();")
+
     def test_normalize_code_fixes_camelcase_svg_attrs(self):
         out = build_code.normalize_code("svg('circle',{strokeWidth:4,strokeDashoffset:880,fontSize:40})")
         self.assertIn("'stroke-width':4", out)
