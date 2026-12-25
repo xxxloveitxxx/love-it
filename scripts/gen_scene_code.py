@@ -128,7 +128,7 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
         r"\bbridge\b", r"\bearthquake\b",
     )
     physical = any(re.search(term, story) for term in physical_terms)
-    path_count = len(re.findall(r"svg\s*\(\s*['\\"]path['\\"]", code))
+    path_count = len(re.findall(r"""svg\s*\(\s*(?:'path'|"path")""", code))
     if physical and path_count < 5:
         errs.append(f"physical-event illustration needs at least 5 meaningful SVG paths (got {path_count})")
     if physical and code.count("svg(") < 8:
@@ -192,8 +192,11 @@ def ask_code(beat: dict, bg: str, accent: str, adjacent_text: str = "") -> str |
     wire = {"bg": bg, "accent": accent, "duration": round(float(beat["end"]) - float(beat["start"]), 2)}
     messages = [
         {"role": "system", "content": SYSTEM},
-        {"role": "user", "content": f"BEAT TEXT: {beat['text']!r}\nDURATION: {wire['duration']}s\n"
-                                    f"Palette: bg {wire['bg']}, accent {wire['accent']}\nWrite the scene code."},
+        {"role": "user", "content": f"BEAT TEXT: {beat['text']!r}\\nDURATION: {wire['duration']}s\\n"
+                                    f"Palette: bg {wire['bg']}, accent {wire['accent']}\\n"
+                                    f"ADJACENT STORY CONTEXT (for continuity, not extra text): {adjacent_text!r}\\n"
+                                    "Design a semantically literal illustration for this exact beat. "
+                                    "Do not substitute generic geometry for named subjects. Write the scene code."},
     ]
     feedback = ""
     for attempt in range(RETRIES + 1):
