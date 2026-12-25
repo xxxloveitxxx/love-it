@@ -80,19 +80,6 @@ import * as THREE from "./vendor/three/three.module.js";
     (parent || stage).appendChild(node);
     return node;
   };
-  const headline = (lines, opts = {}) => {
-    const arr = (Array.isArray(lines) ? lines : [lines]).map(String).filter(x => x.trim()).slice(0, 3);
-    const size = opts.size || 88, x = opts.x === undefined ? W / 2 : opts.x, y = opts.y === undefined ? 340 : opts.y;
-    const node = svg("text", {x, y, "text-anchor":"middle", "dominant-baseline":"middle",
-      fill:opts.color || "#ffffff", "font-size":size, "font-weight":800, "font-family":"Inter"});
-    const lineH = size * 1.12, first = y - (arr.length - 1) * lineH / 2;
-    arr.forEach((line, i) => {
-      const span = document.createElementNS(NS, "tspan");
-      span.setAttribute("x", x); span.setAttribute("y", first + i * lineH); span.textContent = line;
-      node.appendChild(span);
-    });
-    return node;
-  };
   const cssColor = (value, fallback = "#ffffff") => {
     if (typeof value === "number" && Number.isFinite(value)) return "#" + (value >>> 0).toString(16).padStart(6, "0").slice(-6);
     return value || fallback;
