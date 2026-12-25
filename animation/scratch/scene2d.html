@@ -268,11 +268,11 @@
 
   function addWeightShift(actor, direction, at, span, strength = 1) {
     const sign = direction >= 0 ? 1 : -1;
-    const travel = 10 * strength;
-    const lean = 7 * strength;
+    const travel = 22 * strength;
+    const lean = 9.5 * strength;
     const baseX = actor.x;
     tl.to(actor.g, {
-      x: baseX + sign * travel, y: GROUND - 7 * strength,
+      x: baseX + sign * travel, y: GROUND - 14 * strength,
       duration: span * 0.24, ease: "power2.out",
     }, at);
     tl.to(actor.g, {
@@ -401,20 +401,20 @@
       armTo(actor, "R", -118, 60, at, span, "back.out(1.6)");
       armTo(actor, "L", 118, -60, at, span, "back.out(1.6)");
       tl.to(actor.joints.head, {rotation: 8, duration: span * 0.34, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
-      tl.to(actor.g, {y: GROUND - 12, duration: span * 0.26, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
+      tl.to(actor.g, {y: GROUND - 18, duration: span * 0.26, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
       tl.to([actor.joints.thighR, actor.joints.thighL], {rotation: -5, duration: span * 0.35, yoyo: true, repeat: 1}, at);
     },
     nod(actor, step, at, span) {
       tl.to(actor.joints.head, {rotation: 11, duration: span / 2, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
-      tl.to(actor.joints.torso, {rotation: 5, duration: span * 0.3, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
-      tl.to(actor.g, {y: GROUND + 5, duration: span * 0.3, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
+      tl.to(actor.joints.torso, {rotation: 6, duration: span * 0.3, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
+      tl.to(actor.g, {y: GROUND + 10, duration: span * 0.3, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
       armTo(actor, "R", -14, 16, at, span * 0.6, "sine.inOut");
       armTo(actor, "L", 14, -16, at, span * 0.6, "sine.inOut");
     },
     shake(actor, step, at, span) {
       tl.to(actor.joints.head, {rotation: 10, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
       tl.to(actor.joints.torso, {rotation: 4, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
-      tl.to(actor.g, {x: actor.x + 5, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
+      tl.to(actor.g, {x: actor.x + 10, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
       tl.to(actor.joints.armR, {rotation: -17, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
       tl.to(actor.joints.armL, {rotation: 17, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
     },
@@ -432,14 +432,14 @@
       armTo(actor, "L", ARM_REST.L.shoulder, ARM_REST.L.elbow, at, span, "sine.inOut");
       tl.to(actor.joints.head, {rotation: -7, duration: span * 0.65}, at);
       tl.to(actor.joints.torso, {rotation: -5, duration: span * 0.65, ease: "sine.out"}, at);
-      tl.to(actor.g, {y: GROUND - 8, duration: span * 0.3, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
+      tl.to(actor.g, {y: GROUND - 12, duration: span * 0.3, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
     },
     turn(actor, step, at, span) {
       const dir = step.flip != null ? (step.flip ? -1 : 1) : (actor.face === 1 ? -1 : 1);
       actor.face = dir;
       tl.to(actor.joints.head, {rotation: dir * 16, duration: span, ease: "power2.inOut"}, at);
       tl.to(actor.joints.torso, {rotation: dir * 7, duration: span, ease: "power2.inOut"}, at);
-      tl.to(actor.g, {x: actor.x + dir * 9, duration: span * 0.34, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
+      tl.to(actor.g, {x: actor.x + dir * 16, duration: span * 0.34, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
       armTo(actor, "R", -9 - dir * 8, 16, at, span);
       armTo(actor, "L", 9 - dir * 8, -16, at, span);
       tl.to([actor.joints.thighR, actor.joints.thighL], {rotation: dir * 4, duration: span * 0.45, yoyo: true, repeat: 1}, at);
