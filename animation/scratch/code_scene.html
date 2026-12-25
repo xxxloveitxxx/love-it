@@ -166,6 +166,10 @@ import * as THREE from "./vendor/three/three.module.js";
       return box;
     };
 
+    // Heroes are often hidden with scale 0 for a pop-in; measure the built size
+    // so the fit is not computed from a degenerate zero box.
+    if (!target.scale.x || !target.scale.y || !target.scale.z) target.scale.set(1, 1, 1);
+
     let bounds = measure();
     if (bounds.isEmpty()) throw new Error("fitCamera target has no visible subject meshes");
     let size = bounds.getSize(new THREE.Vector3());

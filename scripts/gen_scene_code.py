@@ -146,6 +146,10 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
     if re.search(r"\bsvgStage\b|,\s*svg\s*\)", code):
         errs.append("invalid SVG root/parent: use headline() or the provided stage-backed svg() helper")
 
+    if re.search(r"\bTHREE\.(?:Font|FontLoader|TextGeometry)\b|\b(?:FontLoader|TextGeometry)\s*\(", code):
+        errs.append("3D text is unavailable in the sandbox (no font loader or font asset): "
+                    "use headline([...]) for the title, or build letters from Mesh geometries")
+
     story = f"{beat_text} {adjacent_text}".lower()
     physical_terms = (
         r"\btornado\b", r"\bsemi[ -]?truck\b", r"\btruck\b", r"\btrailer\b",
@@ -185,6 +189,11 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
 def normalize_three_code(code: str) -> str:
     """Repair safe, deterministic Three.js idioms before lint/runtime checks."""
     code = re.sub(r"\bMath\.random\s*\(\s*\)", "rand()", code)
+    # Tweens must live on the shell timeline, otherwise nothing renders.
+    code = re.sub(r"\bgsap\s*\.\s*(to|from|fromTo|set)\b", r"tl.\1", code)
+    # A chained .to/.from after a vars object usually means the call before it
+    # never got its closing paren.
+    code = re.sub(r"\}(\s*\n\s*\.(?:to|from|fromTo|set)\s*\()", r"})\1", code)
 
     # Models often write bare `new SphereGeometry(...)`; the shell only exposes THREE.
     classes = (
