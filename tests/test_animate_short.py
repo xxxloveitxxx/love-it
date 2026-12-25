@@ -131,6 +131,10 @@ class CodeSceneTests(unittest.TestCase):
     def test_generated_scene_executes_in_chromium(self):
         self.assertIsNone(gen_code.runtime_error(self.GOOD, "#000000", 3.0))
 
+    def test_runtime_validator_rejects_broken_generated_scene(self):
+        broken = self.GOOD + " const invalid = svg('path',{},svgStage);"
+        self.assertIsNotNone(gen_code.runtime_error(broken, "#000000", 3.0))
+
     def test_lint_rejects_generic_shapes_for_physical_event(self):
         errors = gen_code.lint(self.GOOD, "A tornado lifts a semi-truck trailer")
         self.assertTrue(any("physical-event illustration" in e for e in errors))
