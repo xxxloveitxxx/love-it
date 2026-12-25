@@ -88,6 +88,17 @@ for (const e of els) {
       t.appendChild(span);
     });
     svg.appendChild(t);
+    // keep generated text inside the horizontal safe area, even if the model overshoots
+    try {
+      const bb = t.getBBox(), margin = 56;
+      let dx = 0;
+      if (bb.x < margin) dx = margin - bb.x;
+      else if (bb.x + bb.width > W - margin) dx = (W - margin) - (bb.x + bb.width);
+      if (Math.abs(dx) > 0.5) {
+        t.setAttribute("x", x + dx);
+        Array.from(t.children).forEach((s) => s.setAttribute("x", x + dx));
+      }
+    } catch (err) { /* getBBox can throw before layout; the clamp is best-effort */ }
     const from = {};
     if (anim === "rise") from.y = 46;
     if (anim === "drop") from.y = -46;
