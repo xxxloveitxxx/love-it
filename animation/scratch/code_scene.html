@@ -99,6 +99,11 @@ import * as THREE from "./vendor/three/three.module.js";
     node.textContent = String(text);
     return node;
   };
+  const popIn = (mesh, at = 0, initial = 0.06) => {
+    mesh.scale.setScalar(initial);
+    tl.to(mesh.scale, {x:1,y:1,z:1,duration:0.55,ease:"back.out(1.7)"}, at);
+    return mesh;
+  };
 
   try {
 __CODE__
