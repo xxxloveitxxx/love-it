@@ -192,9 +192,9 @@ def ask_code(beat: dict, bg: str, accent: str, adjacent_text: str = "") -> str |
     wire = {"bg": bg, "accent": accent, "duration": round(float(beat["end"]) - float(beat["start"]), 2)}
     messages = [
         {"role": "system", "content": SYSTEM},
-        {"role": "user", "content": f"BEAT TEXT: {beat['text']!r}\\nDURATION: {wire['duration']}s\\n"
-                                    f"Palette: bg {wire['bg']}, accent {wire['accent']}\\n"
-                                    f"ADJACENT STORY CONTEXT (for continuity, not extra text): {adjacent_text!r}\\n"
+        {"role": "user", "content": f"BEAT TEXT: {beat['text']!r}\nDURATION: {wire['duration']}s\n"
+                                    f"Palette: bg {wire['bg']}, accent {wire['accent']}\n"
+                                    f"ADJACENT STORY CONTEXT (for continuity, not extra text): {adjacent_text!r}\n"
                                     "Design a semantically literal illustration for this exact beat. "
                                     "Do not substitute generic geometry for named subjects. Write the scene code."},
     ]
