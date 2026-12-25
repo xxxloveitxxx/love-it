@@ -141,6 +141,11 @@ class CodeSceneTests(unittest.TestCase):
         broken = self.GOOD + " const invalid = svg('path',{},svgStage);"
         self.assertIsNotNone(gen_code.runtime_error(broken, "#000000", 3.0))
 
+    def test_runtime_validator_rejects_scalar_mesh_scale(self):
+        broken = self.GOOD + " tl.from(truckGroup,{scale:0,duration:0.5});"
+        error = gen_code.runtime_error(broken, "#000000", 3.0)
+        self.assertIn("Vector3", error or "")
+
     def test_lint_rejects_unrelated_or_unlabelled_physical_subjects(self):
         errors = gen_code.lint(self.GOOD, "A tornado lifts a semi-truck trailer")
         self.assertTrue(any("subject" in e for e in errors))
