@@ -164,7 +164,7 @@
   function makeDoor(cfg) {
     const g = el("g");
     const x = px(cfg.x);
-    const w = 340, h = 640;
+    const w = 340, h = 800;                    // taller than the figure (467 * scale)
     g.appendChild(el("rect", {x: -w / 2, y: -h, width: w, height: h, fill: "#060b12"}));
     g.appendChild(el("rect", {x: -w / 2 - 16, y: -h - 16, width: w + 32, height: h + 16, rx: 10, fill: "none", stroke: ACCENT, "stroke-width": 9, opacity: 0.85}));
     const panelWrap = el("g", {transform: `translate(${-w / 2},${-h})`});
