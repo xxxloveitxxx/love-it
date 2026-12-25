@@ -349,8 +349,9 @@ def ask_code(beat: dict, bg: str, accent: str, adjacent_text: str = "") -> str |
         messages = messages + [
             {"role": "assistant", "content": code[:4000] or "(empty)"},
             {"role": "user", "content": f"That code was rejected: {feedback}\n"
-                                        "Return corrected JavaScript only. Use stage (or omit the parent argument) for every SVG node. "
-                                        "Do not use undefined variables. Keep the subject-specific illustration."},
+                                        "Return corrected JavaScript only. Keep the actual 3D subject meshes, call fitCamera(subject), "
+                                        "animate Three.js vectors with x/y/z, use popIn(mesh, at) for entrances, "
+                                        "and preserve the transcript-grounded visual metaphor."},
         ]
         time.sleep(min(1.5 * (attempt + 1), 4.0))
     return None
