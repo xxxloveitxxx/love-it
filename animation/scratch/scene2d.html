@@ -9,7 +9,16 @@
   #root { position:relative; width:1080px; height:1920px; overflow:hidden; background:#0b1420; }
   #stage { position:absolute; inset:0; width:1080px; height:1920px; display:block; }
   text { font-family: Inter, "Helvetica Neue", Arial, sans-serif; }
-  .joint { transform-origin: 0px 0px; }
+  /* SVG groups default to the viewBox as their transform reference box.
+     Each articulated part gets a local fill-box and a socket-specific pivot. */
+  .joint { transform-box: fill-box; transform-origin: 50% 50%; }
+  .joint.pivot-top { transform-origin: 50% 5%; }
+  .joint.pivot-elbow { transform-origin: 50% 10%; }
+  .joint.pivot-bottom { transform-origin: 50% 95%; }
+  .joint.pivot-head { transform-origin: 50% 100%; }
+  .joint.pivot-left { transform-origin: 0% 50%; }
+  .joint.pivot-ankle-r { transform-origin: 15% 50%; }
+  .joint.pivot-ankle-l { transform-origin: 85% 50%; }
   @font-face { font-family:Inter; font-weight:400; src:url(fonts/inter-500-normal.woff2) format("woff2"); }
   @font-face { font-family:Inter; font-weight:600; src:url(fonts/inter-600-normal.woff2) format("woff2"); }
   @font-face { font-family:Inter; font-weight:800; src:url(fonts/inter-700-normal.woff2) format("woff2"); }
@@ -84,15 +93,15 @@
     const scaler = el("g", {transform: `scale(${scale})`});
     g.appendChild(scaler);
     const hip = el("g", {transform: "translate(0,-215)"});
-    const sway = el("g", {class: "joint"});
-    const torso = el("g", {class: "joint"});
+    const sway = el("g", {class: "joint pivot-bottom"});
+    const torso = el("g", {class: "joint pivot-bottom"});
     sway.appendChild(torso);
     hip.appendChild(sway);
     torso.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: -178, stroke: INK, "stroke-width": 21, "stroke-linecap": "round"}));
     torso.appendChild(el("line", {x1: -30, y1: -4, x2: 30, y2: -4, stroke: INK, "stroke-width": 18, "stroke-linecap": "round"}));
     torso.appendChild(el("line", {x1: -30, y1: -164, x2: 30, y2: -164, stroke: INK, "stroke-width": 18, "stroke-linecap": "round"}));
     const headWrap = el("g", {transform: "translate(0,-178)"});
-    const head = el("g", {class: "joint"});
+    const head = el("g", {class: "joint pivot-head"});
     head.appendChild(el("circle", {cx: 0, cy: -44, r: 39, fill: INK}));
     head.appendChild(el("circle", {cx: -13, cy: -50, r: 4, fill: "#182432"}));
     head.appendChild(el("circle", {cx: 13, cy: -50, r: 4, fill: "#182432"}));
@@ -101,13 +110,13 @@
 
     const limb = (x, y, upper, lower, width) => {
       const wrap = el("g", {transform: `translate(${x},${y})`});
-      const root = el("g", {class: "joint"});
+      const root = el("g", {class: "joint pivot-top"});
       root.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: upper, stroke: INK, "stroke-width": width, "stroke-linecap": "round"}));
       // Visible socket markers make the shoulder and elbow read as hinges,
       // rather than two disconnected strokes when the pose bends.
       root.appendChild(el("circle", {cx: 0, cy: 0, r: 9, fill: INK}));
       const foreWrap = el("g", {transform: `translate(0,${upper})`});
-      const joint = el("g", {class: "joint"});
+      const joint = el("g", {class: "joint pivot-elbow"});
       joint.appendChild(el("circle", {cx: 0, cy: 0, r: 9, fill: INK}));
       joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: lower, stroke: INK, "stroke-width": width - 2, "stroke-linecap": "round"}));
       joint.appendChild(el("circle", {cx: 0, cy: lower, r: 10, fill: INK}));
@@ -122,13 +131,13 @@
     const armL = limb(-30, -164, 88, 76, 17);
     const leg = (x, mirror) => {
       const wrap = el("g", {transform: `translate(${x},0)`});
-      const root = el("g", {class: "joint"});
+      const root = el("g", {class: "joint pivot-top"});
       root.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 106, stroke: INK, "stroke-width": 19, "stroke-linecap": "round"}));
       const shinWrap = el("g", {transform: "translate(0,106)"});
-      const joint = el("g", {class: "joint"});
+      const joint = el("g", {class: "joint pivot-elbow"});
       joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 100, stroke: INK, "stroke-width": 17, "stroke-linecap": "round"}));
       const footWrap = el("g", {transform: "translate(0,100)"});
-      const foot = el("g", {class: "joint"});
+      const foot = el("g", {class: mirror > 0 ? "joint pivot-ankle-r" : "joint pivot-ankle-l"});
       foot.appendChild(el("ellipse", {cx: mirror * 18, cy: 0, rx: 26, ry: 9, fill: INK}));
       footWrap.appendChild(foot);
       joint.appendChild(footWrap);
@@ -174,7 +183,7 @@
     g.appendChild(el("rect", {x: -w / 2, y: -h, width: w, height: h, fill: "#060b12"}));
     g.appendChild(el("rect", {x: -w / 2 - 16, y: -h - 16, width: w + 32, height: h + 16, rx: 10, fill: "none", stroke: ACCENT, "stroke-width": 9, opacity: 0.85}));
     const panelWrap = el("g", {transform: `translate(${-w / 2},${-h})`});
-    const panel = el("g", {class: "joint"});
+    const panel = el("g", {class: "joint pivot-left"});
     panelWrap.appendChild(panel);
     panel.appendChild(el("rect", {x: 0, y: 0, width: w, height: h, rx: 6, fill: "url(#doorFace)"}));
     panel.appendChild(el("rect", {x: 30, y: 34, width: w - 60, height: h - 68, rx: 4, fill: "none", stroke: "#8fa3b8", "stroke-width": 4, opacity: 0.8}));
