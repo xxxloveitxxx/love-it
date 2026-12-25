@@ -108,20 +108,24 @@ import * as THREE from "./vendor/three/three.module.js";
     return node;
   };
   const fitCamera = (target, padding = 1.2) => {
-    target.updateWorldMatrix(true, true);
-    const bounds = new THREE.Box3();
-    target.traverse(object => {
-      if (!object.isMesh || !object.visible) return;
-      const isGround = object.geometry && object.geometry.type === "PlaneGeometry" &&
-        Math.abs(object.rotation.x) > 1.2;
-      if (!isGround) bounds.union(new THREE.Box3().setFromObject(object));
-    });
+    const measure = () => {
+      target.updateWorldMatrix(true, true);
+      const box = new THREE.Box3();
+      target.traverse(object => {
+        if (!object.isMesh || !object.visible) return;
+        const isGround = object.geometry && object.geometry.type === "PlaneGeometry" &&
+          Math.abs(object.rotation.x) > 1.2;
+        if (!isGround) box.union(new THREE.Box3().setFromObject(object));
+      });
+      return box;
+    };
+    let bounds = measure();
     if (bounds.isEmpty()) throw new Error("fitCamera target has no visible subject meshes");
     let size = bounds.getSize(new THREE.Vector3());
     const largest = Math.max(size.x, size.y, size.z);
     if (largest > 14) {
       target.scale.multiplyScalar(14 / largest);
-      bounds.setFromObject(target);
+      bounds = measure();
       size = bounds.getSize(new THREE.Vector3());
     }
     const center = bounds.getCenter(new THREE.Vector3());
