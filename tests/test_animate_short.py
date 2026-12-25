@@ -109,21 +109,21 @@ class DryRunTests(unittest.TestCase):
 class CodeSceneTests(unittest.TestCase):
     GOOD = (
         "const ground = new THREE.Mesh(new THREE.PlaneGeometry(12,12), "
-        "new THREE.MeshStandardMaterial({color:0x17243a}));\\n"
-        "const truckGroup = new THREE.Group();\\n"
+        "new THREE.MeshStandardMaterial({color:0x17243a}));\n"
+        "const truckGroup = new THREE.Group();\n"
         "const truckBody = new THREE.Mesh(new THREE.BoxGeometry(2.8,1.1,1.3), "
-        "new THREE.MeshStandardMaterial({color:0xffcc33}));\\n"
+        "new THREE.MeshStandardMaterial({color:0xffcc33}));\n"
         "const wheelA = new THREE.Mesh(new THREE.TorusGeometry(0.32,0.12,12,24), "
-        "new THREE.MeshStandardMaterial({color:0x111111}));\\n"
+        "new THREE.MeshStandardMaterial({color:0x111111}));\n"
         "const wheelB = new THREE.Mesh(new THREE.TorusGeometry(0.32,0.12,12,24), "
-        "new THREE.MeshStandardMaterial({color:0x111111}));\\n"
-        "truckGroup.add(truckBody,wheelA,wheelB); scene.add(ground,truckGroup);\\n"
-        "headline(['A TRUCK'],{y:320,size:88});\\n"
-        "tl.to(truckGroup.rotation,{y:Math.PI*2,duration:dur,ease:'none'});\\n"
+        "new THREE.MeshStandardMaterial({color:0x111111}));\n"
+        "truckGroup.add(truckBody,wheelA,wheelB); scene.add(ground,truckGroup);\n"
+        "headline(['A TRUCK'],{y:320,size:88});\n"
+        "tl.to(truckGroup.rotation,{y:Math.PI*2,duration:dur,ease:'none'});\n"
     )
 
     def test_extract_code_from_fence(self):
-        self.assertEqual(gen_code.extract_code("here\\n```js\\nconst a = 1;\\n```\\n").strip(), "const a = 1;")
+        self.assertEqual(gen_code.extract_code("here\n```js\nconst a = 1;\n```\n").strip(), "const a = 1;")
 
     def test_lint_accepts_a_real_threejs_scene(self):
         self.assertEqual(gen_code.lint(self.GOOD), [])
@@ -146,7 +146,7 @@ class CodeSceneTests(unittest.TestCase):
         self.assertTrue(any("subject" in e for e in errors))
 
     def test_lint_accepts_subject_specific_threejs_scene(self):
-        code = self.GOOD + "\\n// tornado funnel and truck trailer are modelled as distinct meshes"
+        code = self.GOOD + "\n// tornado funnel and truck trailer are modelled as distinct meshes"
         self.assertEqual(gen_code.lint(code, "A tornado lifts a semi-truck trailer"), [])
 
     def test_lint_rejects_network_and_non_threejs_scenes(self):
