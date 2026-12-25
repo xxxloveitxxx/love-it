@@ -200,6 +200,14 @@ class TemplateContractTests(unittest.TestCase):
         limb = self.html.split("const limb = (x, y, upper, lower, width) => {", 1)[1].split("const armR", 1)[0]
         self.assertGreaterEqual(limb.count('r: 9, fill: INK'), 2)
 
+    def test_articulated_parts_use_local_socket_pivots(self):
+        self.assertIn("transform-box: fill-box", self.html)
+        self.assertIn(".joint.pivot-top", self.html)
+        self.assertIn(".joint.pivot-elbow", self.html)
+        self.assertIn(".joint.pivot-bottom", self.html)
+        self.assertIn("pivot-ankle-r", self.html)
+        self.assertIn("pivot-ankle-l", self.html)
+
     def test_pointing_targets_the_object_and_keeps_a_small_elbow_bend(self):
         point = self.html.split("point(actor, step, at, span) {", 1)[1].split("push(actor", 1)[0]
         self.assertIn("Math.abs(target - actor.x) < actor.scale * 70", point)
@@ -319,6 +327,16 @@ const {chromium} = require(process.argv[1]);
   const out = await page.evaluate(() => {
     const tl = window.__timelines.main;
     const actor = window.__scene2d.actors[0];
+    const vectorFor = (group) => {
+      const line = group.querySelector("line");
+      const p1 = document.getElementById("stage").createSVGPoint();
+      const p2 = document.getElementById("stage").createSVGPoint();
+      p1.x = line.x1.baseVal.value; p1.y = line.y1.baseVal.value;
+      p2.x = line.x2.baseVal.value; p2.y = line.y2.baseVal.value;
+      const matrix = line.getCTM();
+      const a = p1.matrixTransform(matrix), b = p2.matrixTransform(matrix);
+      return {dx: b.x - a.x, dy: b.y - a.y};
+    };
     const sample = (time) => {
       tl.progress(0, true);
       tl.time(time, true);
@@ -330,6 +348,10 @@ const {chromium} = require(process.argv[1]);
         foreR: Number(gsap.getProperty(actor.joints.foreR, "rotation")),
         armL: Number(gsap.getProperty(actor.joints.armL, "rotation")),
         foreL: Number(gsap.getProperty(actor.joints.foreL, "rotation")),
+        upperR: vectorFor(actor.joints.armR),
+        lowerR: vectorFor(actor.joints.foreR),
+        upperL: vectorFor(actor.joints.armL),
+        lowerL: vectorFor(actor.joints.foreL),
       };
     };
     return {moving: sample(0.55), held: sample(2.0)};
@@ -360,6 +382,13 @@ const {chromium} = require(process.argv[1]);
                 self.assertLess(moving["y"], 1250)
                 self.assertGreater(abs(moving["torso"]), 2)
                 self.assertGreater(abs(held["torso"]), 2)
+                upper = held[f"upper{side}"]
+                lower = held[f"lower{side}"]
+                expected_dx_sign = 1 if target_x > actor_x else -1
+                self.assertGreater(upper["dx"] * expected_dx_sign, 15, upper)
+                self.assertLess(upper["dy"], -15, upper)
+                self.assertGreater(lower["dx"] * expected_dx_sign, 15, lower)
+                self.assertLess(abs(lower["dy"]), 25, lower)
 
 if __name__ == "__main__":
     unittest.main()
