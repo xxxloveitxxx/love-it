@@ -106,7 +106,7 @@ def _bubble_excerpt(text: str) -> str:
     """Choose a short phrase actually spoken in this beat for a speech bubble."""
     sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+", text) if part.strip()]
     source = sentences[0] if sentences else text
-    words = _words(source)[:7]
+    words = [word for word in _words(source) if word.lower() not in PROFANITY][:7]
     return " ".join(words)[:44]
 
 
