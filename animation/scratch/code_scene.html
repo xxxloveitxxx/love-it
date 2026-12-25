@@ -108,8 +108,15 @@ import * as THREE from "./vendor/three/three.module.js";
     return node;
   };
   const fitCamera = (target, padding = 1.2) => {
-    const bounds = new THREE.Box3().setFromObject(target);
-    if (bounds.isEmpty()) throw new Error("fitCamera target has no visible geometry");
+    target.updateWorldMatrix(true, true);
+    const bounds = new THREE.Box3();
+    target.traverse(object => {
+      if (!object.isMesh || !object.visible) return;
+      const isGround = object.geometry && object.geometry.type === "PlaneGeometry" &&
+        Math.abs(object.rotation.x) > 1.2;
+      if (!isGround) bounds.union(new THREE.Box3().setFromObject(object));
+    });
+    if (bounds.isEmpty()) throw new Error("fitCamera target has no visible subject meshes");
     let size = bounds.getSize(new THREE.Vector3());
     const largest = Math.max(size.x, size.y, size.z);
     if (largest > 14) {
