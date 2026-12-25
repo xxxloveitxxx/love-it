@@ -104,7 +104,7 @@ def run(args: argparse.Namespace) -> int:
             missing = [str(i) for i, code in enumerate(codes) if code is None]
             raise SystemExit(
                 "Refusing to publish a short with placeholder scenes. "
-                f"Nemotron could not produce runtime-valid 3D scenes for beat(s): {', '.join(missing)}. "
+                f"Nemotron could not produce a distinct beat-specific storyboard or runtime-valid 3D scene for beat(s): {', '.join(missing)}. "
                 "The rejected code and Chromium errors were sent back for repair; rerun after reviewing the logs."
             )
     else:

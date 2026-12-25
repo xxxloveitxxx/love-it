@@ -301,6 +301,56 @@ class CodeSceneTests(unittest.TestCase):
         self.assertTrue(header.startswith("// CLAIM: c"))
         self.assertIn("// CHANGE: b -> a", header)
 
+    def test_storyboard_rejects_repeated_mechanism_that_resets_to_old_state(self):
+        previous = {
+            "claim": "outside doubt erodes certainty",
+            "hero": "certainty bar and doubt weight",
+            "mechanism": "a downward doubt weight compresses the certainty bar, shrinking its height",
+            "before": "the certainty bar stands tall",
+            "after": "the certainty bar is compressed into a short stub",
+        }
+        repeated = {
+            "claim": "outside pressure reduces inner resolve",
+            "hero": "a certainty bar under pressure",
+            "mechanism": "the doubt weight presses the certainty bar down and makes it shorter",
+            "before": "the certainty bar stands tall at full height",
+            "after": "the certainty bar is compressed",
+        }
+        reason = gen_code._plan_redundancy_reason(repeated, [previous])
+        self.assertIsNotNone(reason)
+        self.assertIn("repeats beat 1", reason)
+
+    def test_storyboard_allows_same_mechanism_when_it_continues_previous_after(self):
+        previous = {
+            "claim": "doubt compresses certainty",
+            "hero": "certainty bar and doubt weight",
+            "mechanism": "a doubt weight compresses a certainty bar",
+            "before": "the bar stands at full height",
+            "after": "the bar is compressed into a short stub",
+        }
+        continuation = {
+            "claim": "the compressed certainty has almost disappeared",
+            "hero": "certainty bar and doubt weight",
+            "mechanism": "the doubt weight continues compressing the certainty bar",
+            "before": "the bar remains compressed into a short stub",
+            "after": "the bar is flattened beneath the weight",
+        }
+        self.assertIsNone(gen_code._plan_redundancy_reason(continuation, [previous]))
+
+    def test_storyboard_allows_a_new_mechanism_in_the_same_visual_world(self):
+        previous = {
+            "hero": "certainty bar and doubt weight",
+            "mechanism": "a doubt weight compresses a certainty bar",
+            "after": "bar is compressed",
+        }
+        different = {
+            "hero": "a phone showing messages from friends",
+            "mechanism": "messages arrive and pull the person away from the door",
+            "before": "the person is at the gym door",
+            "after": "the person returns to the gym",
+        }
+        self.assertIsNone(gen_code._plan_redundancy_reason(different, [previous]))
+
     def test_normalize_three_code_moves_timeline_position_last(self):
         fixed = gen_code.normalize_three_code("tl.to(mesh, 0.5, {y:1,duration:0.4});")
         self.assertIn("tl.to(mesh, {y:1,duration:0.4}, 0.5);", fixed)

@@ -31,7 +31,7 @@ URL, MODEL, KEY = gen.URL, gen.MODEL, gen.KEY
 LLM_ENABLED = gen.LLM_ENABLED
 TIMEOUT = float(os.environ.get("EXPLAIN_LLM_TIMEOUT", "90"))
 MAX_TOKENS = int(os.environ.get("GEN_CODE_MAX_TOKENS", "6144"))
-PLAN_MAX_TOKENS = int(os.environ.get("GEN_PLAN_MAX_TOKENS", "500"))
+PLAN_MAX_TOKENS = int(os.environ.get("GEN_PLAN_MAX_TOKENS", "700"))
 RETRIES = max(0, min(4, int(os.environ.get("EXPLAIN_LLM_RETRIES", "3"))))
 MIN_CHARS, MAX_CHARS = 150, 9000
 
@@ -47,8 +47,10 @@ SYSTEM = (
     "- Think like a director making one memorable shot for a high-end 3D motion-design film, "
     "not a programmer filling the frame with primitives. Use one clear visual idea and one dominant hero subject.\n"
     "- Interpret the whole short story, not just the current phrase. The full transcript and adjacent beats are provided. "
-    "Keep the same visual world, hero subject, material language and gold accent throughout the short; evolve the action "
-    "instead of inventing a new unrelated set for each beat.\n"
+    "Keep the same visual world, camera style, material language and gold accent throughout the short. Reuse a hero "
+    "only while the story stays with that subject; when narration shifts to a new event or actor, introduce a "
+    "recognizable new hero inside the same visual world. Never repeat one physical mechanism just to create continuity. "
+    "If an action truly continues, carry its previous end state forward rather than resetting it.\n"
     "- The shot must communicate the spoken idea even when every word of on-screen text is hidden. "
     "Choose a specific, instantly readable action and show its cause/effect relationship.\n"
     "- For abstract ideas, choose one precise metaphor directly supported by the story. Do not add random props, "
@@ -110,17 +112,24 @@ SYSTEM = (
 )
 
 PLAN_SYSTEM = (
-    "You are the storyboard artist for a vertical 3D explainer short. "
-    "Given one beat of a spoken transcript, decide what the shot must EXPLAIN, not what it should look like. "
+    "You are the lead storyboard artist for a premium vertical 3D explainer. "
+    "Plan ONE shot for the CURRENT BEAT, not a generic illustration of the whole short. "
+    "The current beat's new information must determine the claim, hero and action. "
+    "Use the surrounding context only to resolve pronouns and understand why this beat matters. "
     "Reply with JSON only, no markdown, with exactly these keys: claim, hero, mechanism, before, after, steps, labels. "
-    "claim: the idea in 14 words or fewer. "
-    "hero: the single object or person on screen. "
-    "mechanism: the physical relation that makes the claim legible, naming what pushes, blocks, opens, grows, leaks or collapses. "
-    "before and after: the visible start and end states of that same mechanism. "
-    "steps: exactly three ordered actions that turn before into after. "
-    "labels: up to two short labels for the opposing forces, taken from the beat words, or []."
-    " Stage the mechanism vertically for a 9:16 frame: forces press down or lift up, a gap opens along the "
-    "vertical axis, a figure is pinned between plates above and below. Never a wide left-right standoff."
+    "claim: the idea this beat adds, in 14 words or fewer. "
+    "hero: the recognizable object, person or small group that embodies this beat. "
+    "mechanism: the specific physical action or relationship that makes this beat legible. "
+    "before and after: visible start and end states of this beat's action. "
+    "steps: exactly three ordered visual actions that transform before into after. "
+    "labels: up to two short labels for opposing forces, using words supported by this beat, or []. "
+    "CONTINUITY: Keep a consistent material language, palette and cinematic world, but do not reuse the previous "
+    "beat's mechanism when the narration adds a new idea. If the same action genuinely continues, set BEFORE to the "
+    "previous beat's AFTER and visibly advance it; never restart from the old initial state. "
+    "A different beat may require a different hero or mechanism. Do not force every idea into pressure, weights, "
+    "bars, pillars, shrinking columns or generic balance metaphors. "
+    "Choose the simplest concrete action that explains THIS beat without its captions. "
+    "Stage the mechanism vertically for a 9:16 frame. Avoid inventing facts or props not supported by the narration."
 )
 
 
@@ -156,15 +165,93 @@ def _parse_plan(text: str) -> dict | None:
     return plan
 
 
-def plan_shot(beat: dict, adjacent_text: str = "") -> dict | None:
+def _plan_tokens(value: str) -> set[str]:
+    """Small lexical normalizer for spotting a repeated visual mechanism."""
+    stop = {
+        "the", "and", "for", "from", "with", "that", "this", "into", "onto",
+        "its", "their", "your", "his", "her", "are", "was", "were", "has",
+        "have", "had", "then", "than", "while", "when", "where", "which",
+        "who", "what", "one", "same", "over", "under", "about", "through",
+        "there", "here", "being", "be", "of", "to", "in", "on", "at", "by",
+        "as", "a", "an", "is", "it", "or", "but", "up", "down",
+    }
+    tokens = []
+    for word in re.findall(r"[a-z0-9]+", str(value or "").lower()):
+        if len(word) < 3 or word in stop:
+            continue
+        if len(word) > 5 and word.endswith("ing"):
+            word = word[:-3]
+            if len(word) > 2 and word[-1] == word[-2]:
+                word = word[:-1]
+        elif len(word) > 4 and word.endswith("ies"):
+            word = word[:-3] + "y"
+        elif len(word) > 4 and word.endswith("ed"):
+            word = word[:-2]
+        elif len(word) > 4 and word.endswith("es"):
+            word = word[:-2]
+        elif len(word) > 3 and word.endswith("s"):
+            word = word[:-1]
+        tokens.append(word)
+    return set(tokens)
+
+
+def _overlap_ratio(a: set[str], b: set[str]) -> float:
+    if not a or not b:
+        return 0.0
+    return len(a & b) / min(len(a), len(b))
+
+
+def _plan_redundancy_reason(plan: dict, previous_plans: list[dict] | None = None) -> str | None:
+    """Reject a repeated mechanism unless the previous beat's end state is carried forward."""
+    current_mechanism = _plan_tokens(plan.get("mechanism", ""))
+    current_hero = _plan_tokens(plan.get("hero", ""))
+    current_before = _plan_tokens(plan.get("before", ""))
+    for index, previous in enumerate(previous_plans or []):
+        previous_mechanism = _plan_tokens(previous.get("mechanism", ""))
+        previous_hero = _plan_tokens(previous.get("hero", ""))
+        previous_after = _plan_tokens(previous.get("after", ""))
+        shared_mechanism = len(current_mechanism & previous_mechanism)
+        mechanism_overlap = _overlap_ratio(current_mechanism, previous_mechanism)
+        same_mechanism = (
+            shared_mechanism >= 3 and mechanism_overlap >= 0.62
+        ) or (
+            _overlap_ratio(current_hero, previous_hero) >= 0.75
+            and shared_mechanism >= 2 and mechanism_overlap >= 0.45
+        )
+        if same_mechanism and _overlap_ratio(current_before, previous_after) < 0.60:
+            return (
+                f"repeats beat {index + 1}'s hero/mechanism without continuing its AFTER state; "
+                "choose a new beat-specific action or start from the previous AFTER"
+            )
+    return None
+
+
+def plan_shot(
+    beat: dict,
+    adjacent_text: str = "",
+    previous_plans: list[dict] | None = None,
+) -> dict | None:
     if not (LLM_ENABLED and KEY):
         return None
+
+    history = "\\n".join(
+        f"BEAT {i + 1}: CLAIM={p.get('claim', '')}; HERO={p.get('hero', '')}; "
+        f"MECHANISM={p.get('mechanism', '')}; AFTER={p.get('after', '')}"
+        for i, p in enumerate(previous_plans or [])
+    ) or "(none)"
     messages = [
         {"role": "system", "content": PLAN_SYSTEM},
-        {"role": "user", "content": f"BEAT TEXT: {beat.get('text', '')!r}\n"
-                                    f"CONTEXT: {adjacent_text!r}\nReturn the JSON plan."},
+        {"role": "user", "content": (
+            f"CURRENT BEAT (this is the shot to explain): {beat.get('text', '')!r}\\n"
+            f"SHORT CONTEXT (use only to understand the current beat): {adjacent_text!r}\\n"
+            f"PREVIOUS SHOT PLANS:\\n{history}\\n"
+            "Create the next distinct shot. Preserve a shared visual world, not a repeated mechanism. "
+            "When this beat continues the same action, its BEFORE must match the previous AFTER and its "
+            "three steps must visibly advance that state. When the narration changes subject or adds a new "
+            "event, choose a new beat-specific hero/action. Return the JSON plan."
+        )},
     ]
-    for _ in range(2):
+    for attempt in range(3):
         try:
             content, _ = _post(messages, PLAN_MAX_TOKENS)
         except urllib.error.HTTPError as exc:
@@ -173,9 +260,26 @@ def plan_shot(beat: dict, adjacent_text: str = "") -> dict | None:
             content = None
         except Exception:  # noqa: BLE001
             content = None
+
         plan = _parse_plan(content or "")
         if plan:
-            return plan
+            repetition = _plan_redundancy_reason(plan, previous_plans)
+            if not repetition:
+                return plan
+            print(f"gen-code: storyboard rejected ({repetition})", file=sys.stderr)
+            feedback = repetition
+        else:
+            feedback = "response was not valid JSON with all required storyboard fields"
+
+        messages.extend([
+            {"role": "assistant", "content": content or "(invalid storyboard response)"},
+            {"role": "user", "content": (
+                f"REJECTED: {feedback}. Generate a genuinely different, current-beat-specific shot plan. "
+                "Do not merely rename the previous objects. If this is a true continuation, use the previous "
+                "AFTER as this shot's BEFORE and describe the next physical change. Otherwise change the hero "
+                "or the causal mechanism so the new narration is explained. Return JSON only."
+            )},
+        ])
     return None
 
 
@@ -533,7 +637,8 @@ const { chromium } = require('playwright');
 
 
 def ask_code(beat: dict, bg: str, accent: str, adjacent_text: str = "",
-             plan: dict | None = None) -> str | None:
+             plan: dict | None = None,
+             previous_plans: list[dict] | None = None) -> str | None:
     if not (LLM_ENABLED and KEY):
         return None
     wire = {"bg": bg, "accent": accent, "duration": round(float(beat["end"]) - float(beat["start"]), 2)}
@@ -542,12 +647,23 @@ def ask_code(beat: dict, bg: str, accent: str, adjacent_text: str = "",
         plan_text = ("SHOT PLAN — the geometry must implement this, not decorate it:\n"
                      f"{plan_brief(plan)}\n"
                      "Every hero mesh must serve the MECHANISM, and the BEFORE/AFTER states must both be visible.\n")
+    previous_text = "\n".join(
+        f"BEAT {i + 1}: {p.get('claim', '')}; hero={p.get('hero', '')}; "
+        f"mechanism={p.get('mechanism', '')}; ending state={p.get('after', '')}"
+        for i, p in enumerate(previous_plans or [])
+    )
+    if previous_text:
+        previous_text = ("PREVIOUS VISUAL BEATS (do not repeat their action or reset their start state):\n"
+                         + previous_text + "\n")
     messages = [
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": f"BEAT TEXT: {beat['text']!r}\nDURATION: {wire['duration']}s\n"
                                     f"Palette: bg {wire['bg']}, accent {wire['accent']}\n{plan_text}"
-                                    f"FULL SHORT STORY + IMMEDIATE CONTEXT (use for continuity): {adjacent_text!r}\n"
-                                    "Make this shot one moment in the same visual world as the other beats. "
+                                    f"{previous_text}"
+                                    f"FULL SHORT STORY + IMMEDIATE CONTEXT (use to disambiguate this beat): {adjacent_text!r}\n"
+                                    "Make this shot one moment in the same visual world as the other beats, but explain "
+                                    "the CURRENT BEAT's new information. Do not reuse a previous physical mechanism. "
+                                    "If this is a genuine continuation, begin from the previous ending state and advance it. "
                                     "Use the shared palette and a tall portrait composition. Design a clear action, "
                                     "not a static collection of objects. Write the scene code."},
     ]
@@ -599,26 +715,35 @@ def generate_codes(beats: list[dict], hints: list[dict] | None = None,
     if not (use_llm and LLM_ENABLED and KEY):
         return [None] * n, "rules"
     codes: list[str | None] = []
+    plans: list[dict] = []
     full_story = " ".join(
         str(b.get("text", "")).strip() for b in beats
         if str(b.get("text", "")).strip()
     )
-    world = ""
     for i, beat in enumerate(beats):
         neighbours = " | ".join(
             str(b.get("text", "")) for j, b in enumerate(beats)
             if abs(j - i) <= 1 and str(b.get("text", "")).strip()
         )
         context = f"WHOLE SHORT: {full_story}\nCURRENT NEIGHBOURS: {neighbours}"
-        plan_context = context
-        if world:
-            plan_context += (f"\nSHARED WORLD SO FAR: {world}\n"
-                             "Evolve this same hero and mechanism language instead of swapping in a new subject.")
-        plan = plan_shot(beat, plan_context)
-        if plan and not world:
-            world = f"{plan['hero']}; {plan['mechanism']}"
-        # One film palette for all beats; visual continuity matters more than per-beat colour hints.
-        codes.append(ask_code(beat, "#0d1724", "#f3c56b", context, plan=plan))
+        plan = plan_shot(beat, context, previous_plans=plans)
+        if not plan:
+            print(
+                f"gen-code: no distinct, beat-specific storyboard for beat {i}; refusing generic scene",
+                file=sys.stderr,
+            )
+            codes.append(None)
+            continue
+        print(
+            f"gen-code: beat {i} plan: {plan['claim']} | hero={plan['hero']} | "
+            f"mechanism={plan['mechanism']}",
+            file=sys.stderr,
+        )
+        code = ask_code(
+            beat, "#0d1724", "#f3c56b", context, plan=plan, previous_plans=plans
+        )
+        codes.append(code)
+        plans.append(plan)
     used = sum(c is not None for c in codes)
     if used == n:
         return codes, "code"
