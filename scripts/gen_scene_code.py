@@ -38,40 +38,40 @@ MIN_CHARS, MAX_CHARS = 150, 9000
 SYSTEM = (
     "You are a senior 3D explainer director and technical artist. Create ONE polished, "
     "subject-specific THREE-DIMENSIONAL animated scene for a 1080x1920 vertical short. "
-    "Reply with raw JavaScript only.\\n"
+    "Reply with raw JavaScript only.\n"
     "Available: THREE.js, scene, camera, renderer, GSAP (gsap), paused timeline tl, "
     "duration dur, W=1080, H=1920, seeded rand(), clamp(v,a,b), svg(tag,attrs,parent), "
-    "headline(lines,opts), label(text,x,y,opts). The renderer automatically redraws on every tl update.\\n\\n"
-    "STORY AND SUBJECT RULES — highest priority:\\n"
+    "headline(lines,opts), label(text,x,y,opts). The renderer automatically redraws on every tl update.\n\n"
+    "STORY AND SUBJECT RULES — highest priority:\n"
     "- Read the current beat and adjacent story context. This shot must explain the words, "
-    "not merely decorate them. Keep recurring subjects and visual style consistent across beats.\\n"
+    "not merely decorate them. Keep recurring subjects and visual style consistent across beats.\n"
     "- Do not introduce an unrelated vehicle, person, machine, clock, building, animal or weather event. "
-    "Only depict subjects explicitly named or directly implied by the beat/context.\\n"
+    "Only depict subjects explicitly named or directly implied by the beat/context.\n"
     "- For abstract ideas, build a clear 3D visual metaphor whose parts show the actual relationship "
-    "in the words (for example, tangled paths resolving into one clear path). Do not invent factual props.\\n"
+    "in the words (for example, tangled paths resolving into one clear path). Do not invent factual props.\n"
     "- Build a real 3D composition from THREE.Mesh objects, geometry and materials. Use meaningful "
     "silhouettes, multiple components, depth, scale, overlap, lighting, shadows and a deliberate camera angle. "
-    "At least 3 visible meshes; not three arbitrary cubes or floating geometric placeholders.\\n"
+    "At least 3 visible meshes; not three arbitrary cubes or floating geometric placeholders.\n"
     "- Physical subjects must be recognisable from their shape and components, not just a text label. "
-    "Show the action being described and the relationship between the subjects.\\n"
+    "Show the action being described and the relationship between the subjects.\n"
     "- Fill the central frame with the scene. Use a designed environment/background, foreground and "
-    "subject lighting; avoid mostly empty black space and tiny objects.\\n"
+    "subject lighting; avoid mostly empty black space and tiny objects.\n"
     "- Continue or evolve the previous beat's subject when the narration continues. Do not reset to "
-    "a new unrelated composition on every beat.\\n\\n"
-    "ANIMATION AND TYPE:\\n"
+    "a new unrelated composition on every beat.\n\n"
+    "ANIMATION AND TYPE:\n"
     "- Animate the subject's action with tl (rotation, translation, deformation, interaction, lift, "
     "assembly, separation, flow, etc.). A camera push alone is not enough. The scene is rendered "
-    "automatically when tl updates.\\n"
+    "automatically when tl updates.\n"
     "- Use headline([...],{y:300,size:82,color}) for a short phrase (1–2 lines, <=22 chars/line), "
     "using only words from the beat. Use label() only when a label clarifies a real object. "
-    "Keep text above y=1100; burned captions occupy the lower third.\\n"
-    "- Use rand() for deterministic variation; never Math.random.\\n\\n"
-    "TECHNICAL RULES:\\n"
+    "Keep text above y=1100; burned captions occupy the lower third.\n"
+    "- Use rand() for deterministic variation; never Math.random.\n\n"
+    "TECHNICAL RULES:\n"
     "- Use only THREE.js objects and the provided helpers. Add meshes/groups/lights to scene. "
-    "Use standard materials with readable contrast. No external textures, URLs or network.\\n"
-    "- The only SVG root is stage (hidden inside svg helper); use headline/label rather than raw DOM.\\n"
+    "Use standard materials with readable contrast. No external textures, URLs or network.\n"
+    "- The only SVG root is stage (hidden inside svg helper); use headline/label rather than raw DOM.\n"
     "- Never use document, window, localStorage, location, navigator, fetch, XMLHttpRequest, eval, "
-    "new Function, timers, requestAnimationFrame or external assets.\\n"
+    "new Function, timers, requestAnimationFrame or external assets.\n"
     "- Write 40–110 lines of valid JavaScript. No markdown or explanations."
 )
 
@@ -111,42 +111,42 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
         errs.append("code must animate on the tl timeline")
     if "THREE." not in code or "scene.add" not in code:
         errs.append("scene must create THREE.js objects and add them to scene")
-    three_objects = len(re.findall(r"new\\s+THREE\\.", code))
+    three_objects = len(re.findall(r"new\s+THREE\.", code))
     if three_objects < 3:
         errs.append(f"scene needs at least 3 THREE.js objects/geometries/materials (got {three_objects})")
-    if not re.search(r"headline\\s*\\(|font-?size|fontSize", code):
+    if not re.search(r"headline\s*\(|font-?size|fontSize", code):
         errs.append("scene needs a styled headline (use headline([...]))")
 
-    if re.search(r"\\bsvgStage\\b|,\\s*svg\\s*\\)", code):
+    if re.search(r"\bsvgStage\b|,\s*svg\s*\)", code):
         errs.append("invalid SVG root/parent: use headline() or the provided stage-backed svg() helper")
 
     story = f"{beat_text} {adjacent_text}".lower()
     physical_terms = (
-        r"\\btornado\\b", r"\\bsemi[ -]?truck\\b", r"\\btruck\\b", r"\\btrailer\\b",
-        r"\\bcar\\b", r"\\bvehicle\\b", r"\\bplane\\b", r"\\baircraft\\b",
-        r"\\bship\\b", r"\\bboat\\b", r"\\btrain\\b", r"\\bperson\\b",
-        r"\\bpeople\\b", r"\\bbuilding\\b", r"\\bhouse\\b", r"\\bfire\\b",
-        r"\\bflood\\b", r"\\bwave\\b", r"\\bmountain\\b", r"\\bexplosion\\b",
-        r"\\bbridge\\b", r"\\bearthquake\\b",
+        r"\btornado\b", r"\bsemi[ -]?truck\b", r"\btruck\b", r"\btrailer\b",
+        r"\bcar\b", r"\bvehicle\b", r"\bplane\b", r"\baircraft\b",
+        r"\bship\b", r"\bboat\b", r"\btrain\b", r"\bperson\b",
+        r"\bpeople\b", r"\bbuilding\b", r"\bhouse\b", r"\bfire\b",
+        r"\bflood\b", r"\bwave\b", r"\bmountain\b", r"\bexplosion\b",
+        r"\bbridge\b", r"\bearthquake\b",
     )
     physical = any(re.search(term, story) for term in physical_terms)
-    mesh_count = len(re.findall(r"new\\s+THREE\\.Mesh\\s*\\(", code))
+    mesh_count = len(re.findall(r"new\s+THREE\.Mesh\s*\(", code))
     if physical and mesh_count < 3:
         errs.append(f"physical-event scene needs at least 3 subject meshes (got {mesh_count})")
 
     subject_groups = [
-        (r"\\btornado\\b", r"tornado|vortex|funnel"),
-        (r"\\bsemi[ -]?truck\\b|\\btruck\\b", r"truck|trailer|tractor|cab|lorry"),
-        (r"\\btrailer\\b", r"trailer|truck|axle"),
-        (r"\\bplane\\b|\\baircraft\\b", r"plane|aircraft|wing|jet"),
-        (r"\\bship\\b|\\bboat\\b", r"ship|boat|vessel|hull"),
-        (r"\\bperson\\b|\\bpeople\\b", r"person|figure|human|character"),
-        (r"\\bfire\\b", r"fire|flame|ember"),
-        (r"\\bflood\\b|\\bwave\\b", r"flood|wave|water|surge"),
+        (r"\btornado\b", r"tornado|vortex|funnel"),
+        (r"\bsemi[ -]?truck\b|\btruck\b", r"truck|trailer|tractor|cab|lorry"),
+        (r"\btrailer\b", r"trailer|truck|axle"),
+        (r"\bplane\b|\baircraft\b", r"plane|aircraft|wing|jet"),
+        (r"\bship\b|\bboat\b", r"ship|boat|vessel|hull"),
+        (r"\bperson\b|\bpeople\b", r"person|figure|human|character"),
+        (r"\bfire\b", r"fire|flame|ember"),
+        (r"\bflood\b|\bwave\b", r"flood|wave|water|surge"),
     ]
     code_lower = code.lower()
     for trigger, identifiers in subject_groups:
-        if re.search(trigger, beat_text.lower()) and not re.search(r"\\b(?:" + identifiers + r")\\w*\\b", code_lower):
+        if re.search(trigger, beat_text.lower()) and not re.search(r"\b(?:" + identifiers + r")\w*\b", code_lower):
             errs.append(f"scene does not name or depict the beat's subject ({trigger})")
 
     for pattern, label in FORBIDDEN:
