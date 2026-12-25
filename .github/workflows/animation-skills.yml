@@ -76,7 +76,8 @@ jobs:
           set -euo pipefail
           bash animation/kit/setup.sh
           (cd animation/kit && npx --yes hyperframes@0.8.34 telemetry disable || true)
-          CHROME="$(cd animation/kit && node -e 'console.log(require("playwright").chromium.executablePath())')"
+          CHROME="$(find "$HOME/.cache/ms-playwright" -type f -path '*/chrome-linux/headless_shell' | head -n1)"
+          [ -n "$CHROME" ] || CHROME="$(cd animation/kit && node -e 'console.log(require("playwright").chromium.executablePath())')"
           test -x "$CHROME" || { echo "::error::Chromium not found for HyperFrames"; exit 1; }
           echo "HYPERFRAMES_BROWSER_PATH=$CHROME" >> "$GITHUB_ENV"
 
@@ -100,7 +101,7 @@ jobs:
           assert all(skills), f"a scene was skipped: {skills}"
           print("mapped skills:", skills)
           PY
-          python scripts/anim_skills.py --timeline anim-smoke-timeline.json \
+          timeout 900 python scripts/anim_skills.py --timeline anim-smoke-timeline.json \
             --out-dir anim_scenes --assemble anim_preview.mp4 --total 22.4
           python - <<'PY'
           import subprocess
@@ -184,7 +185,8 @@ jobs:
           set -euo pipefail
           bash animation/kit/setup.sh
           (cd animation/kit && npx --yes hyperframes@0.8.34 telemetry disable || true)
-          CHROME="$(cd animation/kit && node -e 'console.log(require("playwright").chromium.executablePath())')"
+          CHROME="$(find "$HOME/.cache/ms-playwright" -type f -path '*/chrome-linux/headless_shell' | head -n1)"
+          [ -n "$CHROME" ] || CHROME="$(cd animation/kit && node -e 'console.log(require("playwright").chromium.executablePath())')"
           echo "HYPERFRAMES_BROWSER_PATH=$CHROME" >> "$GITHUB_ENV"
       - name: Render heavy 3D styles (best effort)
         continue-on-error: true
@@ -192,9 +194,9 @@ jobs:
           set -euo pipefail
           python scripts/build_anim_smoke_timeline.py --out anim-smoke-timeline.json
           # map-route for the geographic scene (index 0)
-          python scripts/anim_skills.py --timeline anim-smoke-timeline.json --out-dir anim_scenes_3d --only 0
+          timeout 480 python scripts/anim_skills.py --timeline anim-smoke-timeline.json --out-dir anim_scenes_3d --only 0 || echo "::warning::map-route did not finish"
           # vox paper-map for the investigative scene (index 1), opt-in override
-          ANIM_NOIR_SKILL=vox python scripts/anim_skills.py --timeline anim-smoke-timeline.json --out-dir anim_scenes_3d --only 1 || echo "::warning::vox render did not finish; skipping"
+          ANIM_NOIR_SKILL=vox timeout 480 python scripts/anim_skills.py --timeline anim-smoke-timeline.json --out-dir anim_scenes_3d --only 1 || echo "::warning::vox render did not finish; skipping"
       - name: Upload 3D renders
         if: always()
         uses: actions/upload-artifact@v4
