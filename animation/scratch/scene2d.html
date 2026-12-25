@@ -12,9 +12,9 @@
   /* SVG groups default to the viewBox as their transform reference box.
      Each articulated part gets a local fill-box and a socket-specific pivot. */
   .joint { transform-box: fill-box; transform-origin: 50% 50%; }
-  .joint.pivot-top { transform-origin: 50% 5%; }
-  .joint.pivot-elbow { transform-origin: 50% 10%; }
-  .joint.pivot-bottom { transform-origin: 50% 95%; }
+  .joint.pivot-top { transform-origin: 50% 0%; }
+  .joint.pivot-elbow { transform-origin: 50% 0%; }
+  .joint.pivot-bottom { transform-origin: 50% 98%; }
   .joint.pivot-head { transform-origin: 50% 100%; }
   .joint.pivot-left { transform-origin: 0% 50%; }
   .joint.pivot-ankle-r { transform-origin: 15% 50%; }
@@ -97,29 +97,55 @@
     const torso = el("g", {class: "joint pivot-bottom"});
     sway.appendChild(torso);
     hip.appendChild(sway);
-    // A continuous, lightly curved spine and natural shoulder/hip contours
-    // read as a person instead of a rectangle made from three separate bars.
-    torso.appendChild(el("path", {d: "M 0 0 C -3 -56 3 -116 0 -166", fill: "none", stroke: INK, "stroke-width": 21, "stroke-linecap": "round"}));
-    torso.appendChild(el("path", {d: "M -31 -164 Q 0 -178 31 -164", fill: "none", stroke: INK, "stroke-width": 17, "stroke-linecap": "round"}));
-    torso.appendChild(el("path", {d: "M -22 -8 Q 0 2 22 -8", fill: "none", stroke: INK, "stroke-width": 15, "stroke-linecap": "round"}));
+    // Give the character a clear silhouette: a compact jacket-shaped torso,
+    // a short neck, and a readable face. The limbs remain articulated as a
+    // stick figure, but no longer look like disconnected construction lines.
+    const jacket = el("path", {
+      d: "M -26 -160 Q -42 -156 -45 -132 L -39 -42 Q -37 -20 0 -16 Q 37 -20 39 -42 L 45 -132 Q 42 -156 26 -160 L 15 -169 Q 0 -160 -15 -169 Z",
+      fill: "#29445c", stroke: INK, "stroke-width": 7, "stroke-linejoin": "round",
+    });
+    torso.appendChild(jacket);
+    torso.appendChild(el("path", {d: "M 0 -151 L 0 -29", fill: "none", stroke: ACCENT, "stroke-width": 4, opacity: 0.9, "stroke-linecap": "round"}));
+    torso.appendChild(el("path", {d: "M -18 -137 Q 0 -126 18 -137", fill: "none", stroke: "#9fb0c4", "stroke-width": 4, "stroke-linecap": "round"}));
+    torso.appendChild(el("path", {d: "M -16 -62 L 16 -62", fill: "none", stroke: "#9fb0c4", "stroke-width": 3, opacity: 0.65, "stroke-linecap": "round"}));
+    torso.appendChild(el("path", {d: "M -13 -164 L 0 -151 L 13 -164", fill: "none", stroke: INK, "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round"}));
+    torso.appendChild(el("line", {x1: 0, y1: -165, x2: 0, y2: -184, stroke: INK, "stroke-width": 15, "stroke-linecap": "round"}));
+
     const headWrap = el("g", {transform: "translate(0,-178)"});
     const head = el("g", {class: "joint pivot-head"});
-    head.appendChild(el("circle", {cx: 0, cy: -44, r: 39, fill: INK}));
-    head.appendChild(el("path", {d: "M -19 -62 Q -13 -66 -7 -63 M 7 -63 Q 13 -66 19 -62", fill: "none", stroke: "#182432", "stroke-width": 3.5, "stroke-linecap": "round"}));
-    head.appendChild(el("circle", {cx: -13, cy: -50, r: 4, fill: "#182432"}));
-    head.appendChild(el("circle", {cx: 13, cy: -50, r: 4, fill: "#182432"}));
-    head.appendChild(el("path", {d: "M -10 -27 Q 0 -20 10 -27", fill: "none", stroke: "#182432", "stroke-width": 3.5, "stroke-linecap": "round"}));
+    head.appendChild(el("circle", {cx: 0, cy: -44, r: 42, fill: INK}));
+    // Small ears and a restrained face give the character expression without
+    // making the head read as a featureless emoji.
+    head.appendChild(el("circle", {cx: -40, cy: -43, r: 7, fill: INK}));
+    head.appendChild(el("circle", {cx: 40, cy: -43, r: 7, fill: INK}));
+    head.appendChild(el("path", {d: "M -21 -59 Q -14 -65 -7 -60 M 7 -60 Q 14 -65 21 -59", fill: "none", stroke: "#182432", "stroke-width": 4, "stroke-linecap": "round"}));
+    head.appendChild(el("ellipse", {cx: -13, cy: -47, rx: 4.5, ry: 6, fill: "#182432"}));
+    head.appendChild(el("ellipse", {cx: 13, cy: -47, rx: 4.5, ry: 6, fill: "#182432"}));
+    head.appendChild(el("path", {d: "M 0 -43 L -3 -33 L 3 -32", fill: "none", stroke: "#a7a18f", "stroke-width": 2.5, "stroke-linecap": "round"}));
+    head.appendChild(el("path", {d: "M -11 -23 Q 0 -16 11 -23", fill: "none", stroke: "#182432", "stroke-width": 4, "stroke-linecap": "round"}));
     headWrap.appendChild(head);
     torso.appendChild(headWrap);
 
-    const limb = (x, y, upper, lower, width) => {
+    const limb = (x, y, upper, lower, width, kind = "arm") => {
       const wrap = el("g", {transform: `translate(${x},${y})`});
       const root = el("g", {class: "joint pivot-top"});
+      // Two-pass strokes create a clean outlined limb with rounded ends.
+      // They remain true line geometry so the animation rig can be tested.
+      root.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: upper, stroke: "#23384b", "stroke-width": width + 8, "stroke-linecap": "round"}));
       root.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: upper, stroke: INK, "stroke-width": width, "stroke-linecap": "round"}));
       const foreWrap = el("g", {transform: `translate(0,${upper})`});
       const joint = el("g", {class: "joint pivot-elbow"});
-      // Rounded line caps keep the limb continuous without bead-like joints.
+      joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: lower, stroke: "#23384b", "stroke-width": width + 6, "stroke-linecap": "round"}));
       joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: lower, stroke: INK, "stroke-width": width - 2, "stroke-linecap": "round"}));
+      if (kind === "arm") {
+        const hand = el("g", {transform: `translate(0,${lower - 1})`});
+        hand.appendChild(el("path", {
+          d: "M -8 -2 C -13 3 -11 12 -7 17 L -3 8 L 0 19 L 4 8 L 7 16 C 13 13 12 4 7 -2 Z",
+          fill: INK, stroke: "#23384b", "stroke-width": 2.5, "stroke-linejoin": "round",
+        }));
+        hand.appendChild(el("path", {d: "M -4 5 L -3 13 M 3 5 L 3 13", fill: "none", stroke: "#b7ad98", "stroke-width": 1.8, "stroke-linecap": "round"}));
+        joint.appendChild(hand);
+      }
       foreWrap.appendChild(joint);
       root.appendChild(foreWrap);
       wrap.appendChild(root);
@@ -132,13 +158,19 @@
     const leg = (x, mirror) => {
       const wrap = el("g", {transform: `translate(${x},0)`});
       const root = el("g", {class: "joint pivot-top"});
-      root.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 106, stroke: INK, "stroke-width": 19, "stroke-linecap": "round"}));
+      root.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 106, stroke: "#23384b", "stroke-width": 29, "stroke-linecap": "round"}));
+      root.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 106, stroke: "#7f91a1", "stroke-width": 20, "stroke-linecap": "round"}));
       const shinWrap = el("g", {transform: "translate(0,106)"});
       const joint = el("g", {class: "joint pivot-elbow"});
-      joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 100, stroke: INK, "stroke-width": 17, "stroke-linecap": "round"}));
+      joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 100, stroke: "#23384b", "stroke-width": 27, "stroke-linecap": "round"}));
+      joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 100, stroke: "#7f91a1", "stroke-width": 18, "stroke-linecap": "round"}));
       const footWrap = el("g", {transform: "translate(0,100)"});
       const foot = el("g", {class: mirror > 0 ? "joint pivot-ankle-r" : "joint pivot-ankle-l"});
-      foot.appendChild(el("ellipse", {cx: mirror * 18, cy: 0, rx: 26, ry: 9, fill: INK}));
+      const shoePath = mirror > 0
+        ? "M -9 -3 Q -13 8 -2 12 L 28 12 Q 40 10 32 2 L 13 -7 L 6 -2 Z"
+        : "M 9 -3 Q 13 8 2 12 L -28 12 Q -40 10 -32 2 L -13 -7 L -6 -2 Z";
+      foot.appendChild(el("path", {d: shoePath, fill: "#23384b", stroke: INK, "stroke-width": 5, "stroke-linejoin": "round"}));
+      foot.appendChild(el("path", {d: mirror > 0 ? "M -2 8 L 28 8" : "M 2 8 L -28 8", fill: "none", stroke: ACCENT, "stroke-width": 3, "stroke-linecap": "round"}));
       footWrap.appendChild(foot);
       joint.appendChild(footWrap);
       shinWrap.appendChild(joint);
