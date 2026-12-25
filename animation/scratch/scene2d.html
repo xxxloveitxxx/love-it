@@ -385,8 +385,9 @@
       const sign = target >= actor.x ? 1 : -1;
       const shoulder = sign > 0 ? -96 : 96;
       const elbow = sign > 0 ? 34 : -34;
-      armTo(actor, "R", shoulder, elbow, at, span * 0.9);
-      armTo(actor, "L", sign > 0 ? -88 : 88, sign > 0 ? 28 : -28, at, span * 0.9);
+      // Finish the reach before the second phase folds both elbows inward.
+      armTo(actor, "R", shoulder, elbow, at, span * 0.6);
+      armTo(actor, "L", sign > 0 ? -88 : 88, sign > 0 ? 28 : -28, at, span * 0.6);
       tl.to(actor.joints.armR, {rotation: sign > 0 ? -62 : 62, duration: span * 0.42, ease: "power2.inOut"}, at + span * 0.48);
       tl.to(actor.joints.armL, {rotation: sign > 0 ? -58 : 58, duration: span * 0.42, ease: "power2.inOut"}, at + span * 0.48);
       tl.to(actor.joints.foreR, {rotation: sign > 0 ? 55 : -55, duration: span * 0.42, ease: "power2.inOut"}, at + span * 0.48);
@@ -407,7 +408,8 @@
       tl.to(actor.joints.head, {rotation: 11, duration: span / 2, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
       tl.to(actor.joints.torso, {rotation: 5, duration: span * 0.3, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
       tl.to(actor.g, {y: GROUND + 5, duration: span * 0.3, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
-      tl.to([actor.joints.armR, actor.joints.armL], {rotation: -12, duration: span * 0.3, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
+      armTo(actor, "R", -14, 16, at, span * 0.6, "sine.inOut");
+      armTo(actor, "L", 14, -16, at, span * 0.6, "sine.inOut");
     },
     shake(actor, step, at, span) {
       tl.to(actor.joints.head, {rotation: 10, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
