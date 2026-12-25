@@ -324,6 +324,11 @@ muxed — same `assemble`/`words_to_ass`/mux path as above.
 
 Model code is not trusted blindly:
 
+- each beat is planned first (`plan_shot`): CLAIM, HERO, MECHANISM, BEFORE/AFTER and three steps, staged vertically
+  for 9:16. The code prompt receives that plan and the header `// CLAIM/MECHANISM/CHANGE` is prepended, so the shot
+  has to animate a mechanism rather than decorate the frame;
+- the runtime validator samples 19 timeline positions and rejects a shot whose meshes barely move (max world-matrix
+  delta < 0.15), so camera-only moves, fades or headline swaps cannot pass as an explanation;
 - static lint rejects network calls, DOM globals, eval/timers, external URLs,
   scenes without a headline or enough meshes, and concrete subjects (truck,
   tornado, plane, ship, fire, flood) that the code never depicts. People are
@@ -335,9 +340,9 @@ Model code is not trusted blindly:
 - `node --check` rejects syntax errors before render;
 - `animation/scratch/code_scene.html` is a sandboxed shell: CSP with
   `connect-src 'none'` and no external assets, exposing `gsap`, `tl`, `stage`,
-  `svg`, `headline`, `clamp`, `dur`, `W`, `H`, `THREE`, `fitCamera`, `popIn`,
+  `svg`, `headline`, `label`, `clamp`, `dur`, `W`, `H`, `THREE`, `fitCamera`, `popIn`,
   `rand`. `fitCamera` searches azimuths, fills 46% of the 1080x1920 height (42%
-  is the validator floor), caps width at 1.55, allows a deliberate side crop for
+  is the validator floor), caps width at 1.85 (about 92% of frame width), allows a deliberate side crop for
   wide heroes, and pans the target so the hero is centred above the burned
   captions (centre y ~0.10 NDC). The shell also converts scalar `scale` tweens
   to Vector3 tweens and accepts a numeric timeline position as the second

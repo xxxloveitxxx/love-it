@@ -31,6 +31,7 @@ URL, MODEL, KEY = gen.URL, gen.MODEL, gen.KEY
 LLM_ENABLED = gen.LLM_ENABLED
 TIMEOUT = float(os.environ.get("EXPLAIN_LLM_TIMEOUT", "90"))
 MAX_TOKENS = int(os.environ.get("GEN_CODE_MAX_TOKENS", "6144"))
+PLAN_MAX_TOKENS = int(os.environ.get("GEN_PLAN_MAX_TOKENS", "500"))
 RETRIES = max(0, min(4, int(os.environ.get("EXPLAIN_LLM_RETRIES", "3"))))
 MIN_CHARS, MAX_CHARS = 150, 9000
 
@@ -60,6 +61,20 @@ SYSTEM = (
     "- Use refined PBR materials (MeshPhysicalMaterial or MeshStandardMaterial), smooth geometry, controlled roughness, "
     "soft contact shadows, a motivated key light and a contrasting rim/fill. The look should feel like a premium product "
     "render / editorial 3D diorama, not grey clay primitives.\n\n"
+    "EXPLANATION OVER DECORATION — mandatory:\n"
+    "- The shot is an argument, not a poster. Encode the claim as a physical relation between two named forces: "
+    "something that pushes, blocks, pulls, opens, grows, leaks or collapses, and something that resists it. Let one force win.\n"
+    "- A viewer must be able to state the claim from the geometry alone. Every hero mesh must play a role in that "
+    "relation; delete anything that only fills the frame. Decorative towers, floating rings, orbits, spirals and abstract "
+    "stacks are banned unless each is literally one of the forces.\n"
+    "- Stage the BEFORE state, the turning action and the AFTER state of the same mechanism; the three required state "
+    "changes are those steps, not idle motion.\n"
+    "- If the beat is abstract, name the two forces with label() using the beat's own words (at most two labels, short "
+    "noun phrases) and place them beside the geometry between y=640 and y=1150. A labelled relation beats an unlabelled "
+    "sculpture. Never repeat the headline in a label and never put a label in the headline band.\n"
+    "- The whole mechanism belongs inside subject: the pressing weight, the opposing plates, the barrier, the figure. "
+    "fitCamera only frames subject, so anything left outside is cut or left tiny.\n"
+    "- Follow the SHOT PLAN exactly: its CLAIM, MECHANISM, BEFORE and AFTER specify the geometry.\n\n"
     "PORTRAIT COMPOSITION — mandatory:\n"
     "- Design for a PHONE held vertically. The hero arrangement must be tall and compact, not a wide landscape diorama. "
     "Keep the important silhouette inside a narrow central column; stack, stagger or angle supporting elements vertically.\n"
@@ -67,6 +82,8 @@ SYSTEM = (
     "A wide subject may be shown in a tight 3/4 close-up or diagonal composition; do not solve framing by shrinking it.\n"
     "- Keep the hero in the middle safe band. Leave the top 150..360 px for the small headline and the bottom 1450..1850 px "
     "clear for burned captions. Keep the key object away from both zones.\n"
+    "- Stage the opposing forces vertically: a weight descends, a lid closes from above, a gap opens downward, a figure "
+    "is pinned between plates above and below. A wide left-right standoff cannot fill a 9:16 frame.\n"
     "- Do not include a huge floor, horizon, wide ring of posts or oversized environment that forces the camera far away. "
     "If a floor is needed, use a small plinth outside the subject group. Never put environment meshes inside subject.\n"
     "- Put every important hero mesh in a named root THREE.Group (e.g. subject). Call fitCamera(subject, 1.12) after building "
@@ -91,6 +108,88 @@ SYSTEM = (
     "XMLHttpRequest, eval, new Function, timers, requestAnimationFrame or external assets.\n"
     "- Write 55..140 lines of valid JavaScript. Return code only; no markdown or explanations."
 )
+
+PLAN_SYSTEM = (
+    "You are the storyboard artist for a vertical 3D explainer short. "
+    "Given one beat of a spoken transcript, decide what the shot must EXPLAIN, not what it should look like. "
+    "Reply with JSON only, no markdown, with exactly these keys: claim, hero, mechanism, before, after, steps, labels. "
+    "claim: the idea in 14 words or fewer. "
+    "hero: the single object or person on screen. "
+    "mechanism: the physical relation that makes the claim legible, naming what pushes, blocks, opens, grows, leaks or collapses. "
+    "before and after: the visible start and end states of that same mechanism. "
+    "steps: exactly three ordered actions that turn before into after. "
+    "labels: up to two short labels for the opposing forces, taken from the beat words, or []."
+    " Stage the mechanism vertically for a 9:16 frame: forces press down or lift up, a gap opens along the "
+    "vertical axis, a figure is pinned between plates above and below. Never a wide left-right standoff."
+)
+
+
+def _parse_plan(text: str) -> dict | None:
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        data = json.loads(text[start:end + 1])
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(data, dict):
+        return None
+    plan = {}
+    for key in ("claim", "hero", "mechanism", "before", "after"):
+        value = str(data.get(key) or "").strip()
+        if not value:
+            return None
+        plan[key] = value[:220]
+    steps = data.get("steps")
+    if isinstance(steps, str):
+        steps = [steps]
+    steps = [str(step).strip()[:120] for step in (steps or []) if str(step).strip()][:3]
+    if not steps:
+        return None
+    while len(steps) < 3:
+        steps.append("")
+    plan["steps"] = steps
+    labels = data.get("labels")
+    if isinstance(labels, str):
+        labels = [labels]
+    plan["labels"] = [str(label).strip()[:28] for label in (labels or []) if str(label).strip()][:2]
+    return plan
+
+
+def plan_shot(beat: dict, adjacent_text: str = "") -> dict | None:
+    if not (LLM_ENABLED and KEY):
+        return None
+    messages = [
+        {"role": "system", "content": PLAN_SYSTEM},
+        {"role": "user", "content": f"BEAT TEXT: {beat.get('text', '')!r}\n"
+                                    f"CONTEXT: {adjacent_text!r}\nReturn the JSON plan."},
+    ]
+    for _ in range(2):
+        try:
+            content, _ = _post(messages, PLAN_MAX_TOKENS)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (408, 425, 429) and exc.code < 500:
+                return None
+            content = None
+        except Exception:  # noqa: BLE001
+            content = None
+        plan = _parse_plan(content or "")
+        if plan:
+            return plan
+    return None
+
+
+def plan_brief(plan: dict) -> str:
+    steps = " / ".join(f"{i + 1}) {step}" for i, step in enumerate(plan["steps"]) if step)
+    labels = ", ".join(plan.get("labels") or []) or "(none)"
+    return (f"CLAIM: {plan['claim']}\nHERO: {plan['hero']}\nMECHANISM: {plan['mechanism']}\n"
+            f"BEFORE: {plan['before']}\nAFTER: {plan['after']}\nSTEPS: {steps}\nLABELS: {labels}")
+
+
+def plan_header(plan: dict) -> str:
+    return (f"// CLAIM: {plan['claim']}\n// MECHANISM: {plan['mechanism']}\n"
+            f"// CHANGE: {plan['before']} -> {plan['after']}\n")
+
 
 FORBIDDEN = [
     (r"\bfetch\s*\(", "fetch"),
@@ -332,11 +431,42 @@ const { chromium } = require('playwright');
     if (timeline) { timeline.progress(0.5); timeline.progress(1); timeline.progress(0); }
     let meshes = 0;
     if (window.__scene3d) window.__scene3d.traverse(o => { if (o.isMesh) meshes++; });
+    const motion = (() => {
+      if (!timeline || !window.__scene3d) return 0;
+      const snap = () => {
+        window.__scene3d.updateMatrixWorld(true);
+        const out = [];
+        window.__scene3d.traverse(o => {
+          if (o.isMesh) out.push([o, o.matrixWorld.elements.slice(), o.visible]);
+        });
+        return out;
+      };
+      timeline.progress(0, true);
+      const before = snap();
+      let max = 0;
+      for (let step = 1; step < 20; step++) {
+        const at = step / 20;
+        timeline.progress(at, true);
+        window.__scene3d.updateMatrixWorld(true);
+        for (const [o, m, v] of before) {
+          if (o.visible !== v) max = Math.max(max, 1.2);
+          const now = o.matrixWorld.elements;
+          for (let i = 0; i < 16; i++) {
+            const delta = Math.abs(now[i] - m[i]);
+            if (Number.isFinite(delta)) max = Math.max(max, delta);
+          }
+        }
+        if (max >= 0.15) break;
+      }
+      timeline.progress(0, true);
+      return max;
+    })();
     return {
       sceneError: window.__sceneError || null,
       cameraFitted: !!window.__cameraFitted,
       timelineDuration: timeline ? timeline.duration() : 0,
       meshes,
+      motion,
       renderCount: window.__renderCount || 0,
       canvasWidth: document.querySelector('#scene3d')?.width || 0,
       cameraMetrics: window.__cameraFitMetrics || null
@@ -353,7 +483,7 @@ const { chromium } = require('playwright');
         '. Rotate the subject so its long axis is vertical (subject.rotation.z = Math.PI / 2), ' +
         'stack its parts vertically, or make the hero taller before calling fitCamera(subject, 1.12).');
     }
-    if (cm.width > 1.55) {
+    if (cm.width > 1.95) {
       errors.push('portrait hero is too wide: projected width is ' +
         Math.round(cm.width * 100) + '% of frame; rotate the subject so its long axis is vertical ' +
         'or reduce its side-to-side spread');
@@ -366,6 +496,11 @@ const { chromium } = require('playwright');
   if (state.meshes < 5) {
     errors.push('rendered Three.js scene contains only ' + state.meshes +
       ' meshes; fitCamera must attach the subject group and the scene must contain at least five visible meshes');
+  }
+  if (state.motion < 0.15) {
+    errors.push('the shot barely changes over ' + state.timelineDuration.toFixed(1) + 's (max mesh motion ' +
+      state.motion.toFixed(2) + ' world units): animate the subject through the plan BEFORE -> AFTER states; ' +
+      'camera moves, fades or headline swaps alone are not an explanation');
   }
   if (state.sceneError || errors.length || !state.cameraFitted || state.timelineDuration <= 0 ||
       state.meshes < 5 || state.renderCount < 1 || state.canvasWidth !== 1080) {
@@ -399,14 +534,20 @@ const { chromium } = require('playwright');
     return None
 
 
-def ask_code(beat: dict, bg: str, accent: str, adjacent_text: str = "") -> str | None:
+def ask_code(beat: dict, bg: str, accent: str, adjacent_text: str = "",
+             plan: dict | None = None) -> str | None:
     if not (LLM_ENABLED and KEY):
         return None
     wire = {"bg": bg, "accent": accent, "duration": round(float(beat["end"]) - float(beat["start"]), 2)}
+    plan_text = ""
+    if plan:
+        plan_text = ("SHOT PLAN — the geometry must implement this, not decorate it:\n"
+                     f"{plan_brief(plan)}\n"
+                     "Every hero mesh must serve the MECHANISM, and the BEFORE/AFTER states must both be visible.\n")
     messages = [
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": f"BEAT TEXT: {beat['text']!r}\nDURATION: {wire['duration']}s\n"
-                                    f"Palette: bg {wire['bg']}, accent {wire['accent']}\n"
+                                    f"Palette: bg {wire['bg']}, accent {wire['accent']}\n{plan_text}"
                                     f"FULL SHORT STORY + IMMEDIATE CONTEXT (use for continuity): {adjacent_text!r}\n"
                                     "Make this shot one moment in the same visual world as the other beats. "
                                     "Use the shared palette and a tall portrait composition. Design a clear action, "
@@ -425,6 +566,8 @@ def ask_code(beat: dict, bg: str, accent: str, adjacent_text: str = "") -> str |
             print(f"gen-code: LLM request failed ({exc})", file=sys.stderr)
             content, finish = None, ""
         code = normalize_three_code(extract_code(content or ""))
+        if code and plan and not code.lstrip().startswith("// CLAIM:"):
+            code = plan_header(plan) + code
         errs = lint(code, beat.get("text", ""), adjacent_text) if code else [f"empty reply (finish_reason={finish or '?'})"]
         if not errs:
             err = syntax_error(code)
@@ -441,9 +584,11 @@ def ask_code(beat: dict, bg: str, accent: str, adjacent_text: str = "") -> str |
         messages = messages + [
             {"role": "assistant", "content": code[:4000] or "(empty)"},
             {"role": "user", "content": f"That code was rejected: {feedback}\n"
-                                        "Return corrected JavaScript only. Keep the actual 3D subject meshes, call fitCamera(subject), "
-                                        "animate Three.js vectors with x/y/z, use popIn(mesh, at) for entrances, "
-                                        "and preserve the transcript-grounded visual metaphor."},
+                                        "Return corrected JavaScript only. Keep the SHOT PLAN's mechanism and its "
+                                        "BEFORE/AFTER states visible, keep the actual 3D subject meshes, call "
+                                        "fitCamera(subject), animate Three.js vectors with x/y/z, use "
+                                        "popIn(mesh, at) for entrances, and preserve the transcript-grounded "
+                                        "visual metaphor."},
         ]
         time.sleep(min(1.5 * (attempt + 1), 4.0))
     return None
@@ -460,14 +605,22 @@ def generate_codes(beats: list[dict], hints: list[dict] | None = None,
         str(b.get("text", "")).strip() for b in beats
         if str(b.get("text", "")).strip()
     )
+    world = ""
     for i, beat in enumerate(beats):
         neighbours = " | ".join(
             str(b.get("text", "")) for j, b in enumerate(beats)
             if abs(j - i) <= 1 and str(b.get("text", "")).strip()
         )
         context = f"WHOLE SHORT: {full_story}\nCURRENT NEIGHBOURS: {neighbours}"
+        plan_context = context
+        if world:
+            plan_context += (f"\nSHARED WORLD SO FAR: {world}\n"
+                             "Evolve this same hero and mechanism language instead of swapping in a new subject.")
+        plan = plan_shot(beat, plan_context)
+        if plan and not world:
+            world = f"{plan['hero']}; {plan['mechanism']}"
         # One film palette for all beats; visual continuity matters more than per-beat colour hints.
-        codes.append(ask_code(beat, "#0d1724", "#f3c56b", context))
+        codes.append(ask_code(beat, "#0d1724", "#f3c56b", context, plan=plan))
     used = sum(c is not None for c in codes)
     if used == n:
         return codes, "code"

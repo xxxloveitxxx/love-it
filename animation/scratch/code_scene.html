@@ -132,8 +132,20 @@ import * as THREE from "./vendor/three/three.module.js";
     });
     return node;
   };
+  let labelSlot = 0, lastLabel = null;
   const label = (text, x, y, opts = {}) => {
-    const node = svg("text", {x:clamp(x,60,1020), y:clamp(y,180,1120),
+    if (x && typeof x === "object") { opts = x; x = undefined; y = undefined; }
+    let lx = Number.isFinite(x) ? x : W / 2;
+    let ly = Number.isFinite(y) ? y : 1010 + (labelSlot % 2) * 48;
+    if (lastLabel && Math.abs(ly - lastLabel[1]) < 44 && Math.abs(lx - lastLabel[0]) < 420) {
+      ly = lastLabel[1] + 48;
+    }
+    const half = Math.min(300, Math.max(70, String(text).length * 9));
+    lx = clamp(lx, half + 50, W - half - 50);
+    ly = clamp(ly, 640, 1150);
+    lastLabel = [lx, ly];
+    labelSlot += 1;
+    const node = svg("text", {x:lx, y:ly,
       "text-anchor":opts.anchor || "middle", "dominant-baseline":"middle",
       fill:cssColor(opts.color,"#dbe7ff"), "font-size":clamp(opts.size || 34,22,56),
       "font-weight":opts.weight || 600, "font-family":"Inter"});
@@ -224,7 +236,7 @@ import * as THREE from "./vendor/three/three.module.js";
 
     // Portrait first: a wide subject looks flat from the default angle, so try
     // several azimuths and keep the one that can fill the most frame height.
-    const targetHeight = 0.46, maxWidth = 1.5, maxHeight = 0.88;
+    const targetHeight = 0.46, maxWidth = 1.85, maxHeight = 0.88;
     const zoomFor = (p) => Math.min(
       targetHeight / Math.max(0.0001, p.height),
       maxWidth / Math.max(0.0001, p.width),

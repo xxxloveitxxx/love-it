@@ -261,6 +261,46 @@ class CodeSceneTests(unittest.TestCase):
         )
         self.assertIsNone(gen_code.runtime_error(empty_target, "#000000", 3.0))
 
+    def test_runtime_validator_accepts_object_style_label_arguments(self):
+        labels = self.GOOD + (' label("outside voices", {y: 180});'
+                              ' label("certainty", 540, 180);')
+        self.assertIsNone(gen_code.runtime_error(labels, "#000000", 3.0))
+
+    def test_runtime_validator_rejects_a_camera_only_shot(self):
+        static = (
+            "const subject = new THREE.Group();\n"
+            "for (let i = 0; i < 6; i++) {\n"
+            "  const mesh = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.6, 2.1), "
+            "new THREE.MeshStandardMaterial({color:0xf3c56b}));\n"
+            "  mesh.position.y = -1.5 + i * 0.6; subject.add(mesh);\n"
+            "}\n"
+            "scene.add(subject); fitCamera(subject, 1.12);\n"
+            "tl.to(camera.position,{x:1.5,duration:dur*0.5},0);\n"
+            "tl.to(camera.position,{y:0.4,duration:dur*0.4},dur*0.5);\n"
+            "tl.to(camera.position,{z:6.5,duration:dur*0.3},dur*0.7);\n"
+        )
+        err = gen_code.runtime_error(static, "#000000", 3.0)
+        self.assertIn("barely changes", err or "")
+
+    def test_parse_plan_reads_json_even_with_a_fence(self):
+        fenced = ('```json\n{"claim":"doubt shrinks resolve","hero":"a shrinking column",'
+                  '"mechanism":"weight presses the column shorter","before":"full height",'
+                  '"after":"half height","steps":["weight lands","column bends","column shortens"],'
+                  '"labels":["doubt","resolve"]}\n```')
+        plan = gen_code._parse_plan(fenced)
+        self.assertEqual(plan["claim"], "doubt shrinks resolve")
+        self.assertEqual(len(plan["steps"]), 3)
+        self.assertEqual(plan["labels"], ["doubt", "resolve"])
+
+    def test_plan_brief_and_header_carry_the_mechanism(self):
+        plan = {"claim": "c", "hero": "h", "mechanism": "m", "before": "b", "after": "a",
+                "steps": ["1", "2", "3"], "labels": []}
+        self.assertIn("MECHANISM: m", gen_code.plan_brief(plan))
+        self.assertIn("BEFORE: b", gen_code.plan_brief(plan))
+        header = gen_code.plan_header(plan)
+        self.assertTrue(header.startswith("// CLAIM: c"))
+        self.assertIn("// CHANGE: b -> a", header)
+
     def test_normalize_three_code_moves_timeline_position_last(self):
         fixed = gen_code.normalize_three_code("tl.to(mesh, 0.5, {y:1,duration:0.4});")
         self.assertIn("tl.to(mesh, {y:1,duration:0.4}, 0.5);", fixed)
