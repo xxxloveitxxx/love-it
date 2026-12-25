@@ -31,7 +31,7 @@ URL, MODEL, KEY = gen.URL, gen.MODEL, gen.KEY
 LLM_ENABLED = gen.LLM_ENABLED
 TIMEOUT = float(os.environ.get("EXPLAIN_LLM_TIMEOUT", "90"))
 MAX_TOKENS = int(os.environ.get("GEN_CODE_MAX_TOKENS", "4096"))
-RETRIES = max(0, min(2, int(os.environ.get("EXPLAIN_LLM_RETRIES", "1"))))
+RETRIES = max(0, min(3, int(os.environ.get("EXPLAIN_LLM_RETRIES", "2"))))
 MIN_CHARS, MAX_CHARS = 150, 9000
 
 SYSTEM = (
