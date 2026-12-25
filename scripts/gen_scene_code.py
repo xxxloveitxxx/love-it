@@ -56,8 +56,8 @@ SYSTEM = (
     "- No low-poly game look, no stick people made from a sphere and cylinders, no tiny figures lost in a huge room, "
     "no flat wall filling the background, and no empty black void. Avoid primitive-only human or hero models.\n"
     "- Model recognizable silhouettes with purposeful components: layered/beveled forms, curved surfaces, seams, joints, "
-    "page edges, strings, handles, spokes or other details that identify the subject. Use 6 or more purposeful Mesh objects, "
-    "but do not add detail that does not help recognition.\n"
+    "page edges, strings, handles, spokes or other details that identify the subject. Use at least three purposeful "
+    "Mesh objects (one clean form can be a force), but do not add detail that does not help recognition.\n"
     "- Use refined PBR materials (MeshPhysicalMaterial or MeshStandardMaterial), smooth geometry, controlled roughness, "
     "soft contact shadows, a motivated key light and a contrasting rim/fill. The look should feel like a premium product "
     "render / editorial 3D diorama, not grey clay primitives.\n\n"
@@ -233,8 +233,8 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
     if three_objects < 6:
         errs.append(f"scene needs at least 6 purposeful THREE.js objects/geometries/materials (got {three_objects})")
     mesh_count = len(re.findall(r"new\s+THREE\.Mesh\s*\(", code))
-    if mesh_count < 5:
-        errs.append(f"scene needs at least 5 visible subject meshes (got {mesh_count})")
+    if mesh_count < 3:
+        errs.append(f"scene needs at least 3 visible subject meshes (got {mesh_count})")
     # Count both tl.to(...) and chained .to(...) calls.
     tween_count = len(re.findall(r"(?:tl|gsap)\s*\.\s*(?:to|from|fromTo)\s*\(|\)\s*\.\s*(?:to|from|fromTo)\s*\(", code))
     if tween_count < 3:
@@ -493,17 +493,17 @@ const { chromium } = require('playwright');
         'instead of placing it far to one side');
     }
   }
-  if (state.meshes < 5) {
+  if (state.meshes < 3) {
     errors.push('rendered Three.js scene contains only ' + state.meshes +
-      ' meshes; fitCamera must attach the subject group and the scene must contain at least five visible meshes');
+      ' meshes; fitCamera must attach the subject group and the scene must contain at least three visible meshes');
   }
   if (state.motion < 0.15) {
     errors.push('the shot barely changes over ' + state.timelineDuration.toFixed(1) + 's (max mesh motion ' +
       state.motion.toFixed(2) + ' world units): animate the subject through the plan BEFORE -> AFTER states; ' +
-      'camera moves, fades or headline swaps alone are not an explanation');
+      'tweening the camera, headline or opacity alone is not an explanation; move, rotate or scale the hero meshes on tl');
   }
   if (state.sceneError || errors.length || !state.cameraFitted || state.timelineDuration <= 0 ||
-      state.meshes < 5 || state.renderCount < 1 || state.canvasWidth !== 1080) {
+      state.meshes < 3 || state.renderCount < 1 || state.canvasWidth !== 1080) {
     console.error(JSON.stringify({state, errors}));
     process.exit(2);
   }
