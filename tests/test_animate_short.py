@@ -8,8 +8,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "animation" / "scratch"))
 import gen_scene_specs as gen  # noqa: E402
+import gen_scene_code as gen_code  # noqa: E402
 import animate_short as short  # noqa: E402
+import build_code  # noqa: E402
 
 WORDS = json.loads((ROOT / "tests" / "fixtures" / "anim_nim_words.json").read_text())
 
@@ -101,6 +104,50 @@ class DryRunTests(unittest.TestCase):
         self.assertEqual(plan["planner"], "rules")
         for beat in plan["beats"]:
             self.assertEqual(gen.validate(beat["spec"]), [])
+
+
+class CodeSceneTests(unittest.TestCase):
+    GOOD = (
+        "const bg = svg('rect',{x:0,y:0,width:W,height:H,fill:'#000'});\n"
+        "const ring = svg('circle',{cx:W/2,cy:400,r:120,fill:'none',stroke:'#fff'});\n"
+        "const dot = svg('circle',{cx:W/2,cy:400,r:10,fill:'#fff'});\n"
+        "const h = headline(['hello','world'],{y:760,size:96});\n"
+        "tl.to(ring,{duration:dur,attr:{'r':300},ease:'power2.out'});\n"
+        "tl.from(h,{duration:0.6,opacity:0,y:40,ease:'back.out(1.7)'});\n"
+    )
+
+    def test_extract_code_from_fence(self):
+        self.assertEqual(gen_code.extract_code("here\n```js\nconst a = 1;\n```\n").strip(), "const a = 1;")
+
+    def test_lint_accepts_a_real_scene(self):
+        self.assertEqual(gen_code.lint(self.GOOD), [])
+
+    def test_lint_rejects_network_and_thin_scenes(self):
+        errs = gen_code.lint("const x = svg('circle',{}); fetch('/steal');")
+        self.assertTrue(any("fetch" in e for e in errs))
+        self.assertTrue(any("three" in e for e in errs))
+        self.assertTrue(gen_code.lint("tl.to(stage,{duration:1});"))
+
+    def test_generate_codes_without_key_is_rules(self):
+        old_key, old_enabled = gen_code.KEY, gen_code.LLM_ENABLED
+        gen_code.KEY, gen_code.LLM_ENABLED = "", True
+        try:
+            codes, planner = gen_code.generate_codes([{"start": 0, "end": 4, "text": "x"}])
+        finally:
+            gen_code.KEY, gen_code.LLM_ENABLED = old_key, old_enabled
+        self.assertEqual(planner, "rules")
+        self.assertEqual(codes, [None])
+
+    def test_normalize_code_fixes_camelcase_svg_attrs(self):
+        out = build_code.normalize_code("svg('circle',{strokeWidth:4,strokeDashoffset:880,fontSize:40})")
+        self.assertIn("'stroke-width':4", out)
+        self.assertIn("'stroke-dashoffset':880", out)
+        self.assertIn("'font-size':40", out)
+
+    def test_fallback_text_is_from_the_spec(self):
+        spec = gen.fallback_spec("complex tasks felt", 3.0, 0)
+        text = short.fallback_text(spec)
+        self.assertIn("complex tasks", text)
 
 
 if __name__ == "__main__":

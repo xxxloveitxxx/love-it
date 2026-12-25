@@ -22,6 +22,7 @@ ROOT = SCRIPTS.parent
 sys.path.insert(0, str(SCRIPTS))
 import anim_skills as anim  # noqa: E402
 import animate_episode as episode  # noqa: E402
+import gen_scene_code  # noqa: E402
 import gen_scene_specs as gen  # noqa: E402
 
 SCRATCH = ROOT / "animation" / "scratch"
@@ -56,6 +57,29 @@ def render_spec(spec: dict, out_path: Path, work: Path) -> Path:
     return out_path
 
 
+def fallback_text(spec: dict) -> str:
+    lines: list[str] = []
+    for element in spec.get("elements", []):
+        if element.get("type") == "text":
+            text = element.get("text")
+            lines.extend(text if isinstance(text, list) else [str(text)])
+    return "\n".join(line for line in lines if str(line).strip())[:120]
+
+
+def render_code(code: str, spec: dict, out_path: Path, work: Path) -> Path:
+    bg = spec.get("bg") if isinstance(spec.get("bg"), str) else "#0a0a0f"
+    spec_path = out_path.with_suffix(".code.json")
+    spec_path.write_text(json.dumps({
+        "duration": round(float(spec["duration"]), 3), "code": code,
+        "fallback_text": fallback_text(spec), "fallback_bg": bg,
+        "out": str(out_path.resolve()),
+    }, indent=2), encoding="utf-8")
+    subprocess.run([sys.executable, str(SCRATCH / "build_code.py"), str(spec_path)], check=True, cwd=str(work))
+    if not out_path.is_file():
+        raise SystemExit(f"code render produced no output: {out_path}")
+    return out_path
+
+
 def run(args: argparse.Namespace) -> int:
     pick = json.loads(Path(args.pick).read_text(encoding="utf-8"))
     start, end = float(pick["start"]), float(pick["end"])
@@ -69,7 +93,15 @@ def run(args: argparse.Namespace) -> int:
         raise SystemExit("no transcript words inside the picked window")
 
     beats = gen.split_beats(windowed, 0.0, duration, max_beat=args.beat_seconds)
-    specs, planner = gen.generate_specs(beats, use_llm=not args.no_llm)
+    use_llm = not args.no_llm and not args.dry_run
+    codes: list[str | None] = [None] * len(beats)
+    if getattr(args, "mode", "code") == "code":
+        specs, _ = gen.generate_specs(beats, use_llm=False)
+        hints = [{"bg": s["bg"] if isinstance(s.get("bg"), str) else "#0a0a0f",
+                  "accent": s.get("accent", "#ffd400")} for s in specs]
+        codes, planner = gen_scene_code.generate_codes(beats, hints, use_llm=use_llm)
+    else:
+        specs, planner = gen.generate_specs(beats, use_llm=use_llm)
 
     work = Path(args.work_dir).resolve()
     scenes = work / "scenes"
@@ -79,12 +111,17 @@ def run(args: argparse.Namespace) -> int:
     plan = []
     for i, (beat, spec) in enumerate(zip(beats, specs)):
         out_path = scenes / f"beat_{i:03d}.mp4"
-        entry = {"index": i, "start": beat["start"], "end": beat["end"],
-                 "text": beat["text"], "spec": spec, "mp4": None}
+        code = codes[i] if i < len(codes) else None
+        entry = {"index": i, "start": beat["start"], "end": beat["end"], "text": beat["text"],
+                 "renderer": "code" if code else "spec", "spec": spec, "mp4": None}
+        if code:
+            entry["code"] = code
         if not args.dry_run:
-            entry["mp4"] = str(render_spec(spec, out_path, work))
+            entry["mp4"] = str(render_code(code, spec, out_path, work) if code
+                               else render_spec(spec, out_path, work))
         plan.append(entry)
-        print(f"  {beat['start']:6.1f}-{beat['end']:6.1f}  {beat['text'][:44]!r}", file=sys.stderr)
+        print(f"  {beat['start']:6.1f}-{beat['end']:6.1f}  [{entry['renderer']}]  {beat['text'][:40]!r}",
+              file=sys.stderr)
 
     (work / "short_plan.json").write_text(
         json.dumps({"start": start, "end": end, "duration": duration, "planner": planner,
@@ -113,6 +150,8 @@ def main() -> int:
     ap.add_argument("--out", default="short_animated.mp4")
     ap.add_argument("--work-dir", default="anim_short")
     ap.add_argument("--beat-seconds", type=float, default=4.5)
+    ap.add_argument("--mode", choices=("code", "spec"), default="code",
+                    help="code = NIM-authored GSAP scene per beat (default); spec = fixed element vocabulary")
     ap.add_argument("--no-llm", action="store_true", help="use the deterministic fallback only")
     ap.add_argument("--dry-run", action="store_true")
     return run(ap.parse_args())

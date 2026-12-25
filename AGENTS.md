@@ -314,28 +314,40 @@ python3 scripts/animate_short.py --pick pick.json --words words.full.json \
     --audio source.mp4 --out short.mp4
 ```
 
-`scripts/animate_short.py` windows the transcript to the picked clip, splits it
-into ~4.5 s beats, and asks NVIDIA NIM (`scripts/gen_scene_specs.py`) to write a
-**scene spec per beat**: background, accent, and elements (text/rect/circle/line)
-with coordinates, timing and motion. A deterministic, transcript-grounded spec is
-used when the model is absent or returns something invalid, so the step never
-fails on the model. `animation/scratch/runtime.html` draws any spec (SVG + a
-single GSAP timeline registered as `window.__timelines["main"]`, which HyperFrames
-needs to seek it deterministically); `animation/scratch/build.py` renders it.
-Then the beats are stitched to the clip, the word-synced captions are burned and
-the narration is muxed — same `assemble`/`words_to_ass`/mux path as above.
+`scripts/animate_short.py` windows the transcript to the picked clip and splits
+it into ~4.5 s beats. By default (`--mode code`) `scripts/gen_scene_code.py`
+asks NVIDIA NIM for a **self-contained GSAP/SVG scene per beat** — a short
+key-phrase headline plus graphics that move (path draws, spring-ins, camera
+push), authored for that beat; there is no template and no fixed vocabulary.
+`animation/scratch/build_code.py` renders each scene, then the beats are
+stitched to the clip, the word-synced captions are burned and the narration is
+muxed — same `assemble`/`words_to_ass`/mux path as above.
 
-- Nothing is invented: the fallback only types words from the beat, and the
-  prompt forbids facts/names/numbers that are not in the beat.
-- The spec is data, not arbitrary code — validated in `build.py` (types, bounds,
-  text length) before render, and per-beat fallback on invalid model output.
-- Keep generated text above y=1300: captions are burned across the lower third.
-- ~9 s per 2D scene; a 30 s short is ~7 beats.
+Model code is not trusted blindly:
+
+- static lint rejects network calls, DOM globals, eval/timers, external URLs and
+  scenes without a headline or enough elements;
+- `node --check` rejects syntax errors before render;
+- `animation/scratch/code_scene.html` is a sandboxed shell: CSP with
+  `connect-src 'none'` and no external assets, and only `gsap`, `tl`, `stage`,
+  `svg`, `headline`, `label`, `clamp`, `dur`, `W`, `H` in scope. It clamps text
+  above y=1000, fits it inside x 80..1000, fixes camelCase SVG attribute names,
+  and draws a plain fallback card if the code throws;
+- a beat whose code is rejected or fails falls back to the deterministic spec
+  (`--mode spec`, `scripts/gen_scene_specs.py` + `animation/scratch/runtime.html`,
+  a fixed element vocabulary), so the step never fails on the model. The plan
+  records `renderer` per beat and the planner reports `code(used/total)`.
+
+- Nothing is invented: the prompts and the fallback only use words from the beat.
+- Keep generated text above y=1000: captions are burned across the lower third.
+- ~9 s per scene; a 30 s short is ~7 beats.
 
 CI: `.github/workflows/animate-short.yml` (dispatch + push on these files). It
 runs the unit gate, prepares words/audio (fixture by default, or `source_url` +
 faster-whisper), runs `pick_moment.py`, then `animate_short.py` with NIM when the
-key is present, and uploads `animated-short` (mp4 + pick + plan + captions).
+key is present (dispatch input `mode` = code/spec, `allow_llm` to disable the
+model), and uploads `animated-short` (mp4 + pick + plan + captions).
 
 `tests/test_animate_short.py` covers beat bounds/coverage, schema validation,
-grounding (no invented words/numbers) and a dry run of the full orchestrator.
+grounding (no invented words/numbers), the code-scene lint/syntax guards and a
+dry run of the full orchestrator.

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- no network, no external assets: model-authored code can only draw with the DOM -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data: file:; img-src 'self' data:; connect-src 'none'">
+<title>generated scene</title>
+<style>
+  html, body { margin: 0; background: #0a0a0f; overflow: hidden; }
+  #root { width: 1080px; height: 1920px; position: relative; overflow: hidden; background: #0a0a0f; }
+  svg { display: block; width: 1080px; height: 1920px; }
+  @font-face { font-family: Inter; font-weight: 400; src: url(fonts/inter-500-normal.woff2) format("woff2"); }
+  @font-face { font-family: Inter; font-weight: 600; src: url(fonts/inter-600-normal.woff2) format("woff2"); }
+  @font-face { font-family: Inter; font-weight: 800; src: url(fonts/inter-700-normal.woff2) format("woff2"); }
+  text { font-family: Inter, "Helvetica Neue", Arial, sans-serif; }
+</style>
+<script src="vendor/gsap.min.js"></script>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-duration="__DURATION__" data-fps="30" data-width="1080" data-height="1920">
+  <svg id="stage" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg"></svg>
+</div>
+<script>
+(() => {
+  const W = 1080, H = 1920, DUR = __DURATION__, dur = DUR;
+  const stage = document.getElementById("stage");
+  const NS = "http://www.w3.org/2000/svg";
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const ATTR_FIX = {
+    strokeWidth: "stroke-width", strokeDasharray: "stroke-dasharray", strokeDashoffset: "stroke-dashoffset",
+    strokeLinecap: "stroke-linecap", strokeLinejoin: "stroke-linejoin", strokeOpacity: "stroke-opacity",
+    fillOpacity: "fill-opacity", textAnchor: "text-anchor", fontSize: "font-size",
+    fontWeight: "font-weight", fontFamily: "font-family", dominantBaseline: "dominant-baseline",
+  };
+  const svg = (tag, attrs, parent) => {
+    const node = document.createElementNS(NS, tag);
+    if (attrs) for (const key in attrs) node.setAttribute(ATTR_FIX[key] || key, attrs[key]);
+    (parent || stage).appendChild(node);
+    return node;
+  };
+  // layout helpers: text is always centred, stacked and fitted by the shell
+  const headline = (lines, opts = {}) => {
+    const arr = (Array.isArray(lines) ? lines : [lines]).map((l) => String(l)).filter((l) => l.trim()).slice(0, 3);
+    const size = opts.size || 96, x = opts.x === undefined ? W / 2 : opts.x, y = opts.y === undefined ? 760 : opts.y;
+    const t = svg("text", { x, y, "text-anchor": "middle", "dominant-baseline": "middle",
+      fill: opts.color || "#ffffff", "font-size": size, "font-weight": opts.weight || 800, "font-family": "Inter" });
+    const lh = size * 1.1, y0 = y - ((arr.length - 1) * lh) / 2;
+    arr.forEach((line, i) => {
+      const span = document.createElementNS(NS, "tspan");
+      span.setAttribute("x", x); span.setAttribute("y", y0 + i * lh); span.textContent = line;
+      t.appendChild(span);
+    });
+    return t;
+  };
+  const label = (text, x, y, opts = {}) => {
+    const t = svg("text", { x, y, "text-anchor": opts.anchor || "middle", "dominant-baseline": "middle",
+      fill: opts.color || "#a1a1aa", "font-size": opts.size || 34, "font-weight": opts.weight || 600, "font-family": "Inter" });
+    t.textContent = String(text);
+    return t;
+  };
+  const tl = gsap.timeline({ paused: true });
+  let failed = null;
+  try {
+__CODE__
+  } catch (err) {
+    failed = String((err && err.stack) || err);
+    console.error("scene code failed:", failed);
+  }
+  if (failed) {
+    tl.clear();
+    svg("rect", { x: 0, y: 0, width: W, height: H, fill: __FALLBACK_BG__ });
+    const lines = String(__FALLBACK_TEXT__).split("\n").filter((l) => l.trim()).slice(0, 3);
+    const t = svg("text", { x: W / 2, y: 740, "text-anchor": "middle", "dominant-baseline": "middle",
+                            fill: "#ffffff", "font-size": 84, "font-weight": 800 });
+    lines.forEach((line, i) => {
+      const span = document.createElementNS(NS, "tspan");
+      span.setAttribute("x", W / 2);
+      span.setAttribute("y", 740 + i * 102);
+      span.textContent = line;
+      t.appendChild(span);
+    });
+    tl.to(t, { opacity: 1, duration: 0.35 }, 0);
+  }
+  // burned captions own the lower third; keep generated text above y=1000, inside x 80..1000,
+  // and shrink anything too wide to fit (the model does not know the real glyph widths)
+  stage.querySelectorAll("text").forEach((node) => {
+    const clampY = (el) => {
+      const y = parseFloat(el.getAttribute("y"));
+      if (Number.isFinite(y) && y > 1000) el.setAttribute("y", 1000);
+    };
+    clampY(node);
+    const spans = Array.from(node.querySelectorAll("tspan"));
+    spans.forEach(clampY);
+    const lines = spans.length ? spans.map((s) => s.textContent || "") : [node.textContent || ""];
+    const longest = Math.max(1, ...lines.map((line) => String(line).length));
+    let size = parseFloat(node.getAttribute("font-size") || "0");
+    if (!Number.isFinite(size) || size <= 0) size = 64;
+    const maxW = W - 160;
+    if (longest * size * 0.56 > maxW) {
+      size = Math.max(24, Math.floor(maxW / (longest * 0.56)));
+      node.setAttribute("font-size", size);
+    }
+    const width = Math.min(maxW, longest * size * 0.56);
+    const anchor = node.getAttribute("text-anchor") || "start";
+    const leftSpan = anchor === "middle" ? width / 2 : anchor === "end" ? width : 0;
+    const x = parseFloat(node.getAttribute("x") || String(W / 2));
+    const nx = clamp(x, 80 + leftSpan, W - 80 - (width - leftSpan));
+    node.setAttribute("x", nx);
+    spans.forEach((s) => s.setAttribute("x", nx));
+  });
+  const end = tl.duration();
+  if (end < DUR) tl.to({}, { duration: DUR - end }, end);
+  window.__timelines = window.__timelines || {};
+  window.__timelines["main"] = tl;
+})();
+</script>
+</body>
+</html>

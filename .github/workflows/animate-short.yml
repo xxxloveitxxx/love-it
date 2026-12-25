@@ -1,9 +1,11 @@
 name: Animate the picked short
 
 # Runs after the short picker: scripts/pick_moment.py chooses the clip, then the
-# animation is generated from scratch for that clip (one NVIDIA NIM-authored
-# scene per beat, drawn by the /scratch runtime), stitched with the word-synced
-# captions and the narration. No topical templates.
+# animation is generated from scratch for that clip: one NVIDIA NIM-authored
+# GSAP/SVG scene per beat (scripts/gen_scene_code.py, rendered by
+# animation/scratch/build_code.py), stitched with the word-synced captions and
+# the narration. No topical templates. --mode spec falls back to the fixed
+# element vocabulary if code generation is not wanted.
 
 on:
   workflow_dispatch:
@@ -17,14 +19,20 @@ on:
       beat_seconds:
         description: "Seconds per generated scene"
         default: "4.5"
+      mode:
+        description: "code = NIM-written GSAP scene per beat; spec = fixed vocabulary"
+        type: choice
+        options: [code, spec]
+        default: code
       allow_llm:
         description: "Let NVIDIA NIM author the scenes (else deterministic)"
         type: boolean
         default: true
   push:
-    branches: [idea]
+    branches: [idea, main]
     paths:
       - "scripts/animate_short.py"
+      - "scripts/gen_scene_code.py"
       - "scripts/gen_scene_specs.py"
       - "scripts/pick_moment.py"
       - "animation/scratch/**"
@@ -127,15 +135,16 @@ jobs:
         env:
           BEAT: ${{ inputs.beat_seconds }}
           LLM: ${{ inputs.allow_llm }}
+          MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
-          BEAT="${BEAT:-4.5}"; LLM="${LLM:-true}"
+          BEAT="${BEAT:-4.5}"; LLM="${LLM:-true}"; MODE="${MODE:-code}"
           flags=()
           if [ "$LLM" != "true" ]; then flags+=(--no-llm); fi
           timeout 2400 python scripts/animate_short.py \
             --pick pick.json --words words.json --audio "$AUDIO" \
             --out short_animated.mp4 --work-dir anim_short \
-            --beat-seconds "$BEAT" "${flags[@]}"
+            --beat-seconds "$BEAT" --mode "$MODE" "${flags[@]}"
           python - <<'PY'
           import json, subprocess
           plan = json.load(open("anim_short/short_plan.json"))
@@ -159,5 +168,6 @@ jobs:
             anim_short/short_plan.json
             anim_short/captions.ass
             anim_short/scenes/*.sheet.jpg
+            anim_short/scenes/*.code.json
           if-no-files-found: warn
           retention-days: 7
