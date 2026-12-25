@@ -40,7 +40,7 @@ SYSTEM = (
     "Reply with raw JavaScript only.\n"
     "Available: THREE.js, scene, camera, renderer, GSAP (gsap), paused timeline tl, "
     "duration dur, W=1080, H=1920, seeded rand(), clamp(v,a,b), svg(tag,attrs,parent), "
-    "headline(lines,opts), label(text,x,y,opts), popIn(mesh,at). The renderer automatically redraws on every tl update.\n\n"
+    "headline(lines,opts), label(text,x,y,opts), popIn(mesh,at), fitCamera(subject). The renderer automatically redraws on every tl update.\n\n"
     "STORY AND SUBJECT RULES — highest priority:\n"
     "- Read the current beat and adjacent story context. This shot must explain the words, "
     "not merely decorate them. Keep recurring subjects and visual style consistent across beats.\n"
@@ -48,6 +48,11 @@ SYSTEM = (
     "Only depict subjects explicitly named or directly implied by the beat/context.\n"
     "- For abstract ideas, build a clear 3D visual metaphor whose parts show the actual relationship "
     "in the words (for example, tangled paths resolving into one clear path). Do not invent factual props.\n"
+    "- Put the main subject meshes in a named root THREE.Group (e.g. subject). Keep the ground/background outside it. "
+    "Call fitCamera(subject) after building it and before animation; do not override the camera afterwards. "
+    "Keep subject dimensions roughly within 2–14 world units; avoid coordinates in the hundreds.\n"
+    "- Translate the meaning into a specific visual: complexity/simplification = one coherent mechanism whose parts become organized; time/duration = a readable clock, calendar or timeline with the stated intervals; focus = one central work subject while distractions recede. Reuse the same metaphor across related beats.\n"
+    "- A viewer must understand the idea with the headline hidden. Do not substitute a pile of cubes, floating blocks or generic pillars for a meaningful object or relationship.\n"
     "- Build a real 3D composition from THREE.Mesh objects, geometry and materials. Use meaningful "
     "silhouettes, multiple components, depth, scale, overlap, lighting, shadows and a deliberate camera angle. "
     "At least 3 visible meshes; not three arbitrary cubes or floating geometric placeholders.\n"
@@ -111,6 +116,8 @@ def lint(code: str, beat_text: str = "", adjacent_text: str = "") -> list[str]:
         errs.append("code must animate on the tl timeline")
     if "THREE." not in code or "scene.add" not in code:
         errs.append("scene must create THREE.js objects and add them to scene")
+    if not re.search(r"fitCamera\s*\(", code):
+        errs.append("scene must call fitCamera(subject) so the 3D subject is framed")
     three_objects = len(re.findall(r"new\s+THREE\.", code))
     if three_objects < 3:
         errs.append(f"scene needs at least 3 THREE.js objects/geometries/materials (got {three_objects})")
@@ -238,6 +245,7 @@ const { chromium } = require('playwright');
     if (window.__scene3d) window.__scene3d.traverse(o => { if (o.isMesh) meshes++; });
     return {
       sceneError: window.__sceneError || null,
+      cameraFitted: !!window.__cameraFitted,
       timelineDuration: timeline ? timeline.duration() : 0,
       meshes,
       renderCount: window.__renderCount || 0,
@@ -245,7 +253,7 @@ const { chromium } = require('playwright');
     };
   });
   await browser.close();
-  if (state.sceneError || errors.length || state.timelineDuration <= 0 ||
+  if (state.sceneError || errors.length || !state.cameraFitted || state.timelineDuration <= 0 ||
       state.meshes < 3 || state.renderCount < 1 || state.canvasWidth !== 1080) {
     console.error(JSON.stringify({state, errors}));
     process.exit(2);
