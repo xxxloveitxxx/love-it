@@ -654,13 +654,17 @@ const {chromium} = require(process.argv[1]);
       tl.progress(0, true);
       tl.time(time);
       const resolved = actor.renderer.skeleton.resolve(actor.pose);
-      const matrix = actor.renderer.group.getCTM();
-      const toStage = (p) => {
-        const point = stage.createSVGPoint();
-        point.x = p.x; point.y = p.y;
-        const world = point.matrixTransform(matrix);
-        return {x: world.x, y: world.y};
-      };
+      // The nested renderer's CTM stops at its own SVG viewport in Chromium.
+      // Compose the outer actor translation and the renderer's scale explicitly
+      // so push/pull tests compare true stage-space foot contacts.
+      const sway = actor.joints.sway.__jointState;
+      const rootX = Number(gsap.getProperty(actor.g, "x"));
+      const rootY = Number(gsap.getProperty(actor.g, "y"));
+      const scale = actor.scale;
+      const toStage = (p) => ({
+        x: rootX + sway.x * scale + actor.face * p.x * scale,
+        y: rootY + (sway.y - 206) * scale + p.y * scale,
+      });
       const bones = resolved.bones;
       const hip = toStage({x: 0, y: 0});
       const kneeR = toStage(bones["thigh.R"].end);
