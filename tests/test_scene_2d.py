@@ -198,6 +198,16 @@ class TemplateContractTests(unittest.TestCase):
     def setUp(self):
         self.html = TEMPLATE.read_text(encoding="utf-8")
 
+    @unittest.skipUnless(NODE, "needs node for JavaScript syntax validation")
+    def test_inline_scene_javascript_parses(self):
+        scripts = re.findall(r"<script>([\\s\\S]*?)</script>", self.html)
+        self.assertEqual(len(scripts), 1, "expected one inline scene script")
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".js", encoding="utf-8") as script:
+            script.write(scripts[0])
+            script.flush()
+            check = subprocess.run([NODE, "--check", script.name], capture_output=True, text=True)
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+
     def test_template_implements_every_actor_verb(self):
         body = self.html.split("const actionFns = {", 1)[1].split("const propFns = {", 1)[0]
         for verb in sorted(two.ACTOR_ACTIONS):
