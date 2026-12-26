@@ -890,6 +890,78 @@ class CriticalSceneSupplementTests(unittest.TestCase):
         self.assertEqual(len(supplemented), len(accepted) + 1)
 
 
+class IndependentActionSplitTests(unittest.TestCase):
+    def test_splits_distant_guitar_and_website_actions_into_separate_scenes(self):
+        words = []
+        def add_phrase(phrase, start, step=0.38):
+            for index, token in enumerate(phrase.split()):
+                at = start + index * step
+                words.append({"w": token, "s": round(at, 3), "e": round(at + step * 0.85, 3)})
+
+        add_phrase("guy talked about how he learned how to play the guitar in 20 hours", 10.0)
+        add_phrase("in 20 hours I can have a website", 27.0)
+        raw = [{
+            "start": 10.0, "end": 20.0,
+            "scene": {
+                "type": "model", "title": "Guitar to website", "kicker": "THE MECHANISM",
+                "visual_scene": {
+                    "objects": [
+                        {"id": "guitar", "kind": "guitar", "label": "guitar", "side": "left", "at": 10.8},
+                        {"id": "website", "kind": "laptop", "label": "website", "side": "right", "at": 31.0},
+                    ],
+                    "connections": [],
+                    "actions": [
+                        {"at": 12.0, "target": "guitar", "action": "play",
+                         "evidence": "learned how to play the guitar"},
+                        {"at": 31.0, "target": "website", "action": "build",
+                         "evidence": "in 20 hours I can have a website"},
+                    ],
+                },
+            },
+        }]
+        split, extra_count = ep.split_independent_action_spans(raw, words)
+        self.assertEqual(extra_count, 1)
+        self.assertEqual(len(split), 2)
+        self.assertEqual([item["scene"]["visual_scene"]["objects"][0]["kind"] for item in split],
+                         ["guitar", "laptop"])
+        self.assertEqual([item["scene"]["visual_scene"]["actions"][0]["action"] for item in split],
+                         ["play", "build"])
+        self.assertLess(split[0]["end"], split[1]["start"])
+        accepted = ep.sanitize(split, words)
+        self.assertEqual(len(accepted), 2)
+        self.assertLess(accepted[0]["end"], accepted[1]["start"])
+
+    def test_keeps_nearby_actions_in_a_single_storyboard(self):
+        words = []
+        for index, token in enumerate("person moves forward and then rises".split()):
+            at = 5.0 + index * 0.35
+            words.append({"w": token, "s": round(at, 3), "e": round(at + 0.28, 3)})
+        raw = [{
+            "start": 4.5, "end": 9.5,
+            "scene": {
+                "type": "model", "title": "A person moves and rises",
+                "visual_scene": {
+                    "objects": [{"id": "person", "kind": "person", "label": "person",
+                                 "side": "center", "at": 5.0}],
+                    "connections": [],
+                    "actions": [
+                        {"at": 5.5, "target": "person", "action": "move_forward",
+                         "evidence": "person moves forward"},
+                        {"at": 6.2, "target": "person", "action": "rise",
+                         "evidence": "then rises"},
+                    ],
+                },
+                "steps": [
+                    {"at": 5.0, "text": "person", "icon": "person"},
+                    {"at": 6.0, "text": "rises", "icon": "arrow"},
+                ],
+            },
+        }]
+        split, extra_count = ep.split_independent_action_spans(raw, words)
+        self.assertEqual(extra_count, 0)
+        self.assertEqual(len(split), 1)
+
+
 class SemanticActionTests(unittest.TestCase):
     def test_specialized_actions_anchor_to_the_spoken_verb(self):
         cases = {
