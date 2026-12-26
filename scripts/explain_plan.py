@@ -1870,7 +1870,7 @@ def supplement_critical_visual_claims(
             return False
         start = num(item.get("start"), 0.0)
         end = num(item.get("end"), 0.0)
-        return start > complex_start + 1.2 or end < attainable_end - 0.25
+        return start > complex_start + 3.0 or end < attainable_end - 0.25
 
     # A keyword match is not coverage: require the visual to occupy the spoken
     # before/after interval, otherwise replace the stale model scene.
@@ -1918,7 +1918,7 @@ def supplement_critical_visual_claims(
         )
     has_timed_mindset = any(
         (complex_start is not None and attainable_end is not None
-         and num(item.get("start")) <= complex_start + 0.8
+         and num(item.get("start")) <= complex_start + 3.0
          and num(item.get("end")) >= attainable_end - 0.25)
         for item in kept
     )
@@ -1928,6 +1928,7 @@ def supplement_critical_visual_claims(
     if not candidates:
         return kept, []
 
+    delay_candidate = next((item for label, item in candidates if label == "DECADE DELAY"), None)
     base_raw = []
     for item in raw:
         scene = item.get("scene") if isinstance(item.get("scene"), dict) else item
@@ -1939,7 +1940,6 @@ def supplement_critical_visual_claims(
         base_raw.append(dict(item))
 
     # Give the opening claim its own readable span before the decade-of-delay action.
-    delay_candidate = next((item for label, item in candidates if label == "DECADE DELAY"), None)
     if delay_candidate:
         for item in base_raw:
             scene = item.get("scene") if isinstance(item.get("scene"), dict) else item
