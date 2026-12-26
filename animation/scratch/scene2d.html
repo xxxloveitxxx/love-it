@@ -130,10 +130,10 @@
       {name: "chest", parent: "spine", length: 44, rest: 0, width: 25},
       {name: "neck", parent: "chest", length: 20, rest: 0, width: 15},
       {name: "head", parent: "neck", length: 38, rest: 0, width: 8, radius: 42},
-      {name: "upperArm.L", parent: "chest", length: 88, rest: 180, offset: [0, -30], width: 17, depth: "far"},
+      {name: "upperArm.L", parent: "chest", length: 88, rest: 180, offset: [44, -30], width: 17, depth: "far"},
       {name: "foreArm.L", parent: "upperArm.L", length: 76, rest: 0, width: 15, depth: "far"},
       {name: "hand.L", parent: "foreArm.L", length: 12, rest: 0, width: 11, depth: "far"},
-      {name: "upperArm.R", parent: "chest", length: 88, rest: 180, offset: [0, 30], width: 17, depth: "near"},
+      {name: "upperArm.R", parent: "chest", length: 88, rest: 180, offset: [44, 30], width: 17, depth: "near"},
       {name: "foreArm.R", parent: "upperArm.R", length: 76, rest: 0, width: 15, depth: "near"},
       {name: "hand.R", parent: "foreArm.R", length: 12, rest: 0, width: 11, depth: "near"},
       {name: "thigh.L", parent: "root", length: 106, rest: 90, offset: [-22, 0], width: 20, depth: "far"},
@@ -164,8 +164,11 @@
     const bonesByName = actor.renderer.skeleton.byName;
     bonesByName.get("thigh.L").offset = profileMode ? [-16, 0] : [-22, 0];
     bonesByName.get("thigh.R").offset = profileMode ? [16, 0] : [22, 0];
-    bonesByName.get("upperArm.L").offset = profileMode ? [0, -20] : [0, -30];
-    bonesByName.get("upperArm.R").offset = profileMode ? [0, 20] : [0, 30];
+    // Bone offsets are measured from the parent bone start, not its end.
+    // Advance by the full chest length (44px) so both arms attach at the
+    // shoulder line instead of emerging halfway down the torso.
+    bonesByName.get("upperArm.L").offset = profileMode ? [44, -20] : [44, -30];
+    bonesByName.get("upperArm.R").offset = profileMode ? [44, 20] : [44, 30];
     const sway = get("sway");
     const torso = get("torso");
     // SVGRenderer applies root.x/y in its group transform, while
@@ -861,7 +864,10 @@
       const distance = target - startX;
       if (Math.abs(distance) < 8) {
         actionFns.stand(actor, step, at, span);
-        tweenLegPose(actor, STANCE_FEET, 0, at, span, "sine.inOut");
+        const restingFeet = actor.profileMode ? PROFILE_STANCE_FEET : STANCE_FEET;
+        tweenLegPose(actor, restingFeet, 0, at, span, "sine.inOut", {
+          profileMode: Boolean(actor.profileMode),
+        });
         return;
       }
 
@@ -936,15 +942,32 @@
           kneeDirectionBySide: {R: localDirection, L: localDirection},
           swingKneeBias: 38, stanceKneeBias: 16,
         });
-        jointSet(actor.joints.torso, localDirection * 3.5 + swing * 0.6);
-        // Side-profile counter-swing: arms move opposite their same-side leg.
-        jointSet(actor.joints.armR, swing * 8);
-        jointSet(actor.joints.armL, -swing * 8);
-        jointSet(actor.joints.foreR, -swing * 3);
-        jointSet(actor.joints.foreL, swing * 3);
+        // A modest forward trunk lean and alternating shoulder swing follow
+        // the stride without throwing the arms across the torso.
+        jointSet(actor.joints.torso, localDirection * 4.5 + swing * 1.0);
+        jointSet(actor.joints.armR, swing * 16);
+        jointSet(actor.joints.armL, -swing * 16);
+        jointSet(actor.joints.foreR, -swing * 7);
+        jointSet(actor.joints.foreL, swing * 7);
       };
       tl.to(driver, {progress: 1, duration, ease: "none", onUpdate: updateGait}, at);
       tl.to({}, {duration}, at);
+
+      // The last swing must not become the character's frozen resting pose.
+      // Replant both feet under their hips, straighten both knees together,
+      // and bring the arms back to their relaxed counterbalanced position.
+      const settleAt = at + duration;
+      const settleTime = clamp(span * 0.20, 0.22, 0.34);
+      tweenLegPose(actor, PROFILE_STANCE_FEET, 0, settleAt, settleTime, "sine.out", {
+        profileMode: true,
+      });
+      jointTween(actor.joints.torso, {
+        rotation: 3.0, duration: settleTime, ease: "sine.out",
+      }, settleAt);
+      armTo(actor, "R", ARM_REST.R.shoulder, ARM_REST.R.elbow,
+        settleAt, settleTime, "sine.out");
+      armTo(actor, "L", ARM_REST.L.shoulder, ARM_REST.L.elbow,
+        settleAt, settleTime, "sine.out");
     },
     jump(actor, step, at, span) {
       const height = clamp(num(step.height, 112), 70, 150);
