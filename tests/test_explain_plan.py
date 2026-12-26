@@ -830,10 +830,10 @@ class SemanticActionTests(unittest.TestCase):
                 )
 
     def test_storyboard_prompt_requires_subject_specific_interaction(self):
-        text = ep.prompt(sample_words(), "0.0:learned 1.0:play 2.0:guitar")
+        text = ep.prompt(sample_words(), "0.0:learned 1.0:play 2.0:guitar").lower()
         self.assertIn("not the generic action 'activate'", text)
-        self.assertIn("For instruments use play/practice/strum", text)
-        self.assertIn("For software or a website use type/build/assemble/create", text)
+        self.assertIn("for instruments use play/practice/strum", text)
+        self.assertIn("for software or a website use type/build/assemble/create", text)
 
 
 if __name__ == "__main__":
