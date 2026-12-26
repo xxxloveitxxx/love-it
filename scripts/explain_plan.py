@@ -1807,7 +1807,7 @@ def decade_delay_supplement(words: list[dict]) -> dict | None:
     )
     start_anchor = problem_i if problem_i is not None else max(0, decade_i - 2)
     # Hold the prior 20-hour claim long enough to read, then begin the delay beat.
-    start = max(0.5, float(words[start_anchor]["s"]) + 0.18)
+    start = max(0.5, float(words[start_anchor]["s"]) + 0.25)
     hours_i = find_word(words, "hours", delay_i + 1)
     last_i = hours_i if hours_i is not None and hours_i <= delay_i + 8 else delay_i
     end = min(max(float(word["e"]) for word in words), float(words[last_i]["e"]) + 0.55)
