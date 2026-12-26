@@ -160,8 +160,11 @@
     }
     const sway = get("sway");
     const torso = get("torso");
+    // SVGRenderer applies root.x/y in its group transform, while
+    // Skeleton.resolve also uses them for joint coordinates. Keep them zero
+    // in the pose and apply the pelvis offset once in draw() to avoid drift.
     const pose = {
-      root: {x: sway.x, y: sway.y, rot: sway.rotation},
+      root: {x: 0, y: 0, rot: sway.rotation},
       rotations: {
         pelvis: 0,
         spine: torso.rotation,
@@ -184,7 +187,9 @@
     };
     actor.pose = pose;
     actor.renderer.draw(pose, {
-      width: W, height: H, x: 0, y: -206 * actor.scale,
+      width: W, height: H,
+      x: sway.x * actor.scale,
+      y: (sway.y - 206) * actor.scale,
       scale: actor.scale, facing: actor.face,
     });
     const resolved = actor.renderer.skeleton.resolve(pose);
