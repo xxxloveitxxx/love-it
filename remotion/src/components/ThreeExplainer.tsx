@@ -368,10 +368,13 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
 
   const localTime = spanStart + frame / fps;
   const modelObjects = Array.isArray(scene.visual_scene?.objects) ? scene.visual_scene.objects : [];
-  const clockCount = modelObjects.filter((item: any) => String(item.kind || "").toLowerCase() === "clock").length;
-  const timeText = [scene.title, scene.kicker, ...modelObjects.map((item: any) => item.label || "")].join(" ").toLowerCase();
-  const isTimeComparison = mode === "map3d" && clockCount >= 2 &&
-    (timeText.includes("decade") || timeText.includes("hours"));
+  const visualEvidence = [
+    ...(Array.isArray(scene.visual_scene?.connections) ? scene.visual_scene.connections : []),
+    ...(Array.isArray(scene.visual_scene?.actions) ? scene.visual_scene.actions : []),
+  ].map((item: any) => item.evidence || "");
+  const timeText = [scene.title, scene.kicker, ...modelObjects.map((item: any) => item.label || ""), ...visualEvidence].join(" ").toLowerCase();
+  const isTimeComparison = mode === "map3d" &&
+    timeText.includes("decade") && timeText.includes("hours");
   const kicker = isTimeComparison
     ? "THE TIMEFRAME"
     : String(scene.kicker || (mode === "map3d" ? "FIELD MAP" : "CASE FILE")).toUpperCase();
