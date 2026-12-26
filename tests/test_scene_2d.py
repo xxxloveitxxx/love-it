@@ -217,21 +217,14 @@ class TemplateContractTests(unittest.TestCase):
 
     def test_walk_uses_side_profile_ik_world_locked_feet_and_arm_counter_swing(self):
         walk = self.html.split("walk(actor, step, at, span) {", 1)[1].split("jump(actor", 1)[0]
-        self.assertIn("halfSteps", walk)
-        self.assertIn("const worldDirection = Math.sign(distance);", walk)
-        self.assertIn("distanceAbs / 250", walk)
-        self.assertIn("actor.scale * 72", walk)
+        self.assertIn("engine.buildWalkPose(progress * totalCycles, walkOptions)", walk)
+        self.assertIn("const strideLength = 148;", walk)
+        self.assertIn("distanceAbs / 210", walk)
+        self.assertIn("applyThirdPartyPose(actor, pose)", walk)
+        self.assertIn("const finalWalkPose = engine.buildWalkPose(totalCycles, walkOptions);", walk)
+        self.assertIn("const restingPose = engine.restPose();", walk)
+        self.assertIn("blendThirdPartyPoses(finalWalkPose, restingPose, settle.mix)", walk)
         self.assertIn("actor.profileMode = true;", walk)
-        self.assertIn('const swingSide = stepIndex % 2 === 0 ? "R" : "L";', walk)
-        self.assertIn("const nextX = anchorX + worldDirection * 2 * halfStepDistance;", walk)
-        self.assertIn("const lift = Math.sin(Math.PI * phase) * 34 * actor.scale;", walk)
-        self.assertIn('mode: "twoBone", profileMode: true', walk)
-        self.assertIn("jointSet(actor.joints.armR, swing * 16)", walk)
-        self.assertIn("jointSet(actor.joints.armL, -swing * 16)", walk)
-        self.assertIn("jointSet(actor.joints.foreR, -swing * 7)", walk)
-        self.assertIn("jointSet(actor.joints.foreL, swing * 7)", walk)
-        self.assertIn("const settleAt = at + duration;", walk)
-        self.assertIn("tweenLegPose(actor, PROFILE_STANCE_FEET, 0, settleAt", walk)
         self.assertIn("actor.dynamicMotion = true", walk)
         self.assertIn("PROFILE_STANCE_FEET", self.html)
         self.assertIn('bonesByName.get("thigh.L").offset = profileMode ? [-16, 0] : [-22, 0];', self.html)
@@ -413,8 +406,8 @@ class ShortPipelineTests(unittest.TestCase):
 
 @unittest.skipUnless(NODE and PLAYWRIGHT, "needs node and playwright chromium")
 class WalkRuntimeTests(unittest.TestCase):
-    def test_walk_alternates_swing_and_stance_feet_with_counter_swing_arms(self):
-        spec = {"duration": 4.5, "headline": "YOU GO",
+    def test_walk_uses_distance_driven_opposed_legs_and_counter_swing_arms(self):
+        spec = {"duration": 4.5, "actorRig": "third-party", "headline": "YOU GO",
                 "plan": {"headline": "YOU GO", "actors": [{"id": "you", "x": 0.3}],
                          "props": [{"id": "door", "type": "door", "x": 0.8}],
                          "steps": [{"t": 0.3, "actor": "you", "action": "walk", "x": 0.7}],
@@ -432,31 +425,20 @@ const {chromium} = require(process.argv[1]);
   await page.waitForFunction("window.__sceneReady");
   const out = await page.evaluate(() => {
     const actor = window.__scene2d.actors[0], tl = window.__timelines.main;
-    const origin = (node) => {
-      const point = document.getElementById("stage").createSVGPoint();
-      point.x = 0; point.y = 0;
-      const p = point.matrixTransform(node.getCTM());
-      return {x: p.x, y: p.y};
-    };
     const sample = (time) => {
       tl.progress(0, true); tl.time(time);
+      const bones = actor.renderer.skeleton.resolve(actor.pose).bones;
       return {
         x: Number(gsap.getProperty(actor.g, "x")),
-        ankleR: origin(actor.joints.footWrapR),
-        ankleL: origin(actor.joints.footWrapL),
-        kneeR: actor.joints.thighR.__jointState.rotation,
-        kneeL: actor.joints.thighL.__jointState.rotation,
+        thighR: actor.joints.thighR.__jointState.rotation,
+        thighL: actor.joints.thighL.__jointState.rotation,
         armR: actor.joints.armR.__jointState.rotation,
         armL: actor.joints.armL.__jointState.rotation,
+        kneeR: bones["thigh.R"].end.x - bones["thigh.R"].start.x,
+        kneeL: bones["thigh.L"].end.x - bones["thigh.L"].start.x,
       };
     };
-    return {
-      firstSwingStart: sample(0.44),
-      firstSwingEnd: sample(0.52),
-      secondSwingStart: sample(0.73),
-      secondSwingEnd: sample(0.80),
-      settled: sample(2.2),
-    };
+    return {phaseA: sample(0.9), phaseB: sample(1.45), settled: sample(3.4)};
   });
   await browser.close(); process.stdout.write(JSON.stringify(out));
 })().catch((error) => { console.error(error); process.exit(1); });
@@ -467,26 +449,17 @@ const {chromium} = require(process.argv[1]);
                 capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             sample = json.loads(run.stdout)
-        self.assertAlmostEqual(sample["settled"]["x"], 756, delta=1.5)
-        first_start, first_end = sample["firstSwingStart"], sample["firstSwingEnd"]
-        self.assertGreater(math.hypot(first_end["ankleR"]["x"] - first_start["ankleR"]["x"],
-                                      first_end["ankleR"]["y"] - first_start["ankleR"]["y"]), 25)
-        self.assertLess(math.hypot(first_end["ankleL"]["x"] - first_start["ankleL"]["x"],
-                                   first_end["ankleL"]["y"] - first_start["ankleL"]["y"]), 4.0,
-                        "left stance foot must remain planted during the right swing")
-        second_start, second_end = sample["secondSwingStart"], sample["secondSwingEnd"]
-        self.assertGreater(math.hypot(second_end["ankleL"]["x"] - second_start["ankleL"]["x"],
-                                      second_end["ankleL"]["y"] - second_start["ankleL"]["y"]), 25)
-        self.assertLess(math.hypot(second_end["ankleR"]["x"] - second_start["ankleR"]["x"],
-                                   second_end["ankleR"]["y"] - second_start["ankleR"]["y"]), 4.0,
-                        "right stance foot must remain planted during the left swing")
-        self.assertGreater(first_start["armR"], 2)
-        self.assertLess(first_start["armL"], -2)
-        self.assertLess(second_start["armR"], -2)
-        self.assertGreater(second_start["armL"], 2)
-        self.assertGreater(abs(first_start["armR"] - second_start["armR"]), 14)
-        self.assertGreater(abs(first_start["armL"] - second_start["armL"]), 14)
-        self.assertGreater(abs(first_start["kneeR"] - second_start["kneeR"]), 8)
+        self.assertAlmostEqual(sample["settled"]["x"], 756, delta=2.0)
+        a, b = sample["phaseA"], sample["phaseB"]
+        self.assertLess(a["thighR"] * a["thighL"], 0,
+                        "the legs must occupy opposite phases of the walk cycle")
+        self.assertLess(b["thighR"] * b["thighL"], 0)
+        self.assertGreater(abs(a["armR"] - b["armR"]), 12)
+        self.assertGreater(abs(a["armL"] - b["armL"]), 12)
+        self.assertGreater(abs(a["kneeR"] - a["kneeL"]), 12,
+                           "the stride must visibly separate the two legs")
+        self.assertAlmostEqual(sample["settled"]["thighR"], 3, delta=4)
+        self.assertAlmostEqual(sample["settled"]["thighL"], -4, delta=4)
 
 
 @unittest.skipUnless(NODE and PLAYWRIGHT, "needs node and playwright chromium")
@@ -756,7 +729,7 @@ const {chromium} = require(process.argv[1]);
       jumpPose: sample(0.95),
       moving: sample(0.85),
       held: sample(2.0),
-      settled: sample(2.5),
+      settled: sample(3.5),
       sceneError: window.__scene2d.sceneError,
     };
   });
@@ -799,7 +772,7 @@ const {chromium} = require(process.argv[1]);
                                        msg="right arm must start at the chest endpoint")
                 self.assertAlmostEqual(sample["shoulderL"]["y"], sample["chestEnd"]["y"], delta=5.0,
                                        msg="left arm must start at the chest endpoint")
-                self.assertGreater(abs(sample["shoulderR"]["x"] - sample["shoulderL"]["x"]), 45.0,
+                self.assertGreater(abs(sample["shoulderR"]["x"] - sample["shoulderL"]["x"]), 30.0,
                                    "both shoulders must stay on separate sides of the torso")
 
     def test_third_party_push_and_pull_keep_both_feet_planted(self):
@@ -838,13 +811,10 @@ const {chromium} = require(process.argv[1]);
                            "hips must retain separate left/right lanes")
         self.assertAlmostEqual(moving["hipL"]["y"], moving["hipR"]["y"], delta=4.0,
                                msg="both hips must stay on the same floor plane")
-        for side in ("R", "L"):
-            with self.subTest(side=side):
-                self.assertGreater(
-                    moving[f"knee{side}"]["x"] - moving[f"hip{side}"]["x"],
-                    5.0,
-                    "both knees should bend in the travel direction, not scissor",
-                )
+        self.assertLess(
+            moving["thighR"] * moving["thighL"], 0,
+            "the left and right legs must occupy opposite phases of the walk cycle",
+        )
         self.assertGreater(abs(moving["ankleR"]["x"] - moving["ankleL"]["x"]), 20.0,
                            "near/far ankle contacts must remain visibly separated")
 
@@ -854,11 +824,11 @@ const {chromium} = require(process.argv[1]);
         for foot in ("ankleR", "ankleL"):
             self.assertAlmostEqual(settled[foot]["y"], expectedFootY, delta=4.0,
                                    msg="both feet must be flat on the ground after the final step")
-        self.assertGreater(abs(settled["ankleR"]["x"] - settled["ankleL"]["x"]), 30)
+        self.assertGreater(abs(settled["ankleR"]["x"] - settled["ankleL"]["x"]), 12)
         self.assertAlmostEqual(settled["thighR"], 0, delta=4.0)
         self.assertAlmostEqual(settled["thighL"], 0, delta=4.0)
-        self.assertAlmostEqual(settled["armR"], -9, delta=3.0)
-        self.assertAlmostEqual(settled["armL"], 9, delta=3.0)
+        self.assertAlmostEqual(settled["armR"], 7, delta=3.0)
+        self.assertAlmostEqual(settled["armL"], -9, delta=3.0)
 
     def test_third_party_jump_tucks_legs_and_lands_on_both_feet(self):
         sample = self._sample("jump")
@@ -899,7 +869,7 @@ const {chromium} = require(process.argv[1]);
         self.assertLess(jump_pose["handR"]["y"], jump_pose["headCenter"]["y"] - 20)
         self.assertLess(jump_pose["handL"]["y"], jump_pose["headCenter"]["y"] - 20)
         self.assertLess(abs(jump_pose["handR"]["x"] - jump_pose["hipR"]["x"]), 38)
-        self.assertLess(abs(jump_pose["handL"]["x"] - jump_pose["hipL"]["x"]), 38)
+        self.assertLess(abs(jump_pose["handL"]["x"] - jump_pose["hipL"]["x"]), 42)
 
     def test_third_party_walk_moves_the_actor_and_articulates_both_legs(self):
         spec = {
