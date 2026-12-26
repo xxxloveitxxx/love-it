@@ -263,18 +263,25 @@ class TemplateContractTests(unittest.TestCase):
         self.assertNotIn(".joint.pivot-elbow", self.html)
 
     def test_articulated_parts_use_local_socket_pivots(self):
-        self.assertIn('node.setAttribute("transform", `translate(${x} ${y}) rotate(${rotation} 0 0)`);', self.html)
+        self.assertIn('return `translate(${state.x} ${state.y}) rotate(${state.rotation} 0 0) scale(1 ${state.sy})`;', self.html)
+        self.assertIn('node.setAttribute("transform", jointTransform(state));', self.html)
+        self.assertIn("sy: 1", self.html)
         self.assertIn("proxyVars.onUpdate = () => {", self.html)
         self.assertIn("node.__jointState = state;", self.html)
         self.assertIn("function solveArmPose(side, requestedX, requestedY)", self.html)
         self.assertIn("const maxReach = upper + lower - 8;", self.html)
         self.assertIn("const along = (upper * upper - lower * lower + distance * distance) / (2 * distance);", self.html)
         self.assertIn("jointTween(actor.joints[", self.html)
-        self.assertIn('`translate(${state.x} ${state.y}) rotate(${state.rotation} 0 0)`', self.html)
+        self.assertIn("function jointTransform(state)", self.html)
         self.assertNotIn("options.onUpdate = ", self.html)
         self.assertIn("function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0)", self.html)
         self.assertIn("function tweenLegPose(actor, targets, pelvisAngle, at, span", self.html)
         self.assertIn("foot: -(pelvisAngle + thigh + shin)", self.html)
+        self.assertIn('const kneeOffset = side === "R" ? 10 : -10;', self.html)
+        self.assertIn("thighScale:", self.html)
+        self.assertIn("shinScale:", self.html)
+        self.assertIn("sy: pose.thighScale", self.html)
+        self.assertIn("sy: pose.shinScale", self.html)
         self.assertIn("sway.appendChild(wrap);", self.html)
 
     def test_pointing_targets_the_object_and_keeps_a_small_elbow_bend(self):
