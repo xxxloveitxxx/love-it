@@ -596,7 +596,8 @@
     const targetX = Math.cos(pelvis) * shiftedX - Math.sin(pelvis) * shiftedY;
     const targetY = Math.sin(pelvis) * shiftedX + Math.cos(pelvis) * shiftedY;
     const hipX = side === "R" ? 22 : -22;
-    const upperBase = 106, lowerBase = 100;
+    const lengthScale = clamp(num(options.lengthScale, 1), 0.72, 1.09);
+    const upperBase = 106 * lengthScale, lowerBase = 100 * lengthScale;
 
     if (options.mode === "twoBone") {
       let dx = targetX - hipX;
@@ -725,6 +726,7 @@
     for (const side of ["R", "L"]) {
       const sideOptions = {
         ...options,
+        kneeDirection: options.kneeDirectionBySide?.[side] ?? options.kneeDirection,
         kneeBias: side === options.swingSide
           ? num(options.swingKneeBias, options.kneeBias ?? 36)
           : num(options.stanceKneeBias, options.kneeBias ?? 18),
@@ -896,14 +898,19 @@
         const pelvisAngle = direction * 1.8 + swing * 0.55;
         const pelvisX = -swing * 1.4;
         applyLegPoseFrame(actor, targets, pelvisAngle, pelvisX, pelvisY, {
-          mode: "twoBone", kneeDirection: direction, swingSide,
+          mode: "twoBone", swingSide,
+          kneeDirectionBySide: {
+            R: swingSide === "R" ? direction : -direction,
+            L: swingSide === "L" ? direction : -direction,
+          },
           swingKneeBias: 42, stanceKneeBias: 18,
         });
         jointSet(actor.joints.torso, direction * 2.0 + swing * 0.8);
-        jointSet(actor.joints.armR, -9 + swing * 34);
-        jointSet(actor.joints.armL, 9 - swing * 34);
-        jointSet(actor.joints.foreR, 12 + Math.abs(swing) * 5);
-        jointSet(actor.joints.foreL, -12 - Math.abs(swing) * 5);
+        // Counter-swing stays inside each arm's own half of the silhouette.
+        jointSet(actor.joints.armR, -18 - swing * 10);
+        jointSet(actor.joints.armL, 18 - swing * 10);
+        jointSet(actor.joints.foreR, 12 + swing * 3);
+        jointSet(actor.joints.foreL, -12 - swing * 3);
       };
       tl.to(driver, {progress: 1, duration, ease: "none", onUpdate: updateGait}, at);
       tl.to({}, {duration}, at);
@@ -935,13 +942,14 @@
       };
       const updateJump = () => {
         const p = clamp(driver.progress, 0, 1);
-        let rootY, footLocalY, kneeBias, pelvisY;
+        let rootY, footLocalY, kneeBias, pelvisY, legLengthScale;
         if (p < 0.18) {
           const q = smooth(p / 0.18);
           rootY = groundY + 7 * q;
           // Keep both soles fixed during the loading crouch.
           footLocalY = 206 + (stanceY - rootY) / actor.scale;
           kneeBias = 44;
+          legLengthScale = 1;
           pelvisY = 2 + q * 2;
         } else if (p < 0.44) {
           const q = (p - 0.18) / 0.26;
@@ -950,11 +958,13 @@
           rootY = groundY + 7 - (height + 7) * eased;
           footLocalY = crouchedFootY + (147 - crouchedFootY) * eased;
           kneeBias = 44;
+          legLengthScale = 1 - 0.2 * eased;
           pelvisY = 2 * (1 - eased);
         } else if (p < 0.58) {
           rootY = groundY - height;
           footLocalY = 147;
           kneeBias = 46;
+          legLengthScale = 0.8;
           pelvisY = -1.5;
         } else if (p < 0.82) {
           const q = (p - 0.58) / 0.24;
@@ -962,18 +972,21 @@
           rootY = groundY - height + height * eased;
           footLocalY = 147 + (193 - 147) * eased;
           kneeBias = 44 - 22 * eased;
+          legLengthScale = 0.8 + 0.2 * eased;
           pelvisY = -1.5 + eased * 1.5;
         } else if (p < 0.91) {
           const q = (p - 0.82) / 0.09;
           rootY = groundY + 4 * Math.sin(Math.PI * q);
           footLocalY = 206 + (stanceY - rootY) / actor.scale;
           kneeBias = 24 - 8 * q;
+          legLengthScale = 1;
           pelvisY = 3 * Math.sin(Math.PI * q);
         } else {
           const q = smooth((p - 0.91) / 0.09);
           rootY = groundY;
           footLocalY = 193;
           kneeBias = 16 - 5 * q;
+          legLengthScale = 1;
           pelvisY = 1.5 * (1 - q);
         }
         gsap.set(actor.g, {y: rootY});
@@ -983,7 +996,10 @@
           L: {x: -22, y: footLocalY},
         };
         applyLegPoseFrame(actor, targets, direction * 1.25, 0, pelvisY, {
-          mode: "twoBone", kneeDirection: direction, kneeBias,
+          mode: "twoBone",
+          kneeDirectionBySide: {R: direction, L: -direction},
+          kneeBias,
+          lengthScale: legLengthScale,
         });
         jointSet(actor.joints.torso, direction * (p < 0.18 ? -2 : p > 0.82 ? 1 : 2));
       };
