@@ -906,7 +906,8 @@ class CriticalSceneSupplementTests(unittest.TestCase):
         add_phrase("the problem is most people spend a decade delaying the first 20 hours", 3.0, 0.22)
         add_phrase("the guy talked about how he learned how to play the guitar in 20 hours", 9.2, 0.25)
         add_phrase("I learned to play the guitar", 15.3, 0.22)
-        add_phrase("but all of a sudden complex tasks or seemingly complex tasks felt much more attainable", 16.8, 0.66)
+        add_phrase("but all of a sudden", 16.1, 0.20)
+        add_phrase("complex tasks or seemingly complex tasks felt much more attainable", 16.9, 0.65)
 
         raw = [
             {
@@ -958,6 +959,11 @@ class CriticalSceneSupplementTests(unittest.TestCase):
         ]
         accepted = ep.sanitize(raw, words)
         self.assertTrue(accepted)
+        # Simulate the prior planner's bad evidence re-anchor: it pushed this
+        # transformation to the later website mention instead of the spoken claim.
+        for item in accepted:
+            if "attainable" in item["scene"]["title"].lower():
+                item["start"], item["end"] = 22.38, 28.38
         rebuilt, labels = ep.supplement_critical_visual_claims(accepted, raw, words)
 
         self.assertEqual(labels, ["DECADE DELAY", "GUITAR EXAMPLE", "MINDSET SHIFT"])
