@@ -662,7 +662,7 @@ const {chromium} = require(process.argv[1]);
       const rootY = Number(gsap.getProperty(actor.g, "y"));
       const scale = actor.scale;
       const toStage = (p) => ({
-        x: rootX + sway.x * scale + actor.face * p.x * scale,
+        x: rootX + sway.x * scale + p.x * scale,
         y: rootY + (sway.y - 206) * scale + p.y * scale,
       });
       const bones = resolved.bones;
@@ -676,6 +676,8 @@ const {chromium} = require(process.argv[1]);
       return {
         rootX: Number(gsap.getProperty(actor.g, "x")),
         rootY: Number(gsap.getProperty(actor.g, "y")),
+        face: actor.face,
+        head: actor.joints.head.__jointState.rotation,
         pelvis: actor.joints.sway.__jointState.rotation,
         pelvisX: actor.joints.sway.__jointState.x,
         kneeRelRY: kneeR.y - hip.y,
@@ -732,6 +734,19 @@ const {chromium} = require(process.argv[1]);
                         5.0,
                         f"{action} moved {foot}: {initial[foot]} -> {held[foot]}",
                     )
+
+    def test_turn_keeps_third_party_ik_side_channels_stable(self):
+        sample = self._sample("turn")
+        initial, held = sample["initial"], sample["held"]
+        self.assertEqual(sample["rig"], "third-party")
+        self.assertEqual(held["face"], -1)
+        self.assertLess(held["head"], -10)
+        for foot in ("ankleR", "ankleL"):
+            self.assertLess(
+                math.hypot(held[foot]["x"] - initial[foot]["x"],
+                           held[foot]["y"] - initial[foot]["y"]),
+                4.5,
+            )
 
     def test_third_party_walk_moves_the_actor_and_articulates_both_legs(self):
         spec = {
