@@ -32,5 +32,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Install visual-audit test dependency
+        run: python -m pip install pillow
+
       - name: Run explainer tests
         run: python -m unittest discover -s tests -p 'test_*.py' -v
