@@ -201,48 +201,76 @@ function makeBaseScene(width: number, height: number) {
   const camera = new THREE.OrthographicCamera(
     -viewWidth / 2, viewWidth / 2, viewHeight / 2, -viewHeight / 2, 0.1, 50,
   );
-  camera.position.set(0, 2.45, 14);
-  camera.lookAt(0, 2.45, 0);
+  // Keep the character and contact point above the caption-safe lower band.
+  camera.position.set(0, 1.95, 14);
+  camera.lookAt(0, 1.95, 0);
   return {scene, camera};
 }
 
 function makePracticeScene(width: number, height: number, duration: number): StickmanSceneBundle {
   const {scene, camera} = makeBaseScene(width, height);
   const rig = makeRig(scene);
+  const rootX = -0.98;
+  const pickupX = -0.48;
+  const stackX = 0.56;
   const platform = new THREE.Mesh(
-    new THREE.BoxGeometry(1.1, 0.22, 0.6),
-    new THREE.MeshStandardMaterial({color: "#6e7c87", roughness: 0.9}),
+    new THREE.BoxGeometry(0.92, 0.16, 0.62),
+    new THREE.MeshStandardMaterial({color: "#46535c", roughness: 0.92}),
   );
-  platform.position.set(0.72, 0.1, -0.18);
+  platform.position.set(stackX, 0.08, -0.22);
   scene.add(platform);
-  const placed = [0, 1, 2].map((i) => makeCube(scene, 0.36, 0.72, 0.42 + i * 0.36, "#88959e"));
-  const carried = makeCube(scene, 0.34, -0.1, 0.34, "#c3bda9");
+
+  const placed = [0, 1, 2].map((index) => {
+    const block = makeCube(scene, 0.31, stackX, 0.36 + index * 0.31, "#9ba6ad");
+    block.visible = false;
+    return block;
+  });
+  const carried = makeCube(scene, 0.29, pickupX, 0.34, "#d0c6ad");
 
   return {
     scene, camera,
     update: (time: number) => {
-      const cycleFloat = clamp01(time / Math.max(1, duration)) * 3;
-      const completed = Math.min(placed.length, Math.floor(cycleFloat));
-      const phase = cycleFloat - Math.floor(cycleFloat);
-      placed.forEach((block, index) => { block.visible = index < completed; });
-      const lift = smooth((phase - 0.18) / 0.54);
-      const returnReach = smooth((phase - 0.78) / 0.18);
-      const blockX = lerp(-0.12, 0.66, lift);
-      const stackY = 0.39 + completed * 0.36;
-      const blockY = lerp(0.34, Math.min(1.55, stackY), lift) + Math.sin(lift * Math.PI) * 0.24;
-      carried.position.set(blockX, blockY, 0.12);
-      const pose = standingPose(-0.82, time);
-      pose.lean = 0.12 + (1 - returnReach) * 0.08;
-      pose.headTilt = -0.10;
-      pose.rightHand = [blockX + 0.82, blockY + 0.02];
-      pose.rightElbow = [blockX + 0.46, blockY + 0.42];
-      pose.leftHand = [-0.36, 1.30];
-      pose.leftElbow = [-0.30, 1.66];
-      if (phase < 0.18) {
-        pose.rightHand = [0.58, 0.72];
-        pose.rightElbow = [0.28, 1.18];
-        pose.lean = 0.23;
+      const cycle = clamp01(time / Math.max(1, duration)) * 3;
+      const completed = Math.min(3, Math.floor(cycle));
+      const phase = cycle >= 3 ? 1 : cycle - Math.floor(cycle);
+      const travel = smooth((phase - 0.12) / 0.62);
+      const liftArc = Math.sin(travel * Math.PI);
+      const blockX = lerp(pickupX, stackX, travel);
+      const targetY = 0.35 + completed * 0.31;
+      const blockY = lerp(0.34, targetY, travel) + liftArc * 0.18;
+
+      placed.forEach((block, index) => {
+        block.visible = index < completed;
+        block.position.set(stackX, 0.36 + index * 0.31, 0.10);
+      });
+      carried.visible = completed < 3;
+      carried.position.set(blockX, blockY, 0.16);
+      if (completed < 3 && phase > 0.88) {
+        placed[completed].visible = true;
+        placed[completed].position.set(stackX, targetY, 0.10);
+        carried.visible = false;
       }
+
+      const pose = standingPose(rootX, time);
+      const crouch = 1 - smooth((phase - 0.04) / 0.34);
+      const place = smooth((phase - 0.70) / 0.20);
+      pose.lean = 0.18 + crouch * 0.20 + place * 0.04;
+      pose.headTilt = -0.08 - crouch * 0.10;
+      pose.leftKnee = [-0.28, 0.53 - crouch * 0.13];
+      pose.rightKnee = [0.24, 0.53 - crouch * 0.13];
+      pose.leftFoot = [-0.36, 0.12];
+      pose.rightFoot = [0.34, 0.12];
+
+      // Both hands stay on the object throughout the lift-and-place movement.
+      const leftHandX = blockX - 0.16;
+      const rightHandX = blockX + 0.16;
+      const handY = blockY + 0.08;
+      pose.leftHand = [leftHandX - rootX, handY];
+      pose.rightHand = [rightHandX - rootX, handY];
+      pose.leftElbow = [lerp(-0.88, leftHandX - 0.28, travel) - rootX,
+        lerp(1.10, handY + 0.42, travel)];
+      pose.rightElbow = [lerp(-0.62, rightHandX + 0.25, travel) - rootX,
+        lerp(1.08, handY + 0.42, travel)];
       applyPose(rig, pose);
     },
   };
@@ -251,36 +279,29 @@ function makePracticeScene(width: number, height: number, duration: number): Sti
 function makeDelayScene(width: number, height: number, duration: number): StickmanSceneBundle {
   const {scene, camera} = makeBaseScene(width, height);
   const rig = makeRig(scene);
-  const target = makeCube(scene, 0.72, 1.05, 0.36, "#9a9b91");
-  const targetPlatform = new THREE.Mesh(
-    new THREE.BoxGeometry(0.95, 0.18, 0.5),
-    new THREE.MeshStandardMaterial({color: "#64717a", roughness: 0.92}),
-  );
-  targetPlatform.position.set(1.05, 0.09, -0.22);
-  scene.add(targetPlatform);
   return {
     scene, camera,
     update: (time: number) => {
       const progress = clamp01(time / Math.max(1, duration));
-      const wait = smooth(progress / 0.62);
-      const start = standingPose(-0.95, time);
       const slumped: Pose = {
-        ...start, y: -0.02, lean: 0.32, headTilt: 0.38,
-        leftElbow: [-0.36, 1.30], leftHand: [-0.23, 1.02],
-        rightElbow: [0.34, 1.28], rightHand: [0.22, 1.00],
-        leftKnee: [-0.42, 0.48], leftFoot: [-0.62, 0.12],
-        rightKnee: [0.36, 0.46], rightFoot: [0.55, 0.12],
+        ...standingPose(-1.12, time),
+        lean: 0.30, headTilt: 0.42,
+        leftElbow: [-0.42, 1.18], leftHand: [-0.34, 0.88],
+        rightElbow: [0.38, 1.16], rightHand: [0.30, 0.86],
+        leftKnee: [-0.34, 0.46], leftFoot: [-0.48, 0.12],
+        rightKnee: [0.40, 0.46], rightFoot: [0.52, 0.12],
       };
-      const stand = standingPose(-0.95, time);
-      const moving = walkingPose(lerp(-0.95, 0.48, smooth((progress - 0.63) / 0.37)),
-        time, smooth((progress - 0.63) / 0.37) * 0.12);
-      const pose = progress < 0.63
-        ? mixPose(slumped, stand, wait)
-        : mixPose(stand, moving, smooth((progress - 0.63) / 0.37));
-      const reach = smooth((progress - 0.78) / 0.2);
-      pose.rightHand = [lerp(0.35, 1.0, reach), lerp(1.28, 0.72, reach)];
-      pose.rightElbow = [lerp(0.28, 0.68, reach), lerp(1.62, 1.12, reach)];
-      target.position.set(1.05, 0.36 + 0.24 * reach, 0.12);
+      const standing = standingPose(-1.12, time);
+      const walking = walkingPose(
+        lerp(-1.12, 1.25, smooth((progress - 0.70) / 0.30)),
+        Math.max(0, progress - 0.70) * duration * 3.8,
+      );
+      let pose = mixPose(slumped, standing, smooth((progress - 0.43) / 0.25));
+      if (progress > 0.70) {
+        pose = mixPose(standing, walking, smooth((progress - 0.70) / 0.30));
+      }
+      // The change is in the character: head lifts, spine straightens, then the
+      // legs carry the body forward. No decorative clock or idle object is used.
       applyPose(rig, pose);
     },
   };
@@ -290,12 +311,14 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
   const {scene, camera} = makeBaseScene(width, height);
   const rig = makeRig(scene);
   const guitar = new THREE.Group();
-  guitar.position.set(-0.55, 1.38, -0.24);
+  const guitarX = -0.24;
+  const guitarY = 1.25;
+  guitar.position.set(guitarX, guitarY, -0.24);
   const wood = new THREE.MeshStandardMaterial({color: "#9b6848", roughness: 0.82});
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 16), wood);
   body.scale.set(0.66, 0.94, 0.22);
   guitar.add(body);
-  const waist = new THREE.Mesh(new THREE.SphereGeometry(0.38, 18, 14), wood);
+  const waist = new THREE.Mesh(new THREE.SphereGeometry(0.38, 18, 16), wood);
   waist.scale.set(0.78, 0.76, 0.2);
   waist.position.y = 0.28;
   guitar.add(waist);
@@ -304,7 +327,7 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
     new THREE.MeshStandardMaterial({color: "#5b493d", roughness: 0.72}),
   );
   neck.position.set(0.26, 0.73, 0.02);
-  neck.rotation.z = -0.36;
+  neck.rotation.z = -0.28;
   guitar.add(neck);
   const soundHole = new THREE.Mesh(
     new THREE.CircleGeometry(0.14, 20),
@@ -312,32 +335,59 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
   );
   soundHole.position.set(0, 0.02, 0.13);
   guitar.add(soundHole);
-  for (let i = 0; i < 4; i += 1) {
+
+  // Strings run from the bridge across the sound hole and along the neck.
+  const stringMaterial = new THREE.LineBasicMaterial({color: "#e2ddd0"});
+  const strings: any[] = [];
+  for (let index = 0; index < 6; index += 1) {
+    const x = -0.12 + index * 0.048;
+    const geometry = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(x, -0.50, 0.145),
+      new THREE.Vector3(x + 0.07, 0.10, 0.145),
+      new THREE.Vector3(0.26 + x * 0.20, 1.95, 0.145),
+    ]);
+    const string = new THREE.Line(geometry, stringMaterial);
+    guitar.add(string);
+    strings.push(string);
+  }
+  for (let index = 0; index < 5; index += 1) {
     const fret = new THREE.Mesh(
-      new THREE.BoxGeometry(0.17, 0.025, 0.018),
+      new THREE.BoxGeometry(0.18, 0.023, 0.018),
       new THREE.MeshBasicMaterial({color: "#d5d3c9"}),
     );
-    fret.position.set(0.26 + i * 0.034, 0.25 + i * 0.21, 0.105);
-    fret.rotation.z = -0.36;
+    fret.position.set(0.26 + index * 0.025, 0.28 + index * 0.22, 0.16);
+    fret.rotation.z = -0.28;
     guitar.add(fret);
   }
   scene.add(guitar);
+
   return {
     scene, camera,
     update: (time: number) => {
       const progress = clamp01(time / Math.max(1, duration));
-      const strum = Math.sin(time * 9.2);
-      const pose = standingPose(-0.98, time);
-      pose.lean = 0.045 + Math.sin(time * 2.1) * 0.035;
-      pose.headTilt = 0.10;
-      pose.leftElbow = [0.26, 1.94];
-      pose.leftHand = [0.70 + progress * 0.08, 2.12 + progress * 0.16];
-      pose.rightElbow = [0.36, 1.70];
-      pose.rightHand = [0.39, 1.34 + strum * 0.15];
-      pose.leftKnee = [-0.20, 0.54 + Math.max(0, Math.sin(time * 4)) * 0.05];
-      pose.rightKnee = [0.22, 0.54 + Math.max(0, Math.cos(time * 4)) * 0.05];
+      const strum = Math.sin(time * 11.5);
+      const fretTravel = smooth(progress);
+      const rootX = -0.82;
+      const pose = standingPose(rootX, time);
+      pose.lean = 0.06 + Math.sin(time * 2.2) * 0.045;
+      pose.headTilt = 0.12;
+      // Fretting hand remains on the neck and travels to a new chord position.
+      const fretHandWorldX = guitarX + 0.42 + fretTravel * 0.12;
+      const fretHandWorldY = guitarY + 0.94 + fretTravel * 0.48;
+      pose.leftElbow = [guitarX + 0.03 - rootX, guitarY + 0.82];
+      pose.leftHand = [fretHandWorldX - rootX, fretHandWorldY];
+      // Strumming hand crosses the strings in repeated down/up strokes.
+      const strumHandWorldX = guitarX + 0.02;
+      const strumHandWorldY = guitarY + 0.08 + strum * 0.20;
+      pose.rightElbow = [guitarX - 0.18 - rootX, guitarY + 0.48];
+      pose.rightHand = [strumHandWorldX - rootX, strumHandWorldY];
+      pose.leftKnee = [-0.22, 0.54 + Math.max(0, Math.sin(time * 4.2)) * 0.06];
+      pose.rightKnee = [0.22, 0.54 + Math.max(0, Math.cos(time * 4.2)) * 0.06];
       applyPose(rig, pose);
-      guitar.rotation.z = Math.sin(time * 1.7) * 0.025;
+      guitar.rotation.z = Math.sin(time * 1.7) * 0.018;
+      strings.forEach((string, index) => {
+        string.position.y = Math.sin(time * 18 + index) * 0.006;
+      });
     },
   };
 }
@@ -346,49 +396,84 @@ function makeComplexityScene(width: number, height: number, duration: number): S
   const {scene, camera} = makeBaseScene(width, height);
   const rig = makeRig(scene);
   const size = 0.62;
-  // Four pieces begin as one compact obstacle, then become separate climbable steps.
   const start = [[-0.28, 0.31], [0.34, 0.31], [-0.28, 0.93], [0.34, 0.93]];
   const end = [[-0.45, 0.31], [0.25, 0.76], [0.95, 1.21], [1.65, 1.66]];
-  const blocks = start.map((p, i) => makeCube(scene, size, p[0], p[1], i % 2 ? "#9aa5ad" : "#7f8e99"));
+  const blocks = start.map((p, index) =>
+    makeCube(scene, size, p[0], p[1], index % 2 ? "#9aa5ad" : "#7f8e99"),
+  );
+
+  const climbPath = [
+    {x: -1.12, y: 0.00},
+    {x: -0.45, y: 0.50},
+    {x: 0.25, y: 0.95},
+    {x: 0.95, y: 1.40},
+    {x: 1.65, y: 1.85},
+    {x: 1.95, y: 1.85},
+  ];
+
   return {
     scene, camera,
     update: (time: number) => {
       const progress = clamp01(time / Math.max(1, duration));
-      const breakApart = smooth((progress - 0.28) / 0.36);
+      const separate = smooth((progress - 0.18) / 0.34);
       blocks.forEach((block, index) => {
         const from = new THREE.Vector3(start[index][0], start[index][1], -0.12);
         const to = new THREE.Vector3(end[index][0], end[index][1], -0.12);
-        block.position.lerpVectors(from, to, breakApart);
-        block.rotation.z = Math.sin(time * 2.2 + index) * 0.025 * breakApart;
-        const push = (1 - breakApart) * smooth(progress / 0.27);
-        if (push > 0) block.position.x += push * 0.1;
+        block.position.lerpVectors(from, to, separate);
+        const outward = index % 2 === 0 ? -1 : 1;
+        block.position.x += (1 - separate) * Math.sin(progress * Math.PI * 4 + index) * 0.035;
+        block.rotation.z = outward * separate * 0.035;
       });
-      if (progress < 0.38) {
-        const pose: Pose = {
-          ...standingPose(-1.34, time), lean: 0.34, headTilt: -0.05,
-          leftElbow: [0.14, 1.83], leftHand: [0.72, 1.82],
-          rightElbow: [0.30, 1.78], rightHand: [0.76, 1.78],
-          leftKnee: [-0.37, 0.56], leftFoot: [-0.48, 0.12],
-          rightKnee: [0.20, 0.62], rightFoot: [0.13, 0.12],
-        };
+
+      if (progress < 0.18) {
+        const approach = smooth(progress / 0.18);
+        const pose = walkingPose(lerp(-1.72, -1.20, approach), time * 0.9);
+        pose.lean = 0.18;
         applyPose(rig, pose);
-      } else {
-        const climb = smooth((progress - 0.42) / 0.58);
-        const x = lerp(-1.22, 1.18, climb);
-        const baseY = climb * 1.85;
-        const pose = walkingPose(x, time, baseY);
-        pose.lean = 0.10;
-        pose.leftHand = [-0.30, 2.0 + Math.sin(time * 4.8) * 0.12];
-        pose.rightHand = [0.35, 2.12 + Math.cos(time * 4.8) * 0.12];
-        pose.leftElbow = [-0.17, 1.86];
-        pose.rightElbow = [0.20, 1.88];
-        if (progress > 0.88) {
-          const reach = smooth((progress - 0.88) / 0.12);
-          pose.rightHand = [lerp(0.35, 0.76, reach), lerp(2.12, 2.56, reach)];
-          pose.rightElbow = [0.34, 2.02];
-        }
-        applyPose(rig, pose);
+        return;
       }
+
+      if (progress < 0.56) {
+        const pushAmount = smooth((progress - 0.18) / 0.38);
+        const rootX = -1.20 + pushAmount * 0.06;
+        const pose = standingPose(rootX, time);
+        pose.lean = 0.78 + Math.sin(time * 5.5) * 0.045;
+        pose.headTilt = -0.18;
+        // Hands visibly press into the left face of the packed obstacle.
+        pose.leftElbow = [-0.98 - rootX, 1.56];
+        pose.leftHand = [-0.55 - rootX, 1.10];
+        pose.rightElbow = [-0.94 - rootX, 1.03];
+        pose.rightHand = [-0.55 - rootX, 0.72];
+        pose.leftKnee = [-0.42, 0.54];
+        pose.leftFoot = [-0.50, 0.12];
+        pose.rightKnee = [0.26, 0.48];
+        pose.rightFoot = [0.18, 0.12];
+        // Transfer body weight forward as the blocks separate.
+        pose.x += pushAmount * 0.07;
+        applyPose(rig, pose);
+        return;
+      }
+
+      const climb = smooth((progress - 0.56) / 0.40);
+      const pathPosition = climb * (climbPath.length - 1);
+      const pathIndex = Math.min(climbPath.length - 2, Math.floor(pathPosition));
+      const segmentProgress = smooth(pathPosition - pathIndex);
+      const from = climbPath[pathIndex];
+      const to = climbPath[pathIndex + 1];
+      const rootX = lerp(from.x, to.x, segmentProgress);
+      const baseY = lerp(from.y, to.y, segmentProgress);
+      const gaitTime = Math.max(0, progress - 0.56) * duration * 3.2;
+      const pose = walkingPose(rootX, gaitTime, baseY);
+      pose.lean = 0.14 + Math.sin(gaitTime * 0.5) * 0.025;
+      pose.headTilt = -0.04;
+      if (climb > 0.92) {
+        const success = smooth((climb - 0.92) / 0.08);
+        pose.rightElbow = [0.24, 2.00];
+        pose.rightHand = [lerp(0.36, 0.56, success), lerp(2.18, 2.64, success)];
+        pose.leftElbow = [-0.30, 1.78];
+        pose.leftHand = [-0.34, 1.44];
+      }
+      applyPose(rig, pose);
     },
   };
 }
