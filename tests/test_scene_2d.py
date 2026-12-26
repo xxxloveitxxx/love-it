@@ -875,8 +875,12 @@ const {chromium} = require(process.argv[1]);
         self.assertGreater(jump_pose["kneeL"]["x"] - jump_pose["hipL"]["x"], 12)
         self.assertLess(jump_pose["handR"]["y"], jump_pose["headCenter"]["y"] - 20)
         self.assertLess(jump_pose["handL"]["y"], jump_pose["headCenter"]["y"] - 20)
-        self.assertLess(abs(jump_pose["handR"]["x"] - jump_pose["hipR"]["x"]), 38)
-        self.assertLess(abs(jump_pose["handL"]["x"] - jump_pose["hipL"]["x"]), 42)
+        hand_mid_x = (jump_pose["handR"]["x"] + jump_pose["handL"]["x"]) / 2
+        hand_spread = abs(jump_pose["handR"]["x"] - jump_pose["handL"]["x"])
+        self.assertLess(abs(hand_mid_x - jump_pose["headCenter"]["x"]), 24,
+                        "raised hands should stay centered above the head")
+        self.assertLess(hand_spread, 90,
+                        "raised hands should not flare excessively outward")
 
     def test_third_party_walk_moves_the_actor_and_articulates_both_legs(self):
         spec = {
