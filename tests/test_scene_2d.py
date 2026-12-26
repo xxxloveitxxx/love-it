@@ -467,7 +467,7 @@ const {chromium} = require(process.argv[1]);
     };
     const sample = (time) => {
       tl.progress(0, true);
-      tl.time(time, true);
+      tl.time(time);
       return {
         x: Number(gsap.getProperty(actor.g, "x")),
         y: Number(gsap.getProperty(actor.g, "y")),
