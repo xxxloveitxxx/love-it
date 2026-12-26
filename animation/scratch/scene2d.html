@@ -98,13 +98,13 @@
   }
   function jointTween(node, vars, at) {
     const state = jointState(node);
-    const options = {...vars};
-    const onUpdate = options.onUpdate;
-    options.onUpdate = () => {
-      node.setAttribute("transform", `rotate(${state.rotation} 0 0)`);
-      if (onUpdate) onUpdate();
-    };
-    tl.to(state, options, at);
+    const proxyVars = {...vars};
+    const attributeVars = {...vars};
+    delete attributeVars.rotation;
+    delete attributeVars.onUpdate;
+    attributeVars.attr = {transform: `rotate(${vars.rotation} 0 0)`};
+    tl.to(state, proxyVars, at);
+    tl.to(node, attributeVars, at);
   }
   function jointTweenMany(nodes, vars, at) {
     nodes.forEach((node) => jointTween(node, {...vars}, at));
@@ -227,7 +227,7 @@
     jointSet(joints.shinR, 3);
     jointSet(joints.shinL, 3);
     jointSet(joints.footR, 0);
-    jointSet(joints.footL, 0);
+    jointSet(joints.footL, -6);
     state.actors.push(actor);
     state.joints.push(torso, head, joints.armR, joints.armL, joints.thighR, joints.thighL);
     return actor;
@@ -402,10 +402,10 @@
       // bent. A leg swings back with a positive angle, so the opposite arm takes
       // the negative one — that pairing is the walk
       const keys = [
-        {thighR: 0, shinR: 2, thighL: -6, shinL: KNEE, armR: 0, armL: 0, lift: -6},
-        {thighR: THIGH, shinR: 12, thighL: -THIGH, shinL: 6, armR: -ARM, armL: ARM, lift: 0},
-        {thighR: -6, shinR: KNEE, thighL: 0, shinL: 2, armR: 0, armL: 0, lift: -6},
-        {thighR: -THIGH, shinR: 6, thighL: THIGH, shinL: 12, armR: ARM, armL: -ARM, lift: 0},
+        {thighR: 0, shinR: 2, footR: -2, thighL: -6, shinL: KNEE, footL: -22, armR: 0, armL: 0, lift: -6},
+        {thighR: THIGH, shinR: 12, footR: -(THIGH + 12), thighL: -THIGH, shinL: 6, footL: THIGH - 6, armR: -ARM, armL: ARM, lift: 0},
+        {thighR: -6, shinR: KNEE, footR: 6 - KNEE, thighL: 0, shinL: 2, footL: -2, armR: 0, armL: 0, lift: -6},
+        {thighR: -THIGH, shinR: 6, footR: THIGH - 6, thighL: THIGH, shinL: 12, footL: -(THIGH + 12), armR: ARM, armL: -ARM, lift: 0},
       ];
       tl.to(actor.g, {x: target, duration: time, ease: "none"}, at);
       actor.x = target;
@@ -420,7 +420,7 @@
       }
       const settle = at + time;
       const settleTime = clamp(span * 0.15, 0.12, 0.28);
-      const rest = {torso: 2, thighR: -3, thighL: 3, shinR: 3, shinL: 3, armR: -7, armL: 7};
+      const rest = {torso: 2, thighR: -3, thighL: 3, shinR: 3, shinL: 3, footR: 0, footL: -6, armR: -7, armL: 7};
       for (const [name, value] of Object.entries(rest)) {
         jointTween(actor.joints[name], {rotation: value, duration: settleTime, ease: "sine.out"}, settle);
       }
@@ -481,9 +481,13 @@
       jointTween(actor.joints.thighR, {rotation: -10, duration: span * 0.28, ease: "sine.out"}, at);
       jointTween(actor.joints.thighL, {rotation: 7, duration: span * 0.28, ease: "sine.out"}, at);
       jointTweenMany([actor.joints.shinR, actor.joints.shinL], {rotation: 9, duration: span * 0.28, ease: "sine.out"}, at);
+      jointTween(actor.joints.footR, {rotation: 1, duration: span * 0.28, ease: "sine.out"}, at);
+      jointTween(actor.joints.footL, {rotation: -16, duration: span * 0.28, ease: "sine.out"}, at);
       jointTween(actor.joints.thighR, {rotation: -3, duration: span * 0.28, ease: "sine.inOut"}, at + span * 0.62);
       jointTween(actor.joints.thighL, {rotation: 3, duration: span * 0.28, ease: "sine.inOut"}, at + span * 0.62);
       jointTweenMany([actor.joints.shinR, actor.joints.shinL], {rotation: 3, duration: span * 0.28, ease: "sine.inOut"}, at + span * 0.62);
+      jointTween(actor.joints.footR, {rotation: 0, duration: span * 0.28, ease: "sine.inOut"}, at + span * 0.62);
+      jointTween(actor.joints.footL, {rotation: -6, duration: span * 0.28, ease: "sine.inOut"}, at + span * 0.62);
     },
     nod(actor, step, at, span) {
       jointTween(actor.joints.head, {rotation: 11, duration: span / 2, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
@@ -634,16 +638,6 @@
         propFns[step.action](byId.get(step.prop), step, at, span);
       }
     });
-    tl.to({}, {duration: DUR, onUpdate: () => {
-      for (const actor of state.actors) {
-        for (const side of ["R", "L"]) {
-          const thigh = jointState(actor.joints[`thigh${side}`]).rotation;
-          const shin = jointState(actor.joints[`shin${side}`]).rotation;
-          jointSet(actor.joints[`foot${side}`], -(thigh + shin));
-        }
-      }
-    }}, 0);
-
     // slow idle drift lives on its own wrapper: on the joints it overwrote every action pose
     state.actors.forEach((actor) => {
       jointTween(actor.sway, {rotation: 1.5, duration: DUR * 0.45, yoyo: true, repeat: 1, ease: "sine.inOut"}, 0);
