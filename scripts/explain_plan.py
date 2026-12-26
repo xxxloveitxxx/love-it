@@ -1939,6 +1939,8 @@ def supplement_critical_visual_claims(
                     "icon": "clock",
                     "text": str(words[delay_i]["w"]).strip(".,;:!?"),
                 })
+            # One combined timeframe scene protects the later guitar and
+            # complexity-transform beats from being truncated by MAX_SPANS.
             comparison_candidate = {
                 "start": round(start, 3),
                 "end": round(end, 3),
