@@ -267,7 +267,7 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("jointTween(actor.joints[", self.html)
         self.assertIn('transform: `translate(${target.x} ${target.y}) rotate(${target.rotation} 0 0)`', self.html)
         self.assertNotIn("options.onUpdate = ", self.html)
-        self.assertIn("function solveLegPose(side, target, pelvisAngle = 0)", self.html)
+        self.assertIn("function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0, kneeDirection = 0)", self.html)
         self.assertIn("function tweenLegPose(actor, targets, pelvisAngle, at, span", self.html)
         self.assertIn("foot: -(pelvisAngle + thigh + shin)", self.html)
         self.assertIn("sway.appendChild(wrap);", self.html)
@@ -293,7 +293,7 @@ class TemplateContractTests(unittest.TestCase):
     def test_feet_have_their_own_pivot(self):
         self.assertIn("footR", self.html)
         self.assertIn('const foot = el("g", {transform: "rotate(0 0 0)"});', self.html)
-        self.assertIn("function solveLegPose(side, target, pelvisAngle = 0)", self.html)
+        self.assertIn("function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0, kneeDirection = 0)", self.html)
         self.assertIn("pose.foot", self.html)
         self.assertIn("sway.appendChild(wrap);", self.html)
         self.assertIn("const STANCE_FEET", self.html)
@@ -332,7 +332,7 @@ class TemplateContractTests(unittest.TestCase):
             with self.subTest(action=action):
                 self.assertNotIn("actor.g", body)
         self.assertIn("tweenLegPose(actor, STANCE_FEET, pelvisAngle", self.html)
-        self.assertIn("function solveLegPose(side, target, pelvisAngle = 0)", self.html)
+        self.assertIn("function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0, kneeDirection = 0)", self.html)
         self.assertIn("sway.appendChild(wrap);", self.html)
         self.assertNotIn("hip.appendChild(wrap);", self.html)
         self.assertIn('const STANCE_FEET = {\n    R: {x: 22, y: 205},\n    L: {x: -22, y: 205},', self.html)
