@@ -485,12 +485,14 @@
         {
           feet: {R: {x: 30, y: 201}, L: REST.L},
           pelvis: -1.2, pelvisX: -5, pelvisY: 2,
-          armR: -direction * 24, armL: direction * 24, torso: 1,
+          armR: direction > 0 ? 10 : -4,
+          armL: direction > 0 ? -10 : 4, torso: 1,
         },
         {
           feet: {R: REST.R, L: {x: -30, y: 201}},
           pelvis: 1.2, pelvisX: 5, pelvisY: 2,
-          armR: direction * 24, armL: -direction * 24, torso: 3,
+          armR: direction > 0 ? -4 : 10,
+          armL: direction > 0 ? 4 : -10, torso: 3,
         },
       ];
       tl.to(actor.g, {x: target, duration: time, ease: "none"}, at);
