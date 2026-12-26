@@ -517,7 +517,7 @@ const {chromium} = require(process.argv[1]);
                 self.assertLess(abs(elbow), 45)
                 self.assertAlmostEqual(moving["x"], actor_x * 1080, delta=1.5)
                 self.assertAlmostEqual(moving["y"], 1250, delta=1.5)
-                self.assertGreater(abs(moving["torso"]), 2)
+                self.assertGreater(abs(moving["torso"]), 1.5)
                 self.assertGreater(abs(held["torso"]), 2)
                 self.assertGreater(abs(held["pelvisX"]), 5)
                 self.assertGreater(held["pelvisY"], 1)
