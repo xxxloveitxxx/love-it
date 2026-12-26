@@ -70,6 +70,9 @@ def prepare(template, spec, dur, work, three=False):
     for f in (KIT / 'fonts').glob('*.woff2'):
         link(f, work / 'fonts' / f.name)
     link(KIT / 'vendor' / 'gsap.min.js', work / 'vendor' / 'gsap.min.js')
+    stickfigure = KIT / 'vendor' / 'stickfigure-engine.iife.js'
+    if stickfigure.exists():
+        link(stickfigure, work / 'vendor' / stickfigure.name)
     if three:
         t = KIT / 'node_modules' / 'three'
         link(t / 'build' / 'three.module.js', work / 'vendor' / 'three' / 'three.module.js')
