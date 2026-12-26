@@ -167,10 +167,13 @@
     // Bone offsets are measured from the parent bone start, not its end.
     // Advance by the full chest length (44px) so both arms attach at the
     // shoulder line instead of emerging halfway down the torso.
-    bonesByName.get("upperArm.L").offset = profileMode ? [44, -20] : [44, -30];
-    bonesByName.get("upperArm.R").offset = profileMode ? [44, 20] : [44, 30];
+    bonesByName.get("upperArm.L").offset = profileMode ? [44, -12] : [44, -30];
+    bonesByName.get("upperArm.R").offset = profileMode ? [44, 12] : [44, 30];
     const sway = get("sway");
     const torso = get("torso");
+    if (actor.bodyArt) {
+      actor.bodyArt.setAttribute("transform", `rotate(${torso.rotation * 0.65} 0 0)`);
+    }
     // SVGRenderer applies root.x/y in its group transform, while
     // Skeleton.resolve also uses them for joint coordinates. Keep them zero
     // in the pose and apply the pelvis offset once in draw() to avoid drift.
@@ -216,6 +219,52 @@
         `translate(${foot.start.x} ${foot.start.y}) rotate(${foot.angle})`,
       );
     }
+  }
+
+  function applyThirdPartyPose(actor, pose, options = {}) {
+    const rotations = pose.rotations || {};
+    const root = pose.root || {};
+    const set = (name, rotation, x = 0, y = 0) => {
+      Object.assign(jointState(actor.joints[name]), {rotation, x, y, sy: 1});
+    };
+    set("sway", root.rot || 0, 0, root.y || 0);
+    set("torso", rotations.spine ?? 0);
+    set("head", rotations.head ?? 0);
+    if (options.arms !== false) {
+      set("armR", rotations["upperArm.R"] ?? 7);
+      set("foreR", rotations["foreArm.R"] ?? -16);
+      set("armL", rotations["upperArm.L"] ?? -9);
+      set("foreL", rotations["foreArm.L"] ?? -12);
+    }
+    for (const side of ["R", "L"]) {
+      const suffix = side === "R" ? "R" : "L";
+      set(`thigh${side}`, rotations[`thigh.${suffix}`] ?? 0);
+      set(`shin${side}`, rotations[`shin.${suffix}`] ?? 0);
+      set(`foot${side}`, rotations[`foot.${suffix}`] ?? 0);
+    }
+    renderThirdPartyActor(actor);
+  }
+
+  function blendThirdPartyPoses(from, to, amount) {
+    const t = clamp(amount, 0, 1);
+    const keys = new Set([
+      ...Object.keys(from.rotations || {}),
+      ...Object.keys(to.rotations || {}),
+    ]);
+    const rotations = {};
+    for (const key of keys) {
+      const a = Number(from.rotations?.[key] ?? 0);
+      const b = Number(to.rotations?.[key] ?? 0);
+      rotations[key] = a + (b - a) * t;
+    }
+    return {
+      root: {
+        x: (from.root?.x || 0) + ((to.root?.x || 0) - (from.root?.x || 0)) * t,
+        y: (from.root?.y || 0) + ((to.root?.y || 0) - (from.root?.y || 0)) * t,
+        rot: (from.root?.rot || 0) + ((to.root?.rot || 0) - (from.root?.rot || 0)) * t,
+      },
+      rotations,
+    };
   }
 
   function makeThirdPartyActor(cfg) {
@@ -281,7 +330,7 @@
     const actor = {
       id: cfg.id || "you", g, scaler: null, sway: null, joints,
       x: px(cfg.x), y: GROUND, scale, face: cfg.flip ? -1 : 1,
-      rig: "third-party", renderer, faceGroup, shoes, pose: null,
+      rig: "third-party", renderer, faceGroup, shoes, pose: null, bodyArt,
       profileMode: false,
     };
     for (const name of jointNames) {
@@ -859,6 +908,57 @@
       armTo(actor, "L", ARM_REST.L.shoulder, ARM_REST.L.elbow, at, span, "sine.inOut");
     },
     walk(actor, step, at, span) {
+      if (actor.rig === "third-party") {
+        const engine = window.StickFigureEngine;
+        const target = px(step.x ?? 0.5);
+        const startX = Number(gsap.getProperty(actor.g, "x"));
+        const distance = target - startX;
+        const distanceAbs = Math.abs(distance);
+        if (distanceAbs < 8) {
+          actionFns.stand(actor, step, at, span);
+          return;
+        }
+        const direction = Math.sign(distance);
+        const duration = clamp(distanceAbs / 170, 0.75, Math.min(span * 1.6, 3.2));
+        const strideLength = 128;
+        const totalCycles = (distanceAbs / actor.scale) / strideLength;
+        const walkOptions = {stride: 1.05, armSwing: 0.95, bob: 2.0, lean: 3.2, kneeBend: 42};
+        const driver = {progress: 0};
+        actor.dynamicMotion = true;
+        actor.profileMode = true;
+        actor.face = direction;
+        actor.x = target;
+        actor.y = GROUND;
+
+        tl.to(actor.g, {x: target, duration, ease: "none"}, at);
+        tl.to(driver, {
+          progress: 1,
+          duration,
+          ease: "none",
+          onUpdate: () => {
+            const progress = clamp(driver.progress, 0, 1);
+            const pose = engine.buildWalkPose(progress * totalCycles, walkOptions);
+            applyThirdPartyPose(actor, pose);
+          },
+        }, at);
+
+        const finalWalkPose = engine.buildWalkPose(totalCycles, walkOptions);
+        const restingPose = engine.restPose();
+        const settle = {mix: 0};
+        const settleTime = clamp(span * 0.12, 0.16, 0.28);
+        tl.to(settle, {
+          mix: 1,
+          duration: settleTime,
+          ease: "sine.out",
+          onUpdate: () => applyThirdPartyPose(
+            actor,
+            blendThirdPartyPoses(finalWalkPose, restingPose, settle.mix),
+          ),
+        }, at + duration);
+        tl.to({}, {duration: settleTime}, at + duration);
+        return;
+      }
+
       const target = px(step.x ?? 0.5);
       const startX = Number(gsap.getProperty(actor.g, "x"));
       const distance = target - startX;
@@ -970,6 +1070,105 @@
         settleAt, settleTime, "sine.out");
     },
     jump(actor, step, at, span) {
+      if (actor.rig === "third-party") {
+        const engine = window.StickFigureEngine;
+        const height = clamp(num(step.height, 112), 70, 150);
+        const groundY = GROUND;
+        const direction = 1;
+        actor.dynamicMotion = true;
+        actor.profileMode = true;
+
+        const raisedR = solveArmPose("R", 18, -286, true);
+        const raisedL = solveArmPose("L", -18, -286, true);
+        armTo(actor, "R", raisedR.shoulder, raisedR.elbow, at + span * 0.12, span * 0.26, "power2.out");
+        armTo(actor, "L", raisedL.shoulder, raisedL.elbow, at + span * 0.12, span * 0.26, "power2.out");
+        armTo(actor, "R", 7, -16, at + span * 0.76, span * 0.16, "sine.out");
+        armTo(actor, "L", -9, -12, at + span * 0.76, span * 0.16, "sine.out");
+
+        const driver = {progress: 0};
+        const smooth = (t) => {
+          t = clamp(t, 0, 1);
+          return t * t * (3 - 2 * t);
+        };
+        const neutral = engine.restPose();
+        const poseForJump = (p) => {
+          let rootY = groundY;
+          let crouch = 0;
+          let flight = 0;
+          let landing = 0;
+          let spine = 2;
+          if (p < 0.18) {
+            crouch = smooth(p / 0.18);
+            rootY = groundY + 8 * crouch;
+            spine = 2 - 4 * crouch;
+          } else if (p < 0.44) {
+            const q = (p - 0.18) / 0.26;
+            const lift = 1 - Math.pow(1 - q, 2);
+            rootY = groundY + 8 - (height + 8) * lift;
+            flight = smooth(q);
+            spine = -2 + 5 * q;
+          } else if (p < 0.58) {
+            rootY = groundY - height;
+            flight = 1;
+            spine = 3;
+          } else if (p < 0.82) {
+            const q = (p - 0.58) / 0.24;
+            const drop = q * q;
+            rootY = groundY - height + height * drop;
+            flight = 1 - smooth(q);
+            spine = 3 - 5 * q;
+          } else if (p < 0.91) {
+            const q = (p - 0.82) / 0.09;
+            landing = Math.sin(Math.PI * q);
+            rootY = groundY + 4 * landing;
+            spine = -2 * landing;
+          } else {
+            const q = smooth((p - 0.91) / 0.09);
+            rootY = groundY;
+            spine = 2 * (1 - q);
+          }
+
+          const crouchAmount = crouch * 0.58 + landing * 0.45;
+          const fold = flight * 1.0;
+          const thighL = -7 - 27 * fold - 12 * crouchAmount;
+          const thighR = -9 - 24 * fold - 10 * crouchAmount;
+          const shinL = 8 + 52 * fold + 29 * crouchAmount;
+          const shinR = 10 + 47 * fold + 27 * crouchAmount;
+          const footL = -(thighL + shinL) * 0.72;
+          const footR = -(thighR + shinR) * 0.72;
+          const rotations = {
+            ...neutral.rotations,
+            spine,
+            "thigh.L": thighL,
+            "thigh.R": thighR,
+            "shin.L": shinL,
+            "shin.R": shinR,
+            "foot.L": footL,
+            "foot.R": footR,
+          };
+          return {
+            root: {x: 0, y: 0, rot: 0},
+            rotations,
+            worldY: rootY,
+          };
+        };
+        tl.to(driver, {
+          progress: 1,
+          duration: span * 0.96,
+          ease: "none",
+          onUpdate: () => {
+            const p = clamp(driver.progress, 0, 1);
+            const pose = poseForJump(p);
+            gsap.set(actor.g, {y: pose.worldY});
+            actor.y = pose.worldY;
+            applyThirdPartyPose(actor, pose, {arms: false});
+          },
+        }, at);
+        tl.to({}, {duration: span}, at);
+        actor.y = GROUND;
+        return;
+      }
+
       const height = clamp(num(step.height, 112), 70, 150);
       const direction = 1;
       const groundY = GROUND;
