@@ -479,11 +479,6 @@ const {chromium} = require(process.argv[1]);
 
 @unittest.skipUnless(NODE and PLAYWRIGHT, "needs node and playwright chromium")
 class GestureRuntimeTests(unittest.TestCase):
-
-
-
-@unittest.skipUnless(NODE and PLAYWRIGHT, "needs node and playwright chromium")
-class GestureRuntimeTests(unittest.TestCase):
     def _sample_point(self, actor_x, target_x, action="point"):
         spec = {
             "duration": 4.5,
