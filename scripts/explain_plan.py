@@ -1551,20 +1551,73 @@ def fallback_scenes(words: list[dict]) -> list[dict]:
 
 
 
+def guitar_play_supplement(words: list[dict]) -> dict | None:
+    """Build a one-object, verb-grounded guitar scene when the model omits the spoken example."""
+    guitar_i = find_word(words, "guitar")
+    if guitar_i is None:
+        return None
+    candidates = [
+        index for index in range(max(0, guitar_i - 6), guitar_i)
+        if norm(words[index]["w"]) in {"play", "plays", "playing", "played"}
+    ]
+    if not candidates:
+        return None
+    play_i = candidates[-1]
+    guy_i = find_word(words, "guy", max(0, play_i - 16))
+    anchor_i = guy_i if guy_i is not None and guy_i <= play_i else max(0, play_i - 5)
+    start = max(0.5, float(words[anchor_i]["s"]) - 0.45)
+    end_i = find_word(words, "hours", guitar_i + 1)
+    last_i = end_i if end_i is not None and end_i <= guitar_i + 6 else guitar_i
+    end = min(max(float(word["e"]) for word in words),
+              float(words[last_i]["e"]) + 0.85)
+    if end - start < MIN_SPAN:
+        start = max(0.5, end - MIN_SPAN)
+    if end - start < MIN_SPAN:
+        end = min(max(float(word["e"]) for word in words), start + MIN_SPAN)
+    if end - start > MAX_SPAN:
+        end = start + MAX_SPAN
+    if end - start < MODEL_MIN_SPAN:
+        return None
+
+    object_at = min(max(start + 0.1, start), end - 0.8)
+    evidence = spoken_phrase(words, play_i, guitar_i)
+    return {
+        "start": round(start, 3),
+        "end": round(end, 3),
+        "scene": {
+            "type": "model",
+            "kicker": "THE EXAMPLE",
+            "title": "Play the guitar",
+            "visual_scene": {
+                "objects": [{
+                    "id": "guitar",
+                    "kind": "guitar",
+                    "label": "guitar",
+                    "side": "center",
+                    "at": round(object_at, 3),
+                }],
+                "connections": [],
+                "actions": [{
+                    "at": round(float(words[play_i]["s"]), 3),
+                    "target": "guitar",
+                    "action": "play",
+                    "evidence": evidence,
+                }],
+            },
+            "steps": [{
+                "at": round(object_at, 3),
+                "icon": "star",
+                "text": "guitar",
+            }],
+        },
+    }
+
+
 def supplement_critical_visual_claims(
     spans: list[dict], raw: list[dict], words: list[dict],
 ) -> tuple[list[dict], list[str]]:
-    """Add a grounded before/after concept scene when the model spends every slot on examples."""
+    """Fill spare scene slots with transcript-grounded, high-value visual beats."""
     if not spans or not raw or len(spans) >= MAX_SPANS:
-        return spans, []
-
-    fallback = fallback_scenes(words)
-    mindset = next(
-        (item for item in fallback
-         if str((item.get("scene") or {}).get("kicker", "")).upper() == "MINDSET SHIFT"),
-        None,
-    )
-    if not mindset:
         return spans, []
 
     def scene_text(items: list[dict]) -> str:
@@ -1572,26 +1625,52 @@ def supplement_critical_visual_claims(
         for item in items:
             scene = item.get("scene") or {}
             chunks.extend((str(scene.get("title", "")), str(scene.get("kicker", ""))))
+            visual = scene.get("visual_scene") or {}
+            chunks.extend(str(obj.get("label", "")) for obj in visual.get("objects", [])
+                          if isinstance(obj, dict))
             for key in ("steps", "nodes", "items"):
                 chunks.extend(str(row.get("text", "")) for row in scene.get(key, [])
                               if isinstance(row, dict))
         return " ".join(chunks).lower()
 
     existing = scene_text(spans)
-    if "complex" in existing and "attainable" in existing:
+    candidates: list[tuple[str, dict]] = []
+
+    if not ("complex" in existing and "attainable" in existing):
+        mindset = next(
+            (item for item in fallback_scenes(words)
+             if str((item.get("scene") or {}).get("kicker", "")).upper() == "MINDSET SHIFT"),
+            None,
+        )
+        if mindset:
+            candidates.append(("MINDSET SHIFT", mindset))
+
+    if "guitar" not in existing:
+        guitar = guitar_play_supplement(words)
+        if guitar:
+            candidates.append(("GUITAR EXAMPLE", guitar))
+
+    available = MAX_SPANS - len(spans)
+    candidates = candidates[:available]
+    if not candidates:
         return spans, []
 
     # Re-sanitize the combined set so timing, grounding, and overlap checks remain
-    # identical to model-authored scenes. The fallback contains no invented facts.
-    combined = sanitize([*raw, mindset], words)
+    # identical to model-authored scenes. Supplements contain only explicit transcript evidence.
+    combined = sanitize([*raw, *(item for _, item in candidates)], words)
     if len(combined) <= len(spans):
         return spans, []
+
     covered = scene_text(combined)
-    if "complex" not in covered or "attainable" not in covered:
-        return spans, []
-    print("explain: added transcript-grounded MINDSET SHIFT scene missing from the LLM plan",
-          file=sys.stderr)
-    return combined, ["MINDSET SHIFT"]
+    accepted = [
+        label for label, _ in candidates
+        if (label == "MINDSET SHIFT" and "complex" in covered and "attainable" in covered)
+        or (label == "GUITAR EXAMPLE" and "guitar" in covered)
+    ]
+    for label in accepted:
+        print(f"explain: added transcript-grounded {label} scene missing from the LLM plan",
+              file=sys.stderr)
+    return combined, accepted
 
 
 def main() -> None:
