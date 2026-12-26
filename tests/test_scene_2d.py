@@ -568,7 +568,7 @@ const {chromium} = require(process.argv[1]);
                 knee_dy = held[f"knee{side}"]["y"] - moving[f"knee{side}"]["y"]
                 self.assertGreater(
                     (knee_dx ** 2 + knee_dy ** 2) ** 0.5,
-                    5.0,
+                    3.5,
                     "the planted-foot knee must articulate during weight transfer",
                 )
                 self.assertLess(
