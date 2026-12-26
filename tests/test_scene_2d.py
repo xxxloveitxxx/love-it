@@ -330,7 +330,7 @@ class TemplateContractTests(unittest.TestCase):
         for action in ("stand", "idle", "walk", "exit", "point", "push", "pull", "shrug",
                        "nod", "shake", "slump", "raise_hand", "turn", "enter", "look", "think"):
             with self.subTest(action=action):
-                self.assertRegex(profiles, rf"\\b{action}:")
+                self.assertRegex(profiles, rf"\b{action}:")
         dispatch = self.html.split("const steps =", 1)[1].split("});", 1)[0]
         self.assertIn("applyGlobalLegPhysics(actor, step, at, span, rootStart);", dispatch)
         self.assertIn("const profile = LEG_PHYSICS_PROFILES[action] || {direction: \"face\", strength: 0.22};", self.html)
