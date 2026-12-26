@@ -480,14 +480,14 @@
       const REST = {R: STANCE_FEET.R, L: STANCE_FEET.L};
       const keys = [
         {
-          feet: {R: {x: 22 + direction * 9, y: 201}, L: REST.L},
-          pelvis: -direction * 1.2, pelvisX: -direction * 5, pelvisY: 1.5,
-          kneeDirection: direction, armR: -direction * 8, armL: direction * 8, torso: 2,
+          feet: {R: {x: 30, y: 201}, L: REST.L},
+          pelvis: -1.2, pelvisX: -5, pelvisY: 2,
+          armR: -direction * 24, armL: direction * 24, torso: 1,
         },
         {
-          feet: {R: REST.R, L: {x: -22 + direction * 9, y: 201}},
-          pelvis: direction * 1.2, pelvisX: direction * 5, pelvisY: 1.5,
-          kneeDirection: direction, armR: direction * 8, armL: -direction * 8, torso: 3,
+          feet: {R: REST.R, L: {x: -30, y: 201}},
+          pelvis: 1.2, pelvisX: 5, pelvisY: 2,
+          armR: direction * 24, armL: -direction * 24, torso: 3,
         },
       ];
       tl.to(actor.g, {x: target, duration: time, ease: "none"}, at);
