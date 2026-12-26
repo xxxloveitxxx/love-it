@@ -826,11 +826,11 @@ class CriticalSceneSupplementTests(unittest.TestCase):
                     {"at": 9.0, "text": "guitar", "icon": "star"},
                 ],
             }},
-            {"start": 24.0, "end": 28.0, "scene": {
-                "type": "flow", "title": "A website in 20 hours", "kicker": "THE RESULT",
+            {"start": 24.0, "end": 28.5, "scene": {
+                "type": "flow", "title": "Two days, fully focused", "kicker": "THE ROUTINE",
                 "steps": [
-                    {"at": 24.1, "text": "website", "icon": "star"},
-                    {"at": 26.0, "text": "20 hours", "icon": "clock"},
+                    {"at": 24.4, "text": "two days", "icon": "calendar"},
+                    {"at": 27.6, "text": "focused", "icon": "clock"},
                 ],
             }},
         ]
@@ -842,7 +842,7 @@ class CriticalSceneSupplementTests(unittest.TestCase):
         mindset = next(item for item in supplemented if item["scene"]["kicker"] == "MINDSET SHIFT")
         self.assertIn("complex", mindset["scene"]["title"].lower())
         self.assertIn("attainable", mindset["scene"]["title"].lower())
-        self.assertLess(mindset["end"], 25.9)
+        self.assertLess(mindset["end"], 24.0)
 
     def test_does_not_duplicate_an_existing_mindset_scene(self):
         words = sample_words()
