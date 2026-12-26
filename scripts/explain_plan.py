@@ -858,6 +858,7 @@ def sanitize(
 
     for span in out:
         source_index = span.pop("_source_index", None)
+        overlap_adjusted = False
         if kept and span["start"] < kept[-1]["end"] + 0.4:
             previous = kept[-1]
             # Preserve both useful beats when their overlap can be divided
@@ -879,6 +880,7 @@ def sanitize(
                     and span["end"] - next_start >= MODEL_MIN_READABLE_SPAN):
                 previous["end"] = previous_end
                 span["start"] = next_start
+                overlap_adjusted = True
                 retime(previous)
                 retime(span)
             else:
@@ -900,6 +902,7 @@ def sanitize(
                     continue
                 retime(span)
         minimum_after_overlap = (
+            2.5 if overlap_adjusted else
             MODEL_MIN_READABLE_SPAN if span["scene"].get("type") == "model" else MIN_SPAN
         )
         if span["end"] - span["start"] < minimum_after_overlap:
