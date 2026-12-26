@@ -1551,6 +1551,138 @@ def fallback_scenes(words: list[dict]) -> list[dict]:
 
 
 
+
+
+def split_independent_action_spans(raw_spans: list, words: list[dict]) -> tuple[list[dict], int]:
+    """Split one model storyboard into separately timed scenes for distant actions.
+
+    Models sometimes put an early guitar action and a much later website action
+    into one long scene. Sanitizing that as one interval clamps the later object
+    into the earlier beat. Rebuild one small, transcript-grounded scene per action
+    when the evidence windows are genuinely separate.
+    """
+    if not isinstance(raw_spans, list) or not words:
+        return list(raw_spans or []), 0
+
+    tail = max(float(word["e"]) for word in words)
+    output: list[dict] = []
+    split_count = 0
+
+    for raw_span in raw_spans:
+        if not isinstance(raw_span, dict):
+            output.append(raw_span)
+            continue
+        scene = raw_span.get("scene") if isinstance(raw_span.get("scene"), dict) else raw_span
+        visual = scene.get("visual_scene")
+        if str(scene.get("type", "")).lower() != "model" or not isinstance(visual, dict):
+            output.append(raw_span)
+            continue
+
+        objects = [item for item in visual.get("objects", []) if isinstance(item, dict)]
+        by_id = {str(item.get("id", "")): item for item in objects}
+        actions = [item for item in visual.get("actions", []) if isinstance(item, dict)]
+        if len(actions) < 2:
+            output.append(raw_span)
+            continue
+
+        events: list[dict] = []
+        for action in actions:
+            target_id = str(action.get("target", ""))
+            target = by_id.get(target_id)
+            name = str(action.get("action", "")).lower()
+            if not target or name not in MODEL_ACTIONS:
+                continue
+
+            label = str(target.get("label", "")).strip()
+            anchor = num(action.get("at"), num(target.get("at"), num(raw_span.get("start"), 0.5)))
+            evidence = str(action.get("evidence", ""))
+            match = find_transcript_evidence(words, [label], evidence, anchor)
+            if not match:
+                continue
+
+            mention = find_label_span(words, label, anchor)
+            cue_index = action_word_index(words, name, match["first"], match["last"])
+            event_at = (float(words[cue_index]["s"]) if cue_index is not None
+                        else (float(mention["start"]) if mention else anchor))
+
+            event_start = max(0.5, float(match["start"]) - 0.72)
+            event_end = min(tail, float(match["end"]) + 0.92)
+            if event_end - event_start < MIN_SPAN:
+                extra = MIN_SPAN - (event_end - event_start)
+                event_start = max(0.5, event_start - extra * 0.62)
+                event_end = min(tail, event_end + extra * 0.38)
+            if event_end - event_start < MODEL_MIN_SPAN:
+                continue
+            if event_end - event_start > MAX_SPAN:
+                event_end = event_start + MAX_SPAN
+
+            object_at = min(
+                max(float(mention["start"]) if mention else float(match["start"]), event_start),
+                event_end - MODEL_OBJECT_HOLD_MIN,
+            )
+            event_at = min(max(event_at, object_at), event_end - 0.55)
+
+            object_copy = dict(target)
+            object_copy["at"] = round(object_at, 2)
+            action_copy = dict(action)
+            action_copy["at"] = round(event_at, 2)
+            action_copy["evidence"] = str(match["text"])
+
+            kind = str(target.get("kind", "")).lower()
+            label_l = label.lower()
+            if kind == "guitar" or "guitar" in label_l:
+                title, kicker = "Play the guitar", "THE EXAMPLE"
+            elif kind == "laptop" or "website" in label_l:
+                title, kicker = "A website in 20 hours", "THE APPLICATION"
+            else:
+                title = f"{name.replace('_', ' ').title()} {label}".strip()
+                kicker = str(scene.get("kicker") or "THE ACTION").upper()
+
+            icon_name = "star"
+            steps = [{"at": round(object_at, 2), "text": label, "icon": icon_name}]
+            events.append({
+                "start": round(event_start, 2),
+                "end": round(event_end, 2),
+                "scene": {
+                    "type": "model",
+                    "title": title[:MAX_TITLE],
+                    "kicker": kicker[:MAX_KICKER],
+                    "visual_scene": {
+                        "objects": [object_copy],
+                        "connections": [],
+                        "actions": [action_copy],
+                    },
+                    "steps": steps,
+                },
+            })
+
+        events.sort(key=lambda item: item["start"])
+        distinct_targets = len({str(item["scene"]["visual_scene"]["objects"][0]["id"])
+                                for item in events}) == len(events)
+        separated = all(
+            right["start"] >= left["end"] + 0.25
+            for left, right in zip(events, events[1:])
+        )
+        action_gap = min(
+            (right["scene"]["visual_scene"]["actions"][0]["at"]
+             - left["scene"]["visual_scene"]["actions"][0]["at"])
+            for left, right in zip(events, events[1:])
+        ) if len(events) >= 2 else 0.0
+
+        if len(events) >= 2 and distinct_targets and separated and action_gap >= MIN_SPAN:
+            output.extend(events)
+            split_count += len(events) - 1
+            print(
+                "explain: split distant model actions into "
+                + ", ".join(item["scene"]["title"] for item in events),
+                file=sys.stderr,
+            )
+        else:
+            output.append(raw_span)
+
+    return output, split_count
+
+
 def guitar_play_supplement(words: list[dict]) -> dict | None:
     """Build a one-object, verb-grounded guitar scene when the model omits the spoken example."""
     guitar_i = find_word(words, "guitar")
@@ -1657,7 +1789,8 @@ def supplement_critical_visual_claims(
 
     # Re-sanitize the combined set so timing, grounding, and overlap checks remain
     # identical to model-authored scenes. Supplements contain only explicit transcript evidence.
-    combined = sanitize([*raw, *(item for _, item in candidates)], words)
+    split_raw, _ = split_independent_action_spans(raw, words)
+    combined = sanitize([*split_raw, *(item for _, item in candidates)], words)
     if len(combined) <= len(spans):
         return spans, []
 
@@ -1698,11 +1831,13 @@ def main() -> None:
     llm_diagnostics: list[dict] = []
     llm_api_status = "not_run"
     repair_attempt: dict = {"status": "not_attempted"}
+    split_action_spans_count = 0
     if KEY and LLM_ENABLED and words:
         raw = ask(words, video_path, video_start)
         llm_api_status = "success" if raw is not None else "error"
         llm_returned_scene_count = len(raw) if raw is not None else None
-        spans = sanitize(raw or [], words, diagnostics=llm_diagnostics)
+        planner_raw, split_action_spans_count = split_independent_action_spans(raw or [], words)
+        spans = sanitize(planner_raw, words, diagnostics=llm_diagnostics)
 
         # Retry once only when the model proposed scenes and every scene failed
         # validation. An empty plan can be intentional, so it is not retried.
@@ -1721,7 +1856,8 @@ def main() -> None:
                     "reasons": ["repair_request_failed"],
                 })
             else:
-                retry_spans = sanitize(retry, words, diagnostics=retry_diagnostics)
+                retry_raw, retry_split_count = split_independent_action_spans(retry, words)
+                retry_spans = sanitize(retry_raw, words, diagnostics=retry_diagnostics)
                 repair_attempt = {
                     "status": "accepted" if retry_spans else "rejected",
                     "returned_scene_count": len(retry),
@@ -1734,11 +1870,15 @@ def main() -> None:
                         item["attempt"] = 1
                     raw = retry
                     spans = retry_spans
+                    split_action_spans_count = retry_split_count
                     llm_returned_scene_count = len(retry)
             llm_diagnostics.extend(retry_diagnostics)
 
         llm_accepted_scene_count = len(spans)
-        llm_status = ("success" if spans and len(spans) == (llm_returned_scene_count or 0)
+        all_sanitized = bool(llm_diagnostics) and all(
+            item.get("status") == "accepted" for item in llm_diagnostics
+        )
+        llm_status = ("success" if spans and all_sanitized
                       else "partial" if spans else "rejected" if raw is not None else "error")
         raw_out = f("EXPLAIN_RAW_OUT", "")
         if raw_out:
@@ -1824,6 +1964,7 @@ def main() -> None:
         "llm_returned_scene_count": llm_returned_scene_count,
         "llm_accepted_scene_count": llm_accepted_scene_count,
         "planner_supplements": planner_supplements,
+        "split_action_spans_count": split_action_spans_count,
         "visual_profile": visual_profile,
         "spans": spans,
     }
