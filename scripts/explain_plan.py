@@ -1946,7 +1946,7 @@ def supplement_critical_visual_claims(
                 "scene": {
                     "type": "flow",
                     "kicker": "THE TIMEFRAME",
-                    "title": f"{hour_claim['value']:g} {hour_claim['unit_label']} vs a decade",
+                    "title": f"Competent in {hour_claim['value']:g} {hour_claim['unit_label']} vs a decade",
                     "steps": steps,
                 },
             }
