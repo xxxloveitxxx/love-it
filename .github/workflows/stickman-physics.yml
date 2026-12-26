@@ -70,9 +70,12 @@ jobs:
       - name: Render third-party skeletal-rig clip
         run: python tests/render_stickman_gait.py --rig third-party --out physics-walk-third-party.mp4
 
+      - name: Render third-party procedural jump
+        run: python tests/render_stickman_gait.py --rig third-party --action jump --out physics-jump-third-party.mp4
+
       - name: Verify rendered videos
         run: |
-          for video in physics-walk.mp4 physics-walk-third-party.mp4; do
+          for video in physics-walk.mp4 physics-walk-third-party.mp4 physics-jump-third-party.mp4; do
             ffprobe -v error -select_streams v:0 -show_entries stream=codec_type,width,height -show_entries format=duration -of default=nw=1 "$video"
             test -s "$video"
             test -s "${video%.mp4}.sheet.jpg"
@@ -87,5 +90,7 @@ jobs:
             physics-walk.sheet.jpg
             physics-walk-third-party.mp4
             physics-walk-third-party.sheet.jpg
+            physics-jump-third-party.mp4
+            physics-jump-third-party.sheet.jpg
           if-no-files-found: error
           retention-days: 7
