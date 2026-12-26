@@ -9,6 +9,7 @@ type SceneProps = {
   scene: Record<string, any>;
   treatment?: "clean" | "cinematic" | "noir";
   spanStart?: number;
+  spanDuration?: number;
 };
 type SceneBundle = {scene: any; camera: any; update: (time: number, progress?: number, clipTime?: number) => void};
 
@@ -298,7 +299,7 @@ function makeNoirScene(width: number, height: number): SceneBundle {
   };
 }
 
-export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "cinematic", spanStart = 0}) => {
+export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "cinematic", spanStart = 0, spanDuration = 6}) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<any>(null);
   const bundleRef = useRef<SceneBundle | null>(null);
@@ -323,7 +324,7 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
       renderer.toneMappingExposure = 1.05;
       renderer.setClearColor(mode === "map3d" ? "#073442" : "#080f1d", 1);
       const conceptBundle = (mode === "map3d" || scene.visual_scene)
-        ? makeConceptScene(width, height, scene, treatment)
+        ? makeConceptScene(width, height, scene, treatment, spanDuration)
         : null;
       bundleRef.current = mode === "map3d"
         ? conceptBundle || makeMapScene(width, height, treatment)
