@@ -1697,10 +1697,15 @@ export function makeConceptScene(
   treatment = "cinematic",
   sceneDuration = 6,
 ): ConceptSceneBundle | null {
+  const visualEvidence = [
+    ...(Array.isArray(sceneData.visual_scene?.connections) ? sceneData.visual_scene.connections : []),
+    ...(Array.isArray(sceneData.visual_scene?.actions) ? sceneData.visual_scene.actions : []),
+  ].map((item: any) => item.evidence || "");
   const parts = [
     sceneData.title || "",
     sceneData.kicker || "",
     sceneData.semantic_type || "",
+    ...visualEvidence,
     ...(Array.isArray(sceneData.steps) ? sceneData.steps.map((step: any) => step.text || "") : []),
     ...(Array.isArray(sceneData.nodes) ? sceneData.nodes.map((node: any) => node.text || "") : []),
   ];
@@ -1716,19 +1721,21 @@ export function makeConceptScene(
   const titleTokens = new Set((text + " " + labels).match(/[a-z0-9]+/g) || []);
   const hasWebsite = titleTokens.has("website") || titleTokens.has("webpage") ||
     titleTokens.has("site");
-  const hasTimeComparison = kinds.filter((kind: string) => kind === "clock").length >= 2 &&
-    (sceneData.visual_scene?.connections || []).some((link: any) => link.relation === "compares");
+  const hasTimeComparison = titleTokens.has("decade") && titleTokens.has("hours") &&
+    (kinds.includes("clock") || titleTokens.has("clock") || titleTokens.has("decade"));
   const hasComplexityShift = titleTokens.has("complex") && titleTokens.has("attainable");
 
   // Select a composed action scene before falling back to object-by-object
   // rendering. A person label beside a guitar is context, not a request to show
   // a static mannequin next to an instrument.
-  if (kinds.includes("laptop") && hasWebsite) {
-    return makeWebsiteBuildScene(width, height, sceneDuration);
-  }
+  // When an imperfect model plan still bundles both subjects, show the
+  // earlier instrument action instead of replacing it with the later website.
   if (kinds.includes("guitar") || titleTokens.has("guitar") ||
       titleTokens.has("ukulele") || titleTokens.has("banjo") || titleTokens.has("fretboard")) {
     return makeGuitarPractice(width, height, sceneDuration);
+  }
+  if (kinds.includes("laptop") && hasWebsite) {
+    return makeWebsiteBuildScene(width, height, sceneDuration);
   }
   if (hasComplexityShift) {
     return makeComplexityToAttainableScene(width, height, sceneDuration);
