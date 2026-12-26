@@ -324,9 +324,7 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.05;
       renderer.setClearColor(mode === "map3d" ? "#073442" : "#080f1d", 1);
-      const stickmanBundle = scene.visual_scene
-        ? makeStickmanScene(width, height, scene, spanDuration)
-        : null;
+      const stickmanBundle = makeStickmanScene(width, height, scene, spanDuration);
       const conceptBundle = stickmanBundle || ((mode === "map3d" || scene.visual_scene)
         ? makeConceptScene(width, height, scene, treatment, spanDuration)
         : null);
