@@ -162,13 +162,13 @@
     // does not force a front-facing skeleton to cross its legs.
     const profileMode = Boolean(actor.profileMode);
     const bonesByName = actor.renderer.skeleton.byName;
-    bonesByName.get("thigh.L").offset = profileMode ? [-16, 0] : [-22, 0];
-    bonesByName.get("thigh.R").offset = profileMode ? [16, 0] : [22, 0];
+    bonesByName.get("thigh.L").offset = profileMode ? [-8, 0] : [-22, 0];
+    bonesByName.get("thigh.R").offset = profileMode ? [8, 0] : [22, 0];
     // Bone offsets are measured from the parent bone start, not its end.
     // Advance by the full chest length (44px) so both arms attach at the
     // shoulder line instead of emerging halfway down the torso.
-    bonesByName.get("upperArm.L").offset = profileMode ? [44, -12] : [44, -30];
-    bonesByName.get("upperArm.R").offset = profileMode ? [44, 12] : [44, 30];
+    bonesByName.get("upperArm.L").offset = profileMode ? [44, -6] : [44, -30];
+    bonesByName.get("upperArm.R").offset = profileMode ? [44, 6] : [44, 30];
     const sway = get("sway");
     const torso = get("torso");
     if (actor.bodyArt) {
@@ -224,23 +224,35 @@
   function applyThirdPartyPose(actor, pose, options = {}) {
     const rotations = pose.rotations || {};
     const root = pose.root || {};
+    const profileRotations = actor.profileMode ? {...rotations} : rotations;
+    if (actor.profileMode) {
+      const thighL = num(profileRotations["thigh.L"], 0);
+      const thighR = num(profileRotations["thigh.R"], 0);
+      const shinL = num(profileRotations["shin.L"], 0);
+      const shinR = num(profileRotations["shin.R"], 0);
+      // The canonical skeleton points feet outward in a front view. In profile
+      // both toes must point along the same travel axis. Solve the foot deltas
+      // against the different +/-90 degree rest angles of the two foot bones.
+      profileRotations["foot.L"] = -180 - thighL - shinL;
+      profileRotations["foot.R"] = -thighR - shinR;
+    }
     const set = (name, rotation, x = 0, y = 0) => {
       Object.assign(jointState(actor.joints[name]), {rotation, x, y, sy: 1});
     };
     set("sway", root.rot || 0, 0, root.y || 0);
-    set("torso", rotations.spine ?? 0);
-    set("head", rotations.head ?? 0);
+    set("torso", profileRotations.spine ?? 0);
+    set("head", profileRotations.head ?? 0);
     if (options.arms !== false) {
-      set("armR", rotations["upperArm.R"] ?? 7);
-      set("foreR", rotations["foreArm.R"] ?? -16);
-      set("armL", rotations["upperArm.L"] ?? -9);
-      set("foreL", rotations["foreArm.L"] ?? -12);
+      set("armR", profileRotations["upperArm.R"] ?? 7);
+      set("foreR", profileRotations["foreArm.R"] ?? -16);
+      set("armL", profileRotations["upperArm.L"] ?? -9);
+      set("foreL", profileRotations["foreArm.L"] ?? -12);
     }
     for (const side of ["R", "L"]) {
-      const suffix = side === "R" ? "R" : "L";
-      set(`thigh${side}`, rotations[`thigh.${suffix}`] ?? 0);
-      set(`shin${side}`, rotations[`shin.${suffix}`] ?? 0);
-      set(`foot${side}`, rotations[`foot.${suffix}`] ?? 0);
+      const suffix = side;
+      set(`thigh${side}`, profileRotations[`thigh.${suffix}`] ?? 0);
+      set(`shin${side}`, profileRotations[`shin.${suffix}`] ?? 0);
+      set(`foot${side}`, profileRotations[`foot.${suffix}`] ?? 0);
       Object.assign(jointState(actor.joints[`kneeWrap${side}`]), {x: 0, y: 106, sy: 1});
       Object.assign(jointState(actor.joints[`footWrap${side}`]), {x: 0, y: 100, sy: 1});
     }
@@ -922,9 +934,9 @@
         }
         const direction = Math.sign(distance);
         const duration = clamp(distanceAbs / 210, 0.75, Math.min(span * 1.6, 3.2));
-        const strideLength = 148;
+        const strideLength = 142;
         const totalCycles = (distanceAbs / actor.scale) / strideLength;
-        const walkOptions = {stride: 1.05, armSwing: 0.95, bob: 2.0, lean: 3.2, kneeBend: 42};
+        const walkOptions = {stride: 1.12, armSwing: 1.30, bob: 3.6, lean: 4.8, kneeBend: 54};
         const driver = {progress: 0};
         actor.dynamicMotion = true;
         actor.profileMode = true;
@@ -1081,8 +1093,8 @@
 
         // Drive the upper arms up and the forearms inward. Solving this as an
         // arbitrary hand target was folding the hands onto the crown of the head.
-        armTo(actor, "R", -158, -55, at + span * 0.10, span * 0.26, "power2.out");
-        armTo(actor, "L", 158, 55, at + span * 0.10, span * 0.26, "power2.out");
+        armTo(actor, "R", -145, -25, at + span * 0.10, span * 0.26, "power2.out");
+        armTo(actor, "L", 145, 25, at + span * 0.10, span * 0.26, "power2.out");
         armTo(actor, "R", 7, -16, at + span * 0.78, span * 0.12, "sine.out");
         armTo(actor, "L", -9, -12, at + span * 0.78, span * 0.12, "sine.out");
 
@@ -1105,14 +1117,14 @@
         // forward/up and both shins fold back toward the pelvis, so the knees
         // rise together instead of one leg reading as a straight trailing leg.
         const crouchLegs = {
-          thighL: -26, thighR: -23,
-          shinL: 76, shinR: 72,
-          footL: -23, footR: -24,
+          thighL: -20, thighR: -20,
+          shinL: 45, shinR: 45,
+          footL: 0, footR: 0,
         };
         const tuckedLegs = {
-          thighL: -140, thighR: -136,
-          shinL: 126, shinR: 122,
-          footL: 7, footR: 7,
+          thighL: -140, thighR: -140,
+          shinL: -100, shinR: -100,
+          footL: 0, footR: 0,
         };
         const blendLegs = (from, to, t) => ({
           thighL: lerp(from.thighL, to.thighL, t),
@@ -1129,7 +1141,7 @@
 
           if (p < 0.15) {
             const q = smooth(p / 0.15);
-            rootY = groundY + 8 * q;
+            rootY = groundY + 12 * q;
             legs = blendLegs(neutralLegs, crouchLegs, q);
             spine = 2 - 4 * q;
           } else if (p < 0.38) {
