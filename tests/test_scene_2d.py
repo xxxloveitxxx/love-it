@@ -718,6 +718,9 @@ const {chromium} = require(process.argv[1]);
       const hipL = toStage(bones["thigh.L"].start);
       const kneeR = toStage(bones["thigh.R"].end);
       const kneeL = toStage(bones["thigh.L"].end);
+      const shoulderR = toStage(bones["upperArm.R"].start);
+      const shoulderL = toStage(bones["upperArm.L"].start);
+      const chestEnd = toStage(bones.chest.end);
       const ankleR = toStage(bones["shin.R"].end);
       const ankleL = toStage(bones["shin.L"].end);
       const toeR = toStage(bones["foot.R"].end);
@@ -732,6 +735,11 @@ const {chromium} = require(process.argv[1]);
         kneeRelRY: kneeR.y - hip.y,
         kneeRelLY: kneeL.y - hip.y,
         kneeR, kneeL, ankleR, ankleL, toeR, toeL, hip, hipR, hipL,
+        shoulderR, shoulderL, chestEnd,
+        thighR: actor.joints.thighR.__jointState.rotation,
+        thighL: actor.joints.thighL.__jointState.rotation,
+        armR: actor.joints.armR.__jointState.rotation,
+        armL: actor.joints.armL.__jointState.rotation,
         handR: toStage(bones["hand.R"].end), handL: toStage(bones["hand.L"].end),
         headCenter: toStage(bones.head.end),
       };
@@ -746,6 +754,7 @@ const {chromium} = require(process.argv[1]);
       jumpPose: sample(0.95),
       moving: sample(0.85),
       held: sample(2.0),
+      settled: sample(2.5),
       sceneError: window.__scene2d.sceneError,
     };
   });
@@ -778,6 +787,18 @@ const {chromium} = require(process.argv[1]);
                                    held["ankleL"]["y"] - initial["ankleL"]["y"]), 4.5)
         self.assertLess(held["kneeRelRY"], initial["kneeRelRY"] - 3.0)
         self.assertGreater(abs(held["pelvisX"]), 5.0)
+
+    def test_third_party_arm_sockets_attach_at_the_shoulder_line(self):
+        front = self._sample("point")["before"]
+        profile = self._sample("walk")["moving"]
+        for label, sample in (("front", front), ("profile", profile)):
+            with self.subTest(mode=label):
+                self.assertAlmostEqual(sample["shoulderR"]["y"], sample["chestEnd"]["y"], delta=1.5,
+                                       msg="right arm must start at the chest endpoint")
+                self.assertAlmostEqual(sample["shoulderL"]["y"], sample["chestEnd"]["y"], delta=1.5,
+                                       msg="left arm must start at the chest endpoint")
+                self.assertGreater(abs(sample["shoulderR"]["x"] - sample["shoulderL"]["x"]), 45.0,
+                                   "both shoulders must stay on separate sides of the torso")
 
     def test_third_party_push_and_pull_keep_both_feet_planted(self):
         for action, actor_x, target_x in (("push", 0.3, 0.8), ("pull", 0.7, 0.18)):
@@ -824,6 +845,18 @@ const {chromium} = require(process.argv[1]);
                 )
         self.assertGreater(abs(moving["ankleR"]["x"] - moving["ankleL"]["x"]), 20.0,
                            "near/far ankle contacts must remain visibly separated")
+
+        settled = sample["settled"]
+        self.assertAlmostEqual(settled["rootX"], 756, delta=2.0)
+        expectedFootY = 1250 - 13 * 1.42
+        for foot in ("ankleR", "ankleL"):
+            self.assertAlmostEqual(settled[foot]["y"], expectedFootY, delta=4.0,
+                                   msg="both feet must be flat on the ground after the final step")
+        self.assertGreater(abs(settled["ankleR"]["x"] - settled["ankleL"]["x"]), 30)
+        self.assertAlmostEqual(settled["thighR"], 0, delta=4.0)
+        self.assertAlmostEqual(settled["thighL"], 0, delta=4.0)
+        self.assertAlmostEqual(settled["armR"], -9, delta=3.0)
+        self.assertAlmostEqual(settled["armL"], 9, delta=3.0)
 
     def test_third_party_jump_tucks_legs_and_lands_on_both_feet(self):
         sample = self._sample("jump")
