@@ -835,7 +835,7 @@
 
     tweenLegPose(
       actor, targets, pelvisAngle, at, span * num(profile.durationScale, 0.46),
-      profile.ease || "power2.out", {pelvisX, pelvisY},
+      profile.ease || "power2.out", {pelvisX, pelvisY, profileMode: Boolean(actor.profileMode)},
     );
     if (profile.torsoBalance) {
       jointTween(actor.joints.torso, {
@@ -863,20 +863,23 @@
         return;
       }
 
-      const direction = Math.sign(distance);
+      const worldDirection = Math.sign(distance);
+      const facing = worldDirection;
+      const localDirection = 1;
       const distanceAbs = Math.abs(distance);
-      const duration = clamp(distanceAbs / 360, 0.55, Math.min(span * 1.1, 3.2));
-      let halfSteps = Math.max(4, Math.ceil(distanceAbs / (actor.scale * 68)));
+      const duration = clamp(distanceAbs / 300, 0.7, Math.min(span * 1.35, 3.2));
+      let halfSteps = Math.max(4, Math.ceil(distanceAbs / (actor.scale * 88)));
       if (halfSteps % 2) halfSteps += 1;
       const halfStepDistance = distanceAbs / halfSteps;
       const stanceY = GROUND - 13 * actor.scale;
       const initialFeet = {
-        R: {x: startX + 22 * actor.scale, y: stanceY},
-        L: {x: startX - 22 * actor.scale, y: stanceY},
+        R: {x: startX + facing * 6 * actor.scale, y: stanceY},
+        L: {x: startX - facing * 6 * actor.scale, y: stanceY},
       };
 
       actor.dynamicMotion = true;
-      actor.face = direction;
+      actor.profileMode = true;
+      actor.face = facing;
       tl.to(actor.g, {x: target, duration, ease: "none"}, at);
       actor.x = target;
 
@@ -895,60 +898,64 @@
         const worldFeet = {};
         for (const side of ["R", "L"]) {
           const landedCount = completed(side);
-          const anchorX = initialFeet[side].x + direction * 2 * halfStepDistance * landedCount;
+          const anchorX = initialFeet[side].x + worldDirection * 2 * halfStepDistance * landedCount;
           if (side === swingSide) {
             const eased = phase * phase * (3 - 2 * phase);
-            const nextX = anchorX + direction * 2 * halfStepDistance;
-            const lift = Math.sin(Math.PI * phase) * 42 * actor.scale;
+            const nextX = anchorX + worldDirection * 2 * halfStepDistance;
+            const lift = Math.sin(Math.PI * phase) * 34 * actor.scale;
             worldFeet[side] = {x: anchorX + (nextX - anchorX) * eased, y: stanceY - lift};
           } else {
             worldFeet[side] = {x: anchorX, y: stanceY};
           }
         }
-        // Convert world-locked ankle targets into the actor's local frame.
-        // The IK solver then compensates for pelvis translation and rotation.
+        // Body bob is small; both ankle targets remain locked to the floor
+        // during stance while the swinging leg follows a smooth lift arc.
+        const bob = Math.abs(Math.sin(progress * halfSteps * Math.PI)) * 3.0 * actor.scale;
+        gsap.set(actor.g, {y: GROUND - bob});
+        actor.y = GROUND - bob;
+        const currentSwayY = -1.5 + Math.cos(progress * halfSteps * Math.PI * 2) * 1.2;
+        const currentRootY = GROUND - bob;
         const targets = {
-          R: {x: (worldFeet.R.x - rootX) / actor.scale, y: 206 + (worldFeet.R.y - rootY) / actor.scale},
-          L: {x: (worldFeet.L.x - rootX) / actor.scale, y: 206 + (worldFeet.L.y - rootY) / actor.scale},
+          R: {
+            x: (worldFeet.R.x - rootX) / (actor.scale * facing),
+            y: 206 + (worldFeet.R.y - currentRootY) / actor.scale - currentSwayY,
+          },
+          L: {
+            x: (worldFeet.L.x - rootX) / (actor.scale * facing),
+            y: 206 + (worldFeet.L.y - currentRootY) / actor.scale - currentSwayY,
+          },
         };
-        const swing = Math.sin(progress * halfSteps * Math.PI) * direction;
-        const pelvisY = -1.2 + Math.cos(progress * halfSteps * Math.PI * 2) * 1.0;
-        const pelvisAngle = direction * 1.8 + swing * 0.55;
-        const pelvisX = -swing * 1.4;
+        const swing = Math.sin(progress * halfSteps * Math.PI) * localDirection;
+        const pelvisY = currentSwayY;
+        const pelvisAngle = localDirection * 2.6 + swing * 0.5;
+        const pelvisX = -swing * 0.8;
         applyLegPoseFrame(actor, targets, pelvisAngle, pelvisX, pelvisY, {
-          mode: "twoBone", swingSide,
-          // Both knees flex along the travel axis. Opposing signs made the
-          // feet scissor across each other in this front-facing rig.
-          kneeDirectionBySide: {R: direction, L: direction},
-          swingKneeBias: 42, stanceKneeBias: 18,
+          mode: "twoBone", profileMode: true, swingSide,
+          kneeDirectionBySide: {R: localDirection, L: localDirection},
+          swingKneeBias: 38, stanceKneeBias: 16,
         });
-        jointSet(actor.joints.torso, direction * 2.0 + swing * 0.8);
-        // Counter-swing stays inside each arm's own half of the silhouette.
-        jointSet(actor.joints.armR, -Math.max(4, 18 + swing * 20));
-        jointSet(actor.joints.armL, Math.max(4, 18 - swing * 20));
-        jointSet(actor.joints.foreR, 12 + swing * 5);
-        jointSet(actor.joints.foreL, -12 - swing * 5);
+        jointSet(actor.joints.torso, localDirection * 3.5 + swing * 0.6);
+        // Side-profile counter-swing: arms move opposite their same-side leg.
+        jointSet(actor.joints.armR, swing * 18);
+        jointSet(actor.joints.armL, -swing * 18);
+        jointSet(actor.joints.foreR, -swing * 7);
+        jointSet(actor.joints.foreL, swing * 7);
       };
       tl.to(driver, {progress: 1, duration, ease: "none", onUpdate: updateGait}, at);
       tl.to({}, {duration}, at);
     },
     jump(actor, step, at, span) {
       const height = clamp(num(step.height, 112), 70, 150);
-      const direction = actor.face >= 0 ? 1 : -1;
-      const rootStartX = Number(gsap.getProperty(actor.g, "x"));
+      const direction = 1;
       const groundY = GROUND;
       const stanceY = groundY - 13 * actor.scale;
-      const plantedX = {
-        R: rootStartX + 22 * actor.scale,
-        L: rootStartX - 22 * actor.scale,
-      };
       actor.dynamicMotion = true;
+      actor.profileMode = true;
 
-      // More compact raised-arm pose: elbows stay bent, hands clear the head.
-      // Raise hands above the head with enough extension to avoid the
-      // wide-elbow pose produced by the old short reach target.
-      const raisedR = solveArmPose("R", 32, -290);
-      const raisedL = solveArmPose("L", -32, -290);
+      // Side-profile shoulders are close to the spine. Raise hands above the
+      // head with a long reach, not a short outward elbow fold.
+      const raisedR = solveArmPose("R", 9, -290, true);
+      const raisedL = solveArmPose("L", -9, -290, true);
       armTo(actor, "R", raisedR.shoulder, raisedR.elbow, at + span * 0.12, span * 0.27, "power2.out");
       armTo(actor, "L", raisedL.shoulder, raisedL.elbow, at + span * 0.12, span * 0.27, "power2.out");
       armTo(actor, "R", ARM_REST.R.shoulder, ARM_REST.R.elbow, at + span * 0.74, span * 0.18, "sine.out");
@@ -1005,11 +1012,11 @@
         gsap.set(actor.g, {y: rootY});
         actor.y = rootY;
         const targets = {
-          R: {x: 22, y: footLocalY},
-          L: {x: -22, y: footLocalY},
+          R: {x: 6, y: footLocalY},
+          L: {x: -6, y: footLocalY},
         };
         applyLegPoseFrame(actor, targets, direction * 1.25, 0, pelvisY, {
-          mode: "twoBone",
+          mode: "twoBone", profileMode: true,
           kneeDirectionBySide: {R: direction, L: direction},
           kneeBias,
         });
@@ -1026,7 +1033,7 @@
       const side = sign > 0 ? "R" : "L";
       const other = side === "R" ? "L" : "R";
       const targetLocalX = (target - actor.x) / actor.scale;
-      const pose = solveArmPose(side, targetLocalX, -230);
+      const pose = solveArmPose(side, targetLocalX, -230, actor.profileMode);
       armTo(actor, side, pose.shoulder, pose.elbow, at, span);
       armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span, "sine.inOut");
       jointTween(actor.joints.head, {rotation: sign * 10, duration: span * 0.62, ease: "sine.out"}, at);
@@ -1119,7 +1126,7 @@
       const sign = target >= actor.x ? 1 : -1;
       const side = sign > 0 ? "R" : "L";
       const other = side === "R" ? "L" : "R";
-      const pose = solveArmPose(side, sign * 42, -250);
+      const pose = solveArmPose(side, sign * 42, -250, actor.profileMode);
       armTo(actor, side, pose.shoulder, pose.elbow, at, span * 0.72, "power2.out");
       armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span * 0.8, "sine.inOut");
       jointTween(actor.joints.head, {rotation: sign * 18, duration: span * 0.32, ease: "power2.out"}, at);
@@ -1129,7 +1136,7 @@
       const side = actor.face >= 0 ? "R" : "L";
       const other = side === "R" ? "L" : "R";
       const targetX = side === "R" ? 60 : -60;
-      const pose = solveArmPose(side, targetX, -200);
+      const pose = solveArmPose(side, targetX, -200, actor.profileMode);
       armTo(actor, side, pose.shoulder, pose.elbow, at, span, "power2.out");
       armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span * 0.8, "sine.inOut");
       jointTween(actor.joints.head, {rotation: -8, duration: span * 0.34, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
