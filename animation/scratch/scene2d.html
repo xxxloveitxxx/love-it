@@ -136,10 +136,10 @@
       {name: "upperArm.R", parent: "chest", length: 88, rest: 180, offset: [0, 30], width: 17, depth: "near"},
       {name: "foreArm.R", parent: "upperArm.R", length: 76, rest: 0, width: 15, depth: "near"},
       {name: "hand.R", parent: "foreArm.R", length: 12, rest: 0, width: 11, depth: "near"},
-      {name: "thigh.L", parent: "root", length: 106, rest: 90, offset: [0, -22], width: 20, depth: "far"},
+      {name: "thigh.L", parent: "root", length: 106, rest: 90, offset: [-22, 0], width: 20, depth: "far"},
       {name: "shin.L", parent: "thigh.L", length: 100, rest: 0, width: 18, depth: "far"},
       {name: "foot.L", parent: "shin.L", length: 30, rest: 90, width: 13, depth: "far"},
-      {name: "thigh.R", parent: "root", length: 106, rest: 90, offset: [0, 22], width: 20, depth: "near"},
+      {name: "thigh.R", parent: "root", length: 106, rest: 90, offset: [22, 0], width: 20, depth: "near"},
       {name: "shin.R", parent: "thigh.R", length: 100, rest: 0, width: 18, depth: "near"},
       {name: "foot.R", parent: "shin.R", length: 30, rest: -90, width: 13, depth: "near"},
     ],
@@ -899,10 +899,9 @@
         const pelvisX = -swing * 1.4;
         applyLegPoseFrame(actor, targets, pelvisAngle, pelvisX, pelvisY, {
           mode: "twoBone", swingSide,
-          kneeDirectionBySide: {
-            R: swingSide === "R" ? direction : -direction,
-            L: swingSide === "L" ? direction : -direction,
-          },
+          // Both knees flex along the travel axis. Opposing signs made the
+          // feet scissor across each other in this front-facing rig.
+          kneeDirectionBySide: {R: direction, L: direction},
           swingKneeBias: 42, stanceKneeBias: 18,
         });
         jointSet(actor.joints.torso, direction * 2.0 + swing * 0.8);
@@ -928,8 +927,10 @@
       actor.dynamicMotion = true;
 
       // More compact raised-arm pose: elbows stay bent, hands clear the head.
-      const raisedR = solveArmPose("R", 58, -230);
-      const raisedL = solveArmPose("L", -58, -230);
+      // Raise hands above the head with enough extension to avoid the
+      // wide-elbow pose produced by the old short reach target.
+      const raisedR = solveArmPose("R", 32, -290);
+      const raisedL = solveArmPose("L", -32, -290);
       armTo(actor, "R", raisedR.shoulder, raisedR.elbow, at + span * 0.12, span * 0.27, "power2.out");
       armTo(actor, "L", raisedL.shoulder, raisedL.elbow, at + span * 0.12, span * 0.27, "power2.out");
       armTo(actor, "R", ARM_REST.R.shoulder, ARM_REST.R.elbow, at + span * 0.74, span * 0.18, "sine.out");
@@ -942,14 +943,13 @@
       };
       const updateJump = () => {
         const p = clamp(driver.progress, 0, 1);
-        let rootY, footLocalY, kneeBias, pelvisY, legLengthScale;
+        let rootY, footLocalY, kneeBias, pelvisY;
         if (p < 0.18) {
           const q = smooth(p / 0.18);
           rootY = groundY + 7 * q;
           // Keep both soles fixed during the loading crouch.
           footLocalY = 206 + (stanceY - rootY) / actor.scale;
           kneeBias = 44;
-          legLengthScale = 1;
           pelvisY = 2 + q * 2;
         } else if (p < 0.44) {
           const q = (p - 0.18) / 0.26;
@@ -958,13 +958,11 @@
           rootY = groundY + 7 - (height + 7) * eased;
           footLocalY = crouchedFootY + (147 - crouchedFootY) * eased;
           kneeBias = 44;
-          legLengthScale = 1 - 0.2 * eased;
           pelvisY = 2 * (1 - eased);
         } else if (p < 0.58) {
           rootY = groundY - height;
           footLocalY = 147;
           kneeBias = 46;
-          legLengthScale = 0.8;
           pelvisY = -1.5;
         } else if (p < 0.82) {
           const q = (p - 0.58) / 0.24;
@@ -972,21 +970,18 @@
           rootY = groundY - height + height * eased;
           footLocalY = 147 + (193 - 147) * eased;
           kneeBias = 44 - 22 * eased;
-          legLengthScale = 0.8 + 0.2 * eased;
           pelvisY = -1.5 + eased * 1.5;
         } else if (p < 0.91) {
           const q = (p - 0.82) / 0.09;
           rootY = groundY + 4 * Math.sin(Math.PI * q);
           footLocalY = 206 + (stanceY - rootY) / actor.scale;
           kneeBias = 24 - 8 * q;
-          legLengthScale = 1;
           pelvisY = 3 * Math.sin(Math.PI * q);
         } else {
           const q = smooth((p - 0.91) / 0.09);
           rootY = groundY;
           footLocalY = 193;
           kneeBias = 16 - 5 * q;
-          legLengthScale = 1;
           pelvisY = 1.5 * (1 - q);
         }
         gsap.set(actor.g, {y: rootY});
@@ -997,9 +992,8 @@
         };
         applyLegPoseFrame(actor, targets, direction * 1.25, 0, pelvisY, {
           mode: "twoBone",
-          kneeDirectionBySide: {R: direction, L: -direction},
+          kneeDirectionBySide: {R: direction, L: direction},
           kneeBias,
-          lengthScale: legLengthScale,
         });
         jointSet(actor.joints.torso, direction * (p < 0.18 ? -2 : p > 0.82 ? 1 : 2));
       };
