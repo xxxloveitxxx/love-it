@@ -1881,7 +1881,6 @@ def supplement_critical_visual_claims(
 
     kept = [item for item in spans if not is_mistimed_mindset(item)]
     candidates: list[tuple[str, dict]] = []
-    replaced_opening_starts: set[float] = set()
     comparison_candidate = None
 
     # Merge the initial short-time claim and its decade-delay contrast into one
@@ -1952,8 +1951,6 @@ def supplement_critical_visual_claims(
                 },
             }
             candidates.append(("TIME COMPARISON", comparison_candidate))
-            if opening:
-                replaced_opening_starts.add(round(num(opening.get("start")), 2))
             # Remove the old delay-only supplement from any previous plan so
             # the stickman does not spend a second scene repeating the same idea.
             kept = [
