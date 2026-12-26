@@ -238,6 +238,14 @@ jobs:
             --json timeline.json --out "$GITHUB_WORKSPACE/short-remotion.mp4" --concurrency=2
           ffprobe -v error -show_entries format=duration -of csv=p=0 short-remotion.mp4
 
+      - name: Build ReelMimic-inspired shot review evidence
+        run: |
+          set -euo pipefail
+          python scripts/shot_audit.py \
+            --video short-remotion.mp4 \
+            --timeline timeline.json \
+            --outdir qa/shot-audit
+
       - name: Build and render both Three.js scene smoke tests
         run: |
           set -euo pipefail
