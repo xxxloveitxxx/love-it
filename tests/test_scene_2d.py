@@ -319,8 +319,9 @@ class TemplateContractTests(unittest.TestCase):
             body = self.html.split(action + "(actor, step, at, span) {", 1)[1].split(following + "(actor", 1)[0]
             with self.subTest(action=action):
                 self.assertNotIn("actor.g", body)
-        self.assertIn("jointSet(actor.joints[", self.html)
-        self.assertIn("-(thigh + shin)", self.html)
+        self.assertIn('jointSet(joints.footL, -6);', self.html)
+        self.assertIn("footR: -2", self.html)
+        self.assertIn("footL: -22", self.html)
 
     def test_template_never_injects_plan_text_as_markup(self):
         self.assertNotIn("innerHTML", self.html)
