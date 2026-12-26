@@ -22,11 +22,11 @@ import gen_scene_code as gc  # noqa: E402  (LLM config, _post, split helpers)
 
 ACTOR_ACTIONS = {
     "stand", "walk", "point", "push", "pull", "shrug", "nod", "shake",
-    "slump", "raise_hand", "turn", "idle", "enter", "exit", "look", "think",
+    "slump", "raise_hand", "turn", "idle", "enter", "exit", "look", "think", "jump",
 }
 PROP_TYPES = {"door", "phone", "bubble", "arrow"}
 PROP_ACTIONS = {"open", "close", "message", "show", "hide"}
-MOVES = {"walk", "push", "pull", "shrug", "shake", "slump", "raise_hand", "turn", "enter", "exit", "point", "look", "think"}
+MOVES = {"walk", "push", "pull", "shrug", "shake", "slump", "raise_hand", "turn", "enter", "exit", "point", "look", "think", "jump"}
 
 SYSTEM = """You direct 8-second vertical explainer shots for a stick-figure cartoon.
 You do not write code. You return one JSON choreography and nothing else.
@@ -37,7 +37,7 @@ The stage has one or two stick figures, a deep navy background and at most two p
   bubble - a speech bubble holding one short verbatim line from the beat, given as "text" (show)
   arrow  - a hand-drawn arrow between two points (show)
 
-Figure verbs: stand, walk, point, push, pull, shrug, nod, shake, slump, raise_hand, turn, enter, exit, look, think.
+Figure verbs: stand, walk, point, push, pull, shrug, nod, shake, slump, raise_hand, turn, enter, exit, look, think, jump.
 Prop verbs: open, close, message, show, hide.
 
 Rules:
@@ -52,6 +52,7 @@ Rules:
 - A point action must target a prop or a different position from the actor. Never point at the actor's own x coordinate.
 - Do not stack decorative gestures. Prefer one purposeful action with a readable start, movement and held result.
 - Avoid stand/idle as filler when a meaningful action can start immediately.
+- Use jump only when the beat explicitly describes jumping or leaping; it includes take-off, airborne leg tuck and landing.
 - Actors and props are placed on a 0-1 horizontal axis: x 0.15-0.45 is left, 0.55-0.85 is right.
 - Keep the figure and the prop on opposite sides until the figure walks to it. Never overlap a figure with a door.
 - headline: at most 5 words taken verbatim from the beat, uppercase, broken with \\n into at most 2 lines.
@@ -189,6 +190,8 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
             entry = {"t": t, "actor": step["actor"], "action": action}
             if step.get("x") is not None:
                 entry["x"] = _clamp(step.get("x"), 0.05, 0.95, 0.5)
+            if action == "jump" and step.get("height") is not None:
+                entry["height"] = _clamp(step.get("height"), 64, 170, 112)
             steps.append(entry)
         elif step.get("prop") in prop_ids and action in PROP_ACTIONS:
             entry = {"t": t, "prop": step["prop"], "action": action}
@@ -358,7 +361,10 @@ def _advance_from_previous(plan: dict, previous: dict) -> dict:
 def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
     """A literal plan built from the words, used when the model returns nothing usable."""
     lower = beat_text.lower()
-    if re.search(r"\b(door|room|stay(ing)? in|inside|leave|leaving|get out|out of it|gym)\b", lower):
+    if re.search(r"\b(jump(?:ing)?|leap(?:ing)?)\b", lower):
+        props = []
+        steps = [{"t": 0.2, "actor": "you", "action": "jump"}]
+    elif re.search(r"\b(door|room|stay(ing)? in|inside|leave|leaving|get out|out of it|gym)\b", lower):
         props = [{"id": "door", "type": "door", "x": 0.76}]
         steps = [
             {"t": 0.2, "actor": "you", "action": "walk", "x": 0.54},
