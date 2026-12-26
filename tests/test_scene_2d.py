@@ -527,7 +527,7 @@ const {chromium} = require(process.argv[1]);
         handClearanceL: handClearance(actor, "L"),
       };
     };
-    return {moving: sample(0.55), held: sample(2.0)};
+    return {initial: sample(0.32), moving: sample(0.55), held: sample(2.0)};
   });
   await browser.close();
   process.stdout.write(JSON.stringify(out));
@@ -545,7 +545,7 @@ const {chromium} = require(process.argv[1]);
         for actor_x, target_x, side in ((0.3, 0.8, "R"), (0.7, 0.18, "L")):
             with self.subTest(side=side):
                 samples = self._sample_point(actor_x, target_x)
-                moving, held = samples["moving"], samples["held"]
+                initial, moving, held = samples["initial"], samples["moving"], samples["held"]
                 shoulder = moving[f"arm{side}"]
                 elbow = held[f"fore{side}"]
                 self.assertGreater(abs(shoulder), 45)
@@ -560,13 +560,13 @@ const {chromium} = require(process.argv[1]);
                 self.assertGreater(abs(held["pelvis"]), 0.5)
                 self.assertGreater(
                     max(
-                        abs(held[f"thighScale{side}"] - moving[f"thighScale{side}"]),
-                        abs(held[f"shinScale{side}"] - moving[f"shinScale{side}"]),
+                        abs(held[f"thighScale{side}"] - initial[f"thighScale{side}"]),
+                        abs(held[f"shinScale{side}"] - initial[f"shinScale{side}"]),
                     ),
                     0.005,
                 )
-                knee_dx = held[f"knee{side}"]["x"] - moving[f"knee{side}"]["x"]
-                knee_dy = held[f"knee{side}"]["y"] - moving[f"knee{side}"]["y"]
+                knee_dx = held[f"knee{side}"]["x"] - initial[f"knee{side}"]["x"]
+                knee_dy = held[f"knee{side}"]["y"] - initial[f"knee{side}"]["y"]
                 self.assertGreater(
                     (knee_dx ** 2 + knee_dy ** 2) ** 0.5,
                     5.0,
@@ -574,7 +574,7 @@ const {chromium} = require(process.argv[1]);
                 )
                 self.assertLess(
                     held[f"knee{side}"]["y"],
-                    moving[f"knee{side}"]["y"] - 3.0,
+                    initial[f"knee{side}"]["y"] - 3.0,
                     "the loaded knee must flex toward the hip relative to the pelvis",
                 )
                 upper = held[f"upper{side}"]
