@@ -29,8 +29,8 @@ function makeGuitarPractice(width: number, height: number, duration = 4.5): Conc
   const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 100);
   // Tight instrument close-up: the strings, fretting hand and strumming motion
   // must be large enough to read in a 9:16 short.
-  camera.position.set(0.55, 1.15, 12.2);
-  camera.lookAt(0, -0.15, 0);
+  camera.position.set(0.55, 1.2, 12.2);
+  camera.lookAt(0, 0.35, 0);
   addLighting(scene, true);
 
   const floor = new THREE.Mesh(
@@ -258,7 +258,7 @@ function makeGuitarPractice(width: number, height: number, duration = 4.5): Conc
       guitar.rotation.y = Math.sin(time * 0.28) * 0.045;
       guitar.rotation.z = -0.10 + Math.sin(time * 0.22) * 0.012;
       camera.position.x = 0.55 + Math.sin(time * 0.12) * 0.18;
-      camera.lookAt(0, -0.15, 0);
+      camera.lookAt(0, 0.35, 0);
     },
   };
 }
@@ -1092,7 +1092,7 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
   scene.background = new THREE.Color("#101c29");
   scene.fog = new THREE.FogExp2("#101c29", 0.023);
   const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 100);
-  camera.position.set(0.25, 2.9, 11.8);
+  camera.position.set(0.0, 1.15, 10.8);
   camera.lookAt(0, 1.05, 0);
   addLighting(scene, true);
 
@@ -1104,9 +1104,9 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
   floor.position.y = -0.12;
   scene.add(floor);
 
-  const clockFace = (radius: number, x: number, accent: string) => {
+  const clockFace = (radius: number, x: number, y: number, accent: string) => {
     const group = new THREE.Group();
-    group.position.set(x, 1.15, 0.45);
+    group.position.set(x, y, 0.45);
     const face = new THREE.Mesh(
       new THREE.CircleGeometry(radius, 64),
       new THREE.MeshStandardMaterial({color: "#1a2a39", roughness: 0.34, metalness: 0.26}),
@@ -1162,8 +1162,8 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
     return {group, hourHand, minuteHand, radius, x};
   };
 
-  const decade = clockFace(1.28, -1.62, "#c49b64");
-  const hours = clockFace(0.98, 1.62, "#64c8c1");
+  const decade = clockFace(1.22, 0, 2.48, "#c49b64");
+  const hours = clockFace(0.94, 0, -0.55, "#64c8c1");
 
   // Ten physical calendar leaves orbit the decade clock. They turn and peel away
   // quickly, making the lost years visible instead of just showing a clock icon.
@@ -1186,8 +1186,8 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
       page.add(line);
     }
     page.position.set(
-      -1.62 + Math.cos(angle) * 1.72,
-      1.15 + Math.sin(angle) * 1.72,
+      Math.cos(angle) * 1.62,
+      2.48 + Math.sin(angle) * 1.62,
       -0.2,
     );
     page.rotation.z = angle + Math.PI / 2;
@@ -1205,8 +1205,8 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
       new THREE.MeshStandardMaterial({color: "#536a76", emissive: "#000000", roughness: 0.34}),
     );
     marker.position.set(
-      1.62 + Math.cos(angle) * 1.32,
-      1.15 + Math.sin(angle) * 1.32,
+      Math.cos(angle) * 1.18,
+      -0.55 + Math.sin(angle) * 1.18,
       0.16,
     );
     scene.add(marker);
@@ -1214,9 +1214,9 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
   }
 
   const transferCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.22, 0.88, 0.2),
-    new THREE.Vector3(0, 1.62, 0.25),
-    new THREE.Vector3(0.22, 0.88, 0.2),
+    new THREE.Vector3(0, 1.18, 0.24),
+    new THREE.Vector3(0.24, 0.58, 0.28),
+    new THREE.Vector3(0, -0.02, 0.24),
   ]);
   const transfer = new THREE.Mesh(
     new THREE.TubeGeometry(transferCurve, 32, 0.035, 8, false),
@@ -1241,8 +1241,8 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
       calendarLeaves.forEach(({page, angle}, index) => {
         const orbit = angle + time * (0.55 + index * 0.004);
         page.rotation.z = angle + Math.PI / 2 + time * (0.8 + index * 0.015);
-        page.position.x = -1.62 + Math.cos(orbit) * (1.72 + p * 0.22);
-        page.position.y = 1.15 + Math.sin(orbit) * (1.72 + p * 0.22);
+        page.position.x = Math.cos(orbit) * (1.62 + p * 0.18);
+        page.position.y = 2.48 + Math.sin(orbit) * (1.62 + p * 0.18);
         page.scale.setScalar(Math.max(0.42, 1 - p * 0.5));
       });
       hourMarkers.forEach((marker, index) => {
@@ -1266,8 +1266,8 @@ function makeWebsiteBuildScene(width: number, height: number, duration: number):
   scene.background = new THREE.Color("#101b29");
   scene.fog = new THREE.FogExp2("#101b29", 0.025);
   const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 100);
-  camera.position.set(0.15, 2.25, 11.8);
-  camera.lookAt(0, 0.35, 0);
+  camera.position.set(0.15, 2.05, 14.3);
+  camera.lookAt(0, 0.25, 0);
   addLighting(scene, true);
 
   const floor = new THREE.Mesh(
@@ -1404,10 +1404,10 @@ function makeWebsiteBuildScene(width: number, height: number, duration: number):
   // A compact radial time track accompanies the page build. It advances as
   // the website fills in, but the laptop remains the dominant subject.
   const timeRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.72, 0.035, 10, 64),
+    new THREE.TorusGeometry(0.45, 0.028, 10, 64),
     new THREE.MeshBasicMaterial({color: "#d3b16e", transparent: true, opacity: 0.5}),
   );
-  timeRing.position.set(2.75, 0.68, -0.25);
+  timeRing.position.set(1.76, 2.1, -0.25);
   scene.add(timeRing);
   const timeDots: any[] = [];
   for (let i = 0; i < 20; i += 1) {
@@ -1416,7 +1416,7 @@ function makeWebsiteBuildScene(width: number, height: number, duration: number):
       new THREE.SphereGeometry(0.055, 10, 8),
       new THREE.MeshStandardMaterial({color: "#516977", emissive: "#000000"}),
     );
-    dot.position.set(2.75 + Math.cos(angle) * 0.82, 0.68 + Math.sin(angle) * 0.82, -0.1);
+    dot.position.set(1.76 + Math.cos(angle) * 0.53, 2.1 + Math.sin(angle) * 0.53, -0.1);
     scene.add(dot);
     timeDots.push(dot);
   }
