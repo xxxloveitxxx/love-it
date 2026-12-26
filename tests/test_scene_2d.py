@@ -438,7 +438,10 @@ const {chromium} = require(process.argv[1]);
         kneeL: bones["thigh.L"].end.x - bones["thigh.L"].start.x,
       };
     };
-    return {phaseA: sample(0.9), phaseB: sample(1.45), settled: sample(3.4)};
+    return {
+      gait: [sample(0.6), sample(0.8), sample(1.0), sample(1.2), sample(1.4), sample(1.6)],
+      settled: sample(3.4),
+    };
   });
   await browser.close(); process.stdout.write(JSON.stringify(out));
 })().catch((error) => { console.error(error); process.exit(1); });
@@ -450,13 +453,17 @@ const {chromium} = require(process.argv[1]);
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             sample = json.loads(run.stdout)
         self.assertAlmostEqual(sample["settled"]["x"], 756, delta=2.0)
-        a, b = sample["phaseA"], sample["phaseB"]
-        self.assertLess(a["thighR"] * a["thighL"], 0,
-                        "the legs must occupy opposite phases of the walk cycle")
-        self.assertLess(b["thighR"] * b["thighL"], 0)
-        self.assertGreater(abs(a["armR"] - b["armR"]), 12)
-        self.assertGreater(abs(a["armL"] - b["armL"]), 12)
-        self.assertGreater(abs(a["kneeR"] - a["kneeL"]), 12,
+        gait = sample["gait"]
+        for frame in gait:
+            self.assertLess(frame["thighR"] * frame["thighL"], 0,
+                            "the legs must remain in opposite walk phases")
+        arm_r = [frame["armR"] for frame in gait]
+        arm_l = [frame["armL"] for frame in gait]
+        self.assertGreater(max(arm_r) - min(arm_r), 20,
+                           "the right arm must visibly counter-swing through the gait")
+        self.assertGreater(max(arm_l) - min(arm_l), 20,
+                           "the left arm must visibly counter-swing through the gait")
+        self.assertGreater(max(abs(frame["kneeR"] - frame["kneeL"]) for frame in gait), 12,
                            "the stride must visibly separate the two legs")
         self.assertAlmostEqual(sample["settled"]["thighR"], 3, delta=4)
         self.assertAlmostEqual(sample["settled"]["thighL"], -4, delta=4)
