@@ -1080,8 +1080,8 @@
         actor.dynamicMotion = true;
         actor.profileMode = true;
 
-        const raisedR = solveArmPose("R", 10, -286, true);
-        const raisedL = solveArmPose("L", -10, -286, true);
+        const raisedR = solveArmPose("R", 10, -252, true);
+        const raisedL = solveArmPose("L", -10, -252, true);
         armTo(actor, "R", raisedR.shoulder, raisedR.elbow, at + span * 0.12, span * 0.26, "power2.out");
         armTo(actor, "L", raisedL.shoulder, raisedL.elbow, at + span * 0.12, span * 0.26, "power2.out");
         armTo(actor, "R", 7, -16, at + span * 0.76, span * 0.16, "sine.out");
