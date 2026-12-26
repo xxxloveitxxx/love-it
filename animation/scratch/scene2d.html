@@ -241,6 +241,8 @@
       set(`thigh${side}`, rotations[`thigh.${suffix}`] ?? 0);
       set(`shin${side}`, rotations[`shin.${suffix}`] ?? 0);
       set(`foot${side}`, rotations[`foot.${suffix}`] ?? 0);
+      Object.assign(jointState(actor.joints[`kneeWrap${side}`]), {x: 0, y: 106, sy: 1});
+      Object.assign(jointState(actor.joints[`footWrap${side}`]), {x: 0, y: 100, sy: 1});
     }
     renderThirdPartyActor(actor);
   }
@@ -919,8 +921,8 @@
           return;
         }
         const direction = Math.sign(distance);
-        const duration = clamp(distanceAbs / 170, 0.75, Math.min(span * 1.6, 3.2));
-        const strideLength = 128;
+        const duration = clamp(distanceAbs / 210, 0.75, Math.min(span * 1.6, 3.2));
+        const strideLength = 148;
         const totalCycles = (distanceAbs / actor.scale) / strideLength;
         const walkOptions = {stride: 1.05, armSwing: 0.95, bob: 2.0, lean: 3.2, kneeBend: 42};
         const driver = {progress: 0};
@@ -1078,8 +1080,8 @@
         actor.dynamicMotion = true;
         actor.profileMode = true;
 
-        const raisedR = solveArmPose("R", 18, -286, true);
-        const raisedL = solveArmPose("L", -18, -286, true);
+        const raisedR = solveArmPose("R", 10, -286, true);
+        const raisedL = solveArmPose("L", -10, -286, true);
         armTo(actor, "R", raisedR.shoulder, raisedR.elbow, at + span * 0.12, span * 0.26, "power2.out");
         armTo(actor, "L", raisedL.shoulder, raisedL.elbow, at + span * 0.12, span * 0.26, "power2.out");
         armTo(actor, "R", 7, -16, at + span * 0.76, span * 0.16, "sine.out");
