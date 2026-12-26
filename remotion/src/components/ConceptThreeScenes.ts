@@ -1038,6 +1038,7 @@ function makeVisualBlueprintScene(
         // The first object is present on frame one; later objects retain staggered reveals.
         const show = at <= firstAt ? 1 : smooth((clipTime - at) / 0.75);
         entry.group.visible = show > 0.01;
+        entry.plinth.visible = show > 0.01;
         reveal.set(entry.id, show);
         const action = actions.find((item: any) => item.object === entry && clipTime >= Number(item.at) &&
           ["grow", "shrink", "pulse", "split", "move_forward", "rise", "rotate", "transform"].includes(item.action));
