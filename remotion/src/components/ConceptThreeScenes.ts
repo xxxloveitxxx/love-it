@@ -22,7 +22,7 @@ function addLighting(scene: any, warm = false) {
   scene.add(rim);
 }
 
-function makeGuitarPractice(width: number, height: number): ConceptSceneBundle {
+function makeGuitarPractice(width: number, height: number, duration = 4.5): ConceptSceneBundle {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#101c29");
   scene.fog = new THREE.Fog("#101c29", 18, 42);
@@ -227,8 +227,8 @@ function makeGuitarPractice(width: number, height: number): ConceptSceneBundle {
   return {
     scene,
     camera,
-    update: (time: number, progress = 0.25) => {
-      const p = clamp01(progress);
+    update: (time: number) => {
+      const p = smooth(clamp01(time / Math.max(1, duration)));
       hourMarkers.forEach((marker, index) => {
         const material = marker.material as any;
         const active = index < Math.round(p * hourMarkers.length);
@@ -597,6 +597,7 @@ function makeStepJourney(width: number, height: number): ConceptSceneBundle {
 type BlueprintRuntimeObject = {
   plinth: any;
   halo: any;
+  baseScale: number;
   id: string;
   data: any;
   group: any;
@@ -991,7 +992,8 @@ function makeVisualBlueprintScene(
       if (child.isMesh && child.material) materials.push(child.material);
     });
     // Reveal from a near-zero scale, but keep the object rooted at floor level.
-    objects.push({id: String(data.id), data, group, x, y: group.position.y, z, materials, plinth: shadow, halo: shadow});
+    objects.push({id: String(data.id), data, group, x, y: group.position.y, z, materials,
+      plinth: shadow, halo: shadow, baseScale: objectScale});
   });
 
   const byId = new Map(objects.map((entry) => [entry.id, entry]));
@@ -1039,9 +1041,7 @@ function makeVisualBlueprintScene(
         reveal.set(entry.id, show);
         const action = actions.find((item: any) => item.object === entry && clipTime >= Number(item.at) &&
           ["grow", "shrink", "pulse", "split", "move_forward", "rise", "rotate", "transform"].includes(item.action));
-        const baseScale = entry.data.kind === "guitar" ? 1.28
-          : entry.data.kind === "person" ? 1.16 : 1.08;
-        let scale = baseScale * Math.max(0.01, show);
+        let scale = entry.baseScale * Math.max(0.01, show);
         entry.group.position.set(entry.x, entry.y + (action?.action === "rise" ? smooth((clipTime - action.at) / 0.8) * 0.7 : 0),
           entry.z + (action?.action === "move_forward" ? smooth((clipTime - action.at) / 0.8) * 0.7 : 0));
         if (action?.action === "grow") scale *= 1 + 0.34 * smooth((clipTime - action.at) / 0.8);
@@ -1191,7 +1191,7 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
     );
     page.rotation.z = angle + Math.PI / 2;
     scene.add(page);
-    calendarLeaves.push(page);
+    calendarLeaves.push({page, angle});
   }
 
   // The right-hand clock has twenty individually lit markers, a literal progress
@@ -1237,10 +1237,11 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
       decade.minuteHand.rotation.z = -time * 5.2;
       hours.hourHand.rotation.z = -p * Math.PI * 1.8;
       hours.minuteHand.rotation.z = -p * Math.PI * 3.5;
-      calendarLeaves.forEach((page, index) => {
-        page.rotation.z += 0.002 + time * 0.0004;
-        page.position.x = -1.62 + Math.cos(index * Math.PI / 5 + time * 0.65) * (1.72 + p * 0.22);
-        page.position.y = 1.15 + Math.sin(index * Math.PI / 5 + time * 0.65) * (1.72 + p * 0.22);
+      calendarLeaves.forEach(({page, angle}, index) => {
+        const orbit = angle + time * (0.55 + index * 0.004);
+        page.rotation.z = angle + Math.PI / 2 + time * (0.8 + index * 0.015);
+        page.position.x = -1.62 + Math.cos(orbit) * (1.72 + p * 0.22);
+        page.position.y = 1.15 + Math.sin(orbit) * (1.72 + p * 0.22);
         page.scale.setScalar(Math.max(0.42, 1 - p * 0.5));
       });
       hourMarkers.forEach((marker, index) => {
