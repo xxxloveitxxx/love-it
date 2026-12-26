@@ -82,7 +82,6 @@
   tl.eventCallback("onUpdate", render);
 
   const jointAngles = new WeakMap();
-  const jointTargets = new WeakMap();
   function jointState(node) {
     let state = jointAngles.get(node);
     if (!state) {
@@ -95,27 +94,20 @@
   function jointSet(node, rotation, x = 0, y = 0) {
     const state = jointState(node);
     Object.assign(state, {rotation, x, y});
-    jointTargets.set(node, {rotation, x, y});
     node.setAttribute("transform", `translate(${x} ${y}) rotate(${rotation} 0 0)`);
   }
   function jointTween(node, vars, at) {
     const state = jointState(node);
-    const target = {...(jointTargets.get(node) || state)};
-    for (const key of ["rotation", "x", "y"]) {
-      if (vars[key] !== undefined) target[key] = vars[key];
-    }
-    jointTargets.set(node, target);
     const proxyVars = {...vars};
-    const attributeVars = {...vars};
-    delete attributeVars.rotation;
-    delete attributeVars.x;
-    delete attributeVars.y;
-    delete attributeVars.onUpdate;
-    attributeVars.attr = {
-      transform: `translate(${target.x} ${target.y}) rotate(${target.rotation} 0 0)`,
+    const onUpdate = vars.onUpdate;
+    proxyVars.onUpdate = () => {
+      node.setAttribute(
+        "transform",
+        `translate(${state.x} ${state.y}) rotate(${state.rotation} 0 0)`,
+      );
+      if (typeof onUpdate === "function") onUpdate.call(node);
     };
     tl.to(state, proxyVars, at);
-    tl.to(node, attributeVars, at);
   }
   function jointTweenMany(nodes, vars, at) {
     nodes.forEach((node) => jointTween(node, {...vars}, at));
