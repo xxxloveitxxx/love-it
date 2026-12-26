@@ -84,7 +84,7 @@ MODEL_RELATIONS = {
 MODEL_ACTIONS = {
     "reveal", "pulse", "rotate", "move_forward", "grow", "shrink",
     "split", "connect", "activate", "block", "transform", "rise",
-    "play", "practice", "strum", "type", "build", "assemble", "create",
+    "play", "practice", "strum", "type", "build", "assemble", "create", "fall",
 }
 PRIMITIVE_SHAPES = {"box", "sphere", "cylinder", "cone", "torus"}
 PART_COLORS = {"teal", "blue", "amber", "coral", "silver", "white", "green", "red"}
