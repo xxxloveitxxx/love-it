@@ -673,8 +673,8 @@
     L: {x: -22, y: 193},
   };
   const PROFILE_STANCE_FEET = {
-    R: {x: 16, y: 193},
-    L: {x: -16, y: 193},
+    R: {x: 12, y: 193},
+    L: {x: -12, y: 193},
   };
 
   function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0, options = {}) {
@@ -686,7 +686,7 @@
     const targetX = Math.cos(pelvis) * shiftedX - Math.sin(pelvis) * shiftedY;
     const targetY = Math.sin(pelvis) * shiftedX + Math.cos(pelvis) * shiftedY;
     const profileMode = Boolean(options.profileMode);
-    const hipX = profileMode ? (side === "R" ? 16 : -16) : (side === "R" ? 22 : -22);
+    const hipX = profileMode ? (side === "R" ? 12 : -12) : (side === "R" ? 22 : -22);
     const hipY = 0;
     const lengthScale = clamp(num(options.lengthScale, 1), 0.72, 1.09);
     const upperBase = 106 * lengthScale, lowerBase = 100 * lengthScale;
