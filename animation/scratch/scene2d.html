@@ -939,14 +939,16 @@
         if (p < 0.18) {
           const q = smooth(p / 0.18);
           rootY = groundY + 7 * q;
-          footLocalY = 193;
+          // Keep both soles fixed during the loading crouch.
+          footLocalY = 206 + (stanceY - rootY) / actor.scale;
           kneeBias = 44;
           pelvisY = 2 + q * 2;
         } else if (p < 0.44) {
           const q = (p - 0.18) / 0.26;
           const eased = 1 - Math.pow(1 - q, 2);
+          const crouchedFootY = 206 + (stanceY - (groundY + 7)) / actor.scale;
           rootY = groundY + 7 - (height + 7) * eased;
-          footLocalY = 193 - 46 * eased;
+          footLocalY = crouchedFootY + (147 - crouchedFootY) * eased;
           kneeBias = 44;
           pelvisY = 2 * (1 - eased);
         } else if (p < 0.58) {
@@ -958,13 +960,13 @@
           const q = (p - 0.58) / 0.24;
           const eased = q * q;
           rootY = groundY - height + height * eased;
-          footLocalY = 147 + 46 * eased;
+          footLocalY = 147 + (193 - 147) * eased;
           kneeBias = 44 - 22 * eased;
           pelvisY = -1.5 + eased * 1.5;
         } else if (p < 0.91) {
           const q = (p - 0.82) / 0.09;
           rootY = groundY + 4 * Math.sin(Math.PI * q);
-          footLocalY = 193;
+          footLocalY = 206 + (stanceY - rootY) / actor.scale;
           kneeBias = 24 - 8 * q;
           pelvisY = 3 * Math.sin(Math.PI * q);
         } else {
