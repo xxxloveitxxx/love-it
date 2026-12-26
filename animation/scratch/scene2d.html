@@ -190,7 +190,7 @@
       width: W, height: H,
       x: sway.x * actor.scale,
       y: (sway.y - 206) * actor.scale,
-      scale: actor.scale, facing: actor.face,
+      scale: actor.scale, facing: 1,
     });
     const resolved = actor.renderer.skeleton.resolve(pose);
     const head = resolved.bones.head;
