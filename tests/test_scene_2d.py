@@ -478,8 +478,9 @@ const {chromium} = require(process.argv[1]);
     const kneeFor = (node) => {
       const point = svg.createSVGPoint();
       point.x = 0; point.y = 106;
-      const p = point.matrixTransform(node.getCTM());
-      return {x: p.x, y: p.y};
+      const world = point.matrixTransform(node.getCTM());
+      const local = world.matrixTransform(actor.joints.sway.getCTM().inverse());
+      return {x: local.x, y: local.y};
     };
     const handClearance = (actor, side) => {
       const circle = actor.joints.head.querySelector("circle");
@@ -568,13 +569,13 @@ const {chromium} = require(process.argv[1]);
                 knee_dy = held[f"knee{side}"]["y"] - moving[f"knee{side}"]["y"]
                 self.assertGreater(
                     (knee_dx ** 2 + knee_dy ** 2) ** 0.5,
-                    3.5,
-                    "the planted-foot knee must articulate during weight transfer",
+                    5.0,
+                    "the planted-foot knee must articulate relative to the pelvis",
                 )
                 self.assertLess(
                     held[f"knee{side}"]["y"],
                     moving[f"knee{side}"]["y"] - 3.0,
-                    "the loaded knee must flex toward the hip",
+                    "the loaded knee must flex toward the hip relative to the pelvis",
                 )
                 upper = held[f"upper{side}"]
                 lower = held[f"lower{side}"]
