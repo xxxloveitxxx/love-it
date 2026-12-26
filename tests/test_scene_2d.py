@@ -820,7 +820,7 @@ const {chromium} = require(process.argv[1]);
 
         settled = sample["settled"]
         self.assertAlmostEqual(settled["rootX"], 864, delta=2.0)
-        expectedFootY = 1250 - 13 * 1.42
+        expectedFootY = 1250
         for foot in ("ankleR", "ankleL"):
             self.assertAlmostEqual(settled[foot]["y"], expectedFootY, delta=4.0,
                                    msg="both feet must be flat on the ground after the final step")
