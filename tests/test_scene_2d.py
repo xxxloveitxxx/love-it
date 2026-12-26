@@ -215,24 +215,19 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("jointTween(actor.sway", drift)
         self.assertNotIn("joints.", drift)
 
-    def test_walk_bends_knees_and_pairs_arms_with_the_other_leg(self):
-        walk = self.html.split("walk(actor, step, at, span) {", 1)[1].split("point(actor", 1)[0]
-        self.assertIn("tweenLegPose(actor, key.feet, key.pelvis", walk)
-        self.assertIn("feet: {R: {x: 30, y: 185}, L: REST.L}", walk)
-        self.assertIn("feet: {R: REST.R, L: {x: -30, y: 185}}", walk)
-        self.assertIn("pelvisX: -5", walk)
-        self.assertIn("pelvisX: 5", walk)
-        self.assertNotIn("kneeDirection", walk)
-        self.assertIn('const baseKneeOffset = side === "R" ? 10 : -10;', self.html)
-        self.assertIn("const loadKneeShift = Math.max(-6, Math.min(6, pelvisX * 0.55));", self.html)
-        self.assertIn("const kneeOffset = baseKneeOffset + loadKneeShift;", self.html)
-        self.assertIn("armR: direction > 0 ? -14 : -8", walk)
-        self.assertIn("armL: direction > 0 ? 8 : 14", walk)
-        self.assertIn("armR: direction > 0 ? -8 : -14", walk)
-        self.assertIn("armL: direction > 0 ? 14 : 8", walk)
-        self.assertIn("jointTween(actor.joints.armR", walk)
-        self.assertIn("jointTween(actor.joints.armL", walk)
-        self.assertNotIn("const THIGH = 24", walk)
+    def test_walk_uses_alternating_world_locked_feet_and_counter_swing(self):
+        walk = self.html.split("walk(actor, step, at, span) {", 1)[1].split("jump(actor", 1)[0]
+        self.assertIn("halfSteps", walk)
+        self.assertIn('const swingSide = stepIndex % 2 === 0 ? "R" : "L";', walk)
+        self.assertIn("const nextX = anchorX + direction * 2 * halfStepDistance;", walk)
+        self.assertIn("const lift = Math.sin(Math.PI * phase) * 42 * actor.scale;", walk)
+        self.assertIn('mode: "twoBone"', walk)
+        self.assertIn("swingKneeBias: 42, stanceKneeBias: 18", walk)
+        self.assertIn("jointSet(actor.joints.armR, -9 + swing * 34)", walk)
+        self.assertIn("jointSet(actor.joints.armL, 9 - swing * 34)", walk)
+        self.assertIn("actor.dynamicMotion = true", walk)
+        self.assertIn("function applyLegPoseFrame(actor, targets", self.html)
+        self.assertIn("const preferred = num(options.kneeDirection, 1) * num(options.kneeBias, 28);", self.html)
 
     def test_shrug_uses_folded_forearms_and_full_body_motion(self):
         shrug = self.html.split("shrug(actor, step, at, span) {", 1)[1].split("nod(actor", 1)[0]
@@ -278,7 +273,7 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("jointTween(actor.joints[", self.html)
         self.assertIn("function jointTransform(state)", self.html)
         self.assertNotIn("options.onUpdate = ", self.html)
-        self.assertIn("function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0)", self.html)
+        self.assertIn("function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0), options = {}", self.html)
         self.assertIn("function tweenLegPose(actor, targets, pelvisAngle, at, span", self.html)
         self.assertIn("foot: -(pelvisAngle + thigh + shin)", self.html)
         self.assertIn('const baseKneeOffset = side === "R" ? 10 : -10;', self.html)
@@ -311,7 +306,7 @@ class TemplateContractTests(unittest.TestCase):
     def test_feet_have_their_own_pivot(self):
         self.assertIn("footR", self.html)
         self.assertIn('const foot = el("g", {transform: "rotate(0 0 0)"});', self.html)
-        self.assertIn("function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0)", self.html)
+        self.assertIn("function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0), options = {}", self.html)
         self.assertIn("pose.foot", self.html)
         self.assertIn("sway.appendChild(wrap);", self.html)
         self.assertIn("const STANCE_FEET", self.html)
@@ -335,7 +330,7 @@ class TemplateContractTests(unittest.TestCase):
         dispatch = self.html.split("const steps =", 1)[1].split("});", 1)[0]
         self.assertIn("applyGlobalLegPhysics(actor, step, at, span, rootStart);", dispatch)
         self.assertIn("const profile = LEG_PHYSICS_PROFILES[action] || {direction: \"face\", strength: 0.22};", self.html)
-        self.assertIn("function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0)", self.html)
+        self.assertIn("function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0), options = {}", self.html)
         self.assertIn("const baseKneeOffset = side === \"R\" ? 10 : -10;", self.html)
         self.assertIn("const loadKneeShift = Math.max(-6, Math.min(6, pelvisX * 0.55));", self.html)
         self.assertIn("const kneeOffset = baseKneeOffset + loadKneeShift;", self.html)
@@ -368,7 +363,7 @@ class TemplateContractTests(unittest.TestCase):
                 self.assertNotIn("actor.g", body)
         self.assertIn("applyGlobalLegPhysics(actor, step, at, span, rootStart);", self.html)
         self.assertIn("tweenLegPose(actor, targets, pelvisAngle", self.html)
-        self.assertIn("function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0)", self.html)
+        self.assertIn("function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0), options = {}", self.html)
         self.assertIn("sway.appendChild(wrap);", self.html)
         self.assertNotIn("hip.appendChild(wrap);", self.html)
         self.assertIn("R: {x: 22, y: 193}", self.html)
@@ -410,6 +405,80 @@ class ShortPipelineTests(unittest.TestCase):
 
 @unittest.skipUnless(NODE and PLAYWRIGHT, "needs node and playwright chromium")
 class WalkRuntimeTests(unittest.TestCase):
+    def test_walk_alternates_swing_and_stance_feet_with_counter_swing_arms(self):
+        spec = {"duration": 4.5, "headline": "YOU GO",
+                "plan": {"headline": "YOU GO", "actors": [{"id": "you", "x": 0.3}],
+                         "props": [{"id": "door", "type": "door", "x": 0.8}],
+                         "steps": [{"t": 0.3, "actor": "you", "action": "walk", "x": 0.7}],
+                         "labels": []}}
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "work"
+            anim.prepare(TEMPLATE, spec, 4.5, work)
+            script = r"""
+const path = require("path");
+const {chromium} = require(process.argv[1]);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
+  await page.goto("file://" + path.resolve(process.argv[2]));
+  await page.waitForFunction("window.__sceneReady");
+  const out = await page.evaluate(() => {
+    const actor = window.__scene2d.actors[0], tl = window.__timelines.main;
+    const origin = (node) => {
+      const point = document.getElementById("stage").createSVGPoint();
+      point.x = 0; point.y = 0;
+      const p = point.matrixTransform(node.getCTM());
+      return {x: p.x, y: p.y};
+    };
+    const sample = (time) => {
+      tl.progress(0, true); tl.time(time);
+      return {
+        x: Number(gsap.getProperty(actor.g, "x")),
+        ankleR: origin(actor.joints.footWrapR),
+        ankleL: origin(actor.joints.footWrapL),
+        kneeR: actor.joints.thighR.__jointState.rotation,
+        kneeL: actor.joints.thighL.__jointState.rotation,
+        armR: actor.joints.armR.__jointState.rotation,
+        armL: actor.joints.armL.__jointState.rotation,
+      };
+    };
+    return {
+      firstSwingStart: sample(0.35),
+      firstSwingEnd: sample(0.47),
+      secondSwingStart: sample(0.53),
+      secondSwingEnd: sample(0.67),
+      settled: sample(2.0),
+    };
+  });
+  await browser.close(); process.stdout.write(JSON.stringify(out));
+})().catch((error) => { console.error(error); process.exit(1); });
+"""
+            playwright = ROOT / "animation" / "kit" / "node_modules" / "playwright"
+            run = subprocess.run(
+                [NODE, "-e", script, str(playwright), str(work / "index.html")],
+                capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            sample = json.loads(run.stdout)
+        self.assertAlmostEqual(sample["settled"]["x"], 756, delta=1.5)
+        first_start, first_end = sample["firstSwingStart"], sample["firstSwingEnd"]
+        self.assertGreater(math.hypot(first_end["ankleR"]["x"] - first_start["ankleR"]["x"],
+                                      first_end["ankleR"]["y"] - first_start["ankleR"]["y"]), 25)
+        self.assertLess(math.hypot(first_end["ankleL"]["x"] - first_start["ankleL"]["x"],
+                                   first_end["ankleL"]["y"] - first_start["ankleL"]["y"]), 4.0,
+                        "left stance foot must remain planted during the right swing")
+        second_start, second_end = sample["secondSwingStart"], sample["secondSwingEnd"]
+        self.assertGreater(math.hypot(second_end["ankleL"]["x"] - second_start["ankleL"]["x"],
+                                      second_end["ankleL"]["y"] - second_start["ankleL"]["y"]), 25)
+        self.assertLess(math.hypot(second_end["ankleR"]["x"] - second_start["ankleR"]["x"],
+                                   second_end["ankleR"]["y"] - second_start["ankleR"]["y"]), 4.0,
+                        "right stance foot must remain planted during the left swing")
+        self.assertGreater(abs(first_start["armR"] - second_start["armR"]), 20)
+        self.assertGreater(abs(first_start["armL"] - second_start["armL"]), 20)
+        self.assertGreater(abs(first_start["kneeR"] - second_start["kneeR"]), 8)
+
+
+@unittest.skipUnless(NODE and PLAYWRIGHT, "needs node and playwright chromium")
+class GestureRuntimeTests(unittest.TestCase):
     def test_walk_moves_the_actor_and_settles_the_legs(self):
         spec = {"duration": 4.5, "headline": "YOU GO",
                 "plan": {"headline": "YOU GO", "actors": [{"id": "you", "x": 0.3}],
