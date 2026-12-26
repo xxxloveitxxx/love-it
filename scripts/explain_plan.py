@@ -1607,11 +1607,11 @@ def split_independent_action_spans(raw_spans: list, words: list[dict]) -> tuple[
 
             event_start = max(0.5, float(match["start"]) - 0.72)
             event_end = min(tail, float(match["end"]) + 0.92)
+            # A split model scene still has to satisfy the renderer's full
+            # readable-span minimum after the transcript tail is applied.
             if event_end - event_start < MIN_SPAN:
-                extra = MIN_SPAN - (event_end - event_start)
-                event_start = max(0.5, event_start - extra * 0.62)
-                event_end = min(tail, event_end + extra * 0.38)
-            if event_end - event_start < MODEL_MIN_SPAN:
+                event_start = max(0.5, event_end - MIN_SPAN)
+            if event_end - event_start < MIN_SPAN:
                 continue
             if event_end - event_start > MAX_SPAN:
                 event_end = event_start + MAX_SPAN
@@ -1875,8 +1875,16 @@ def main() -> None:
             llm_diagnostics.extend(retry_diagnostics)
 
         llm_accepted_scene_count = len(spans)
-        all_sanitized = bool(llm_diagnostics) and all(
-            item.get("status") == "accepted" for item in llm_diagnostics
+        # When a repair attempt replaces a rejected first response, the
+        # selected plan's validity is determined by that retry, not by the
+        # deliberately retained diagnostics from the failed first attempt.
+        selected_diagnostics = (
+            retry_diagnostics
+            if repair_attempt.get("status") == "accepted"
+            else llm_diagnostics
+        )
+        all_sanitized = bool(selected_diagnostics) and all(
+            item.get("status") == "accepted" for item in selected_diagnostics
         )
         llm_status = ("success" if spans and all_sanitized
                       else "partial" if spans else "rejected" if raw is not None else "error")
