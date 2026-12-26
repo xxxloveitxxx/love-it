@@ -26,7 +26,7 @@ const GEO_TERMS = new Set([
   "runway", "sea", "shipping", "strait", "terrain", "territory",
 ]);
 
-function point(x: number, y: number): THREE.Vector3 {
+function point(x: number, y: number): any {
   return new THREE.Vector3(x, y, 0);
 }
 
@@ -37,7 +37,7 @@ function makeBone(scene: any, material: any, radius: number) {
   return mesh;
 }
 
-function placeBone(mesh: any, from: THREE.Vector3, to: THREE.Vector3, radius: number) {
+function placeBone(mesh: any, from: any, to: any, radius: number) {
   const direction = to.clone().sub(from);
   const length = Math.max(0.001, direction.length());
   mesh.position.copy(from).add(to).multiplyScalar(0.5);
@@ -51,7 +51,7 @@ function makeJoint(scene: any, material: any, radius: number) {
   return mesh;
 }
 
-function moveJoint(mesh: any, p: THREE.Vector3) {
+function moveJoint(mesh: any, p: any) {
   mesh.position.copy(p);
 }
 
@@ -440,12 +440,12 @@ export function makeStickmanScene(
 
   const actionNames = actions.map((item: any) => String(item.action || "").toLowerCase());
   const hasComplexity = tokens.has("complex") || tokens.has("attainable") ||
-    actionNames.some((name) => ["shrink", "split", "break", "transform", "simplify"].includes(name));
+    actionNames.some((name: string) => ["shrink", "split", "break", "transform", "simplify"].includes(name));
   const hasGuitar = ["guitar", "ukulele", "banjo", "fretboard"].some((token) => tokens.has(token));
   const hasDelay = ["decade", "delay", "delaying", "procrastinate", "procrastination", "inaction", "waiting"].some((token) => tokens.has(token));
   const hasLearning = ["competent", "competence", "learn", "learning", "practice", "skill", "hours", "mastery"].some((token) => tokens.has(token));
-  const isLift = actionNames.some((name) => ["lift", "carry", "pick", "raise"].includes(name));
-  const isWalk = actionNames.some((name) => ["walk", "move", "travel", "climb"].includes(name));
+  const isLift = actionNames.some((name: string) => ["lift", "carry", "pick", "raise"].includes(name));
+  const isWalk = actionNames.some((name: string) => ["walk", "move", "travel", "climb"].includes(name));
 
   // The stickman is the explanatory subject. Contextual objects cannot override
   // the scene's action or relationship when selecting its animation.
