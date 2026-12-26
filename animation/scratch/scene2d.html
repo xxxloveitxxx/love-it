@@ -378,7 +378,7 @@
     L: {x: -22, y: 205},
   };
 
-  function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0, kneeDirection = 0) {
+  function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0) {
     // Foot targets are fixed in stage space. Convert them back through the
     // pelvis translation and rotation before solving the two-bone chain.
     const pelvis = -pelvisAngle * Math.PI / 180;
@@ -408,7 +408,9 @@
     const along = (upper * upper - lower * lower + distance * distance) / (2 * distance);
     const height = Math.sqrt(Math.max(0, upper * upper - along * along));
     const ux = dx / distance, uy = dy / distance;
-    const kneeBias = Math.sign(kneeDirection) || (side === "R" ? 1 : -1);
+    // Keep each knee on its own side of the body's centerline. A shared
+    // load-direction bias makes one leg fold through the other.
+    const kneeBias = side === "R" ? 1 : -1;
     const candidates = [];
     for (const bend of [-1, 1]) {
       const kneeX = along * ux - bend * uy * height;
@@ -430,15 +432,11 @@
   function tweenLegPose(actor, targets, pelvisAngle, at, span, ease = "sine.inOut", options = {}) {
     const pelvisX = Number(options.pelvisX) || 0;
     const pelvisY = Number(options.pelvisY) || 0;
-    const requestedKneeDirection = Number(options.kneeDirection) || 0;
-    // A translated pelvis shifts the load onto one side: bend both knees
-    // along that load direction instead of splaying both knees outward.
-    const kneeDirection = requestedKneeDirection || (Math.abs(pelvisX) > 2 ? Math.sign(pelvisX) : 0);
     jointTween(actor.joints.sway, {
       rotation: pelvisAngle, x: pelvisX, y: pelvisY, duration: span, ease,
     }, at);
     for (const side of ["R", "L"]) {
-      const pose = solveLegPose(side, targets[side], pelvisAngle, pelvisX, pelvisY, kneeDirection);
+      const pose = solveLegPose(side, targets[side], pelvisAngle, pelvisX, pelvisY);
       jointTween(actor.joints[`thigh${side}`], {rotation: pose.thigh, duration: span, ease}, at);
       jointTween(actor.joints[`shin${side}`], {rotation: pose.shin, duration: span, ease}, at);
       jointTween(actor.joints[`foot${side}`], {rotation: pose.foot, duration: span, ease}, at);
