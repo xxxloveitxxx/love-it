@@ -1,5 +1,6 @@
 import argparse
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -616,6 +617,174 @@ const {chromium} = require(process.argv[1]);
     def test_thinking_hand_stays_outside_the_head(self):
         held = self._sample_point(0.34, 0.78, action="think")["held"]
         self.assertGreater(held["handClearanceR"], 3.0)
+
+
+
+@unittest.skipUnless(NODE and PLAYWRIGHT, "needs node and playwright chromium")
+class ThirdPartyRigRuntimeTests(unittest.TestCase):
+    def _sample(self, action, actor_x=0.3, target_x=0.8):
+        spec = {
+            "duration": 4.5,
+            "actorRig": "third-party",
+            "headline": "THIRD-PARTY RIG",
+            "plan": {
+                "headline": "THIRD-PARTY RIG",
+                "actors": [{"id": "you", "x": actor_x}],
+                "props": [{"id": "door", "type": "door", "x": target_x}],
+                "steps": [{"t": 0.3, "actor": "you", "action": action, "x": target_x}],
+                "labels": [],
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "work"
+            anim.prepare(TEMPLATE, spec, 4.5, work)
+            script = r"""
+const path = require("path");
+const {chromium} = require(process.argv[1]);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
+  await page.goto("file://" + path.resolve(process.argv[2]));
+  await page.waitForFunction("window.__sceneReady");
+  const out = await page.evaluate(() => {
+    const actor = window.__scene2d.actors[0];
+    const tl = window.__timelines.main;
+    const stage = document.getElementById("stage");
+    const sample = (time) => {
+      tl.progress(0, true);
+      tl.time(time);
+      const resolved = actor.renderer.skeleton.resolve(actor.pose);
+      const matrix = actor.renderer.group.getCTM();
+      const toStage = (p) => {
+        const point = stage.createSVGPoint();
+        point.x = p.x; point.y = p.y;
+        const world = point.matrixTransform(matrix);
+        return {x: world.x, y: world.y};
+      };
+      const bones = resolved.bones;
+      const hip = toStage({x: 0, y: 0});
+      const kneeR = toStage(bones["thigh.R"].end);
+      const kneeL = toStage(bones["thigh.L"].end);
+      const ankleR = toStage(bones["shin.R"].end);
+      const ankleL = toStage(bones["shin.L"].end);
+      const toeR = toStage(bones["foot.R"].end);
+      const toeL = toStage(bones["foot.L"].end);
+      return {
+        rootX: Number(gsap.getProperty(actor.g, "x")),
+        rootY: Number(gsap.getProperty(actor.g, "y")),
+        pelvis: actor.joints.sway.__jointState.rotation,
+        pelvisX: actor.joints.sway.__jointState.x,
+        kneeRelRY: kneeR.y - hip.y,
+        kneeRelLY: kneeL.y - hip.y,
+        kneeR, kneeL, ankleR, ankleL, toeR, toeL, hip,
+      };
+    };
+    return {
+      rig: actor.rig,
+      engineVersion: window.StickFigureEngine.versionString(),
+      boneCount: actor.renderer.skeleton.bones.length,
+      initial: sample(0.32),
+      held: sample(2.0),
+      sceneError: window.__scene2d.sceneError,
+    };
+  });
+  await browser.close();
+  process.stdout.write(JSON.stringify(out));
+})().catch((error) => { console.error(error); process.exit(1); });
+"""
+            playwright = ROOT / "animation" / "kit" / "node_modules" / "playwright"
+            run = subprocess.run(
+                [NODE, "-e", script, str(playwright), str(work / "index.html")],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            return json.loads(run.stdout)
+
+    def test_third_party_skeleton_is_driven_by_global_ik(self):
+        sample = self._sample("point")
+        self.assertIsNone(sample["sceneError"], sample["sceneError"])
+        self.assertEqual(sample["rig"], "third-party")
+        self.assertIn("StickFigure-Animation-Engine", sample["engineVersion"])
+        self.assertGreaterEqual(sample["boneCount"], 18)
+        initial, held = sample["initial"], sample["held"]
+        self.assertLess(math.hypot(held["ankleR"]["x"] - initial["ankleR"]["x"],
+                                   held["ankleR"]["y"] - initial["ankleR"]["y"]), 4.5)
+        self.assertLess(math.hypot(held["ankleL"]["x"] - initial["ankleL"]["x"],
+                                   held["ankleL"]["y"] - initial["ankleL"]["y"]), 4.5)
+        self.assertLess(held["kneeRelRY"], initial["kneeRelRY"] - 3.0)
+        self.assertGreater(abs(held["pelvisX"]), 5.0)
+
+    def test_third_party_push_and_pull_keep_both_feet_planted(self):
+        for action, actor_x, target_x in (("push", 0.3, 0.8), ("pull", 0.7, 0.18)):
+            with self.subTest(action=action):
+                sample = self._sample(action, actor_x, target_x)
+                initial, held = sample["initial"], sample["held"]
+                self.assertEqual(sample["rig"], "third-party")
+                self.assertGreater(abs(held["rootX"] - initial["rootX"]), 15)
+                for foot in ("ankleR", "ankleL"):
+                    self.assertLess(
+                        math.hypot(held[foot]["x"] - initial[foot]["x"],
+                                   held[foot]["y"] - initial[foot]["y"]),
+                        5.0,
+                        f"{action} moved {foot}: {initial[foot]} -> {held[foot]}",
+                    )
+
+    def test_third_party_walk_moves_the_actor_and_articulates_both_legs(self):
+        spec = {
+            "duration": 4.5,
+            "actorRig": "third-party",
+            "headline": "THIRD-PARTY WALK",
+            "plan": {
+                "headline": "THIRD-PARTY WALK",
+                "actors": [{"id": "you", "x": 0.3}],
+                "props": [{"id": "door", "type": "door", "x": 0.8}],
+                "steps": [{"t": 0.3, "actor": "you", "action": "walk", "x": 0.7}],
+                "labels": [],
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "work"
+            anim.prepare(TEMPLATE, spec, 4.5, work)
+            script = r"""
+const path = require("path");
+const {chromium} = require(process.argv[1]);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
+  await page.goto("file://" + path.resolve(process.argv[2]));
+  await page.waitForFunction("window.__sceneReady");
+  const out = await page.evaluate(() => {
+    const actor = window.__scene2d.actors[0], tl = window.__timelines.main;
+    const sample = (time) => {
+      tl.progress(0, true); tl.time(time);
+      return {
+        x: Number(gsap.getProperty(actor.g, "x")),
+        thighR: actor.joints.thighR.__jointState.rotation,
+        thighL: actor.joints.thighL.__jointState.rotation,
+        kneeR: actor.joints.kneeWrapR.__jointState.y,
+        kneeL: actor.joints.kneeWrapL.__jointState.y,
+        ankleR: actor.joints.footWrapR.__jointState.y,
+        ankleL: actor.joints.footWrapL.__jointState.y,
+      };
+    };
+    return {rig: actor.rig, start: sample(0.35), moving: sample(0.85), end: sample(2.2)};
+  });
+  await browser.close(); process.stdout.write(JSON.stringify(out));
+})().catch((error) => { console.error(error); process.exit(1); });
+"""
+            playwright = ROOT / "animation" / "kit" / "node_modules" / "playwright"
+            run = subprocess.run(
+                [NODE, "-e", script, str(playwright), str(work / "index.html")],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            sample = json.loads(run.stdout)
+        self.assertEqual(sample["rig"], "third-party")
+        self.assertGreater(abs(sample["end"]["x"] - sample["start"]["x"]), 250)
+        self.assertGreater(abs(sample["moving"]["thighR"] - sample["moving"]["thighL"]), 3)
+        self.assertGreater(sample["moving"]["kneeR"], 0)
+        self.assertGreater(sample["moving"]["kneeL"], 0)
+
 
 
 if __name__ == "__main__":
