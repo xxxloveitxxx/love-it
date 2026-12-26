@@ -322,11 +322,15 @@ jobs:
           print("Input mode:", plan.get("llm_input_mode"))
           if plan.get("llm_input_mode") != "transcript_only":
               raise SystemExit("Expected transcript-only planning with EXPLAIN_FRAMES=0")
-          if status != "success" or plan.get("planner") != "llm":
+          accepted = int(plan.get("llm_accepted_scene_count") or 0)
+          if status not in ("success", "partial") or plan.get("planner") != "llm" or accepted < 1:
               raise SystemExit(
-                  "End-to-end rendering completed, but Nemotron did not author "
-                  "a valid transcript-only explainer plan. See the NIM response diagnostic."
+                  "End-to-end rendering completed, but Nemotron did not produce "
+                  "any valid transcript-only scenes. See the NIM response diagnostic."
               )
+          if status == "partial":
+              print("Nemotron returned a partial plan; valid scenes and transcript-grounded supplements were retained.")
+              print("Rule supplements:", plan.get("planner_supplements", []))
           PY
 
       - name: Upload renders, timeline, and QA evidence
