@@ -933,55 +933,7 @@
     },
     walk(actor, step, at, span) {
       const target = px(step.x ?? 0.5);
-        const startX = Number(gsap.getProperty(actor.g, "x"));
-        const distance = target - startX;
-        const distanceAbs = Math.abs(distance);
-        if (distanceAbs < 8) {
-          actionFns.stand(actor, step, at, span);
-          return;
-        }
-        const direction = Math.sign(distance);
-        const duration = clamp(distanceAbs / 210, 0.75, Math.min(span * 1.6, 3.2));
-        const strideLength = 142;
-        const totalCycles = (distanceAbs / actor.scale) / strideLength;
-        const walkOptions = {stride: 1.12, armSwing: 1.30, bob: 3.6, lean: 4.8, kneeBend: 54};
-        const driver = {progress: 0};
-        actor.dynamicMotion = true;
-        actor.profileMode = true;
-        actor.face = direction;
-        actor.x = target;
-        actor.y = GROUND;
 
-        tl.to(actor.g, {x: target, duration, ease: "none"}, at);
-        tl.to(driver, {
-          progress: 1,
-          duration,
-          ease: "none",
-          onUpdate: () => {
-            const progress = clamp(driver.progress, 0, 1);
-            const pose = engine.buildWalkPose(progress * totalCycles, walkOptions);
-            applyThirdPartyPose(actor, pose);
-          },
-        }, at);
-
-        const finalWalkPose = engine.buildWalkPose(totalCycles, walkOptions);
-        const restingPose = engine.restPose();
-        const settle = {mix: 0};
-        const settleTime = clamp(span * 0.12, 0.16, 0.28);
-        tl.to(settle, {
-          mix: 1,
-          duration: settleTime,
-          ease: "sine.out",
-          onUpdate: () => applyThirdPartyPose(
-            actor,
-            blendThirdPartyPoses(finalWalkPose, restingPose, settle.mix),
-          ),
-        }, at + duration);
-        tl.to({}, {duration: settleTime}, at + duration);
-        return;
-      }
-
-      const target = px(step.x ?? 0.5);
       const startX = Number(gsap.getProperty(actor.g, "x"));
       const distance = target - startX;
       if (Math.abs(distance) < 8) {
