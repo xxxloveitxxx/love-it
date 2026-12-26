@@ -499,7 +499,7 @@
         const key = keys[i % keys.length];
         const start = at + i * half;
         tweenLegPose(actor, key.feet, key.pelvis, start, half, "sine.inOut", {
-          pelvisX: key.pelvisX, pelvisY: key.pelvisY, kneeDirection: key.kneeDirection,
+          pelvisX: key.pelvisX, pelvisY: key.pelvisY,
         });
         jointTween(actor.joints.torso, {rotation: key.torso, duration: half, ease: "sine.inOut"}, start);
         jointTween(actor.joints.armR, {rotation: key.armR, duration: half, ease: "sine.inOut"}, start);
