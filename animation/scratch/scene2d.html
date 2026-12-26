@@ -938,10 +938,10 @@
         });
         jointSet(actor.joints.torso, localDirection * 3.5 + swing * 0.6);
         // Side-profile counter-swing: arms move opposite their same-side leg.
-        jointSet(actor.joints.armR, swing * 18);
-        jointSet(actor.joints.armL, -swing * 18);
-        jointSet(actor.joints.foreR, -swing * 7);
-        jointSet(actor.joints.foreL, swing * 7);
+        jointSet(actor.joints.armR, swing * 8);
+        jointSet(actor.joints.armL, -swing * 8);
+        jointSet(actor.joints.foreR, -swing * 3);
+        jointSet(actor.joints.foreL, swing * 3);
       };
       tl.to(driver, {progress: 1, duration, ease: "none", onUpdate: updateGait}, at);
       tl.to({}, {duration}, at);
