@@ -323,7 +323,7 @@ class TemplateContractTests(unittest.TestCase):
 
     def test_global_leg_physics_profiles_cover_every_actor_action(self):
         profiles = self.html.split("const LEG_PHYSICS_PROFILES", 1)[1].split("function legLoadDirection", 1)[0]
-        for action in ("stand", "idle", "walk", "exit", "point", "push", "pull", "shrug",
+        for action in ("stand", "idle", "walk", "exit", "jump", "point", "push", "pull", "shrug",
                        "nod", "shake", "slump", "raise_hand", "turn", "enter", "look", "think"):
             with self.subTest(action=action):
                 self.assertRegex(profiles, rf"\b{action}:")
@@ -809,8 +809,17 @@ const {chromium} = require(process.argv[1]);
                     5.0,
                     "the character must land back on both original foot contacts",
                 )
-        self.assertNotAlmostEqual(air["kneeRelRY"], before["kneeRelRY"], delta=8.0,
-                                  msg="the airborne knee must tuck instead of remaining rigid")
+        for side in ("R", "L"):
+            with self.subTest(knee=side):
+                self.assertLess(
+                    air[f"kneeRel{side}Y"], before[f"kneeRel{side}Y"] - 8.0,
+                    f"both airborne knees must tuck; side={side}",
+                )
+        for foot in ("ankleR", "ankleL"):
+            self.assertLess(
+                air[foot]["y"], before[foot]["y"] - 55,
+                f"both feet must visibly rise during the jump; side={foot}",
+            )
 
     def test_third_party_walk_moves_the_actor_and_articulates_both_legs(self):
         spec = {
