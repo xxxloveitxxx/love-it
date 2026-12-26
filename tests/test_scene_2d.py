@@ -217,12 +217,11 @@ class TemplateContractTests(unittest.TestCase):
     def test_walk_bends_knees_and_pairs_arms_with_the_other_leg(self):
         walk = self.html.split("walk(actor, step, at, span) {", 1)[1].split("point(actor", 1)[0]
         self.assertIn("tweenLegPose(actor, key.feet, key.pelvis", walk)
-        self.assertIn("feet: {R: {x: 36, y: 184}", walk)
-        self.assertIn("feet: {R: {x: 26, y: 202}, L: {x: -36, y: 184}", walk)
-        self.assertIn("jointTween(actor.joints.armR", walk)
-        self.assertIn("jointTween(actor.joints.armL", walk)
-        self.assertIn('{x: 36, y: 184}', walk)
-        self.assertIn('{x: -36, y: 184}', walk)
+        self.assertIn("feet: {R: {x: 22 + direction * 9, y: 201}, L: REST.L}", walk)
+        self.assertIn("feet: {R: REST.R, L: {x: -22 + direction * 9, y: 201}}", walk)
+        self.assertIn("pelvisX: -direction * 5", walk)
+        self.assertIn("pelvisX: direction * 5", walk)
+        self.assertIn("kneeDirection: direction", walk)
         self.assertIn("jointTween(actor.joints.armR", walk)
         self.assertIn("jointTween(actor.joints.armL", walk)
         self.assertNotIn("const THIGH = 24", walk)
@@ -231,9 +230,10 @@ class TemplateContractTests(unittest.TestCase):
         shrug = self.html.split("shrug(actor, step, at, span) {", 1)[1].split("nod(actor", 1)[0]
         self.assertIn('armTo(actor, "R", -118, -76', shrug)
         self.assertIn('armTo(actor, "L", 118, 76', shrug)
-        self.assertIn("actor.g", shrug)
+        self.assertIn("addWeightShift(actor, actor.face, at, span, 0.6)", shrug)
         self.assertIn("actor.joints.torso", shrug)
-        self.assertIn("actor.joints.thighR", shrug)
+        self.assertNotIn("actor.g", shrug)
+        self.assertNotIn("actor.joints.thighR", shrug)
 
     def test_arm_rig_uses_continuous_strokes_without_bead_like_joints(self):
         limb = self.html.split('const limb = (x, y, upper, lower, width, kind = "arm") => {', 1)[1].split("const armR", 1)[0]
@@ -258,13 +258,14 @@ class TemplateContractTests(unittest.TestCase):
         self.assertNotIn(".joint.pivot-elbow", self.html)
 
     def test_articulated_parts_use_local_socket_pivots(self):
-        self.assertIn('node.setAttribute("transform", `rotate(${rotation} 0 0)`);', self.html)
+        self.assertIn('node.setAttribute("transform", `translate(${x} ${y}) rotate(${rotation} 0 0)`);', self.html)
+        self.assertIn("const jointTargets = new WeakMap();", self.html)
         self.assertIn("node.__jointState = state;", self.html)
         self.assertIn("function solveArmPose(side, requestedX, requestedY)", self.html)
         self.assertIn("const maxReach = upper + lower - 8;", self.html)
         self.assertIn("const along = (upper * upper - lower * lower + distance * distance) / (2 * distance);", self.html)
         self.assertIn("jointTween(actor.joints[", self.html)
-        self.assertIn('attributeVars.attr = {transform: `rotate(${vars.rotation} 0 0)`};', self.html)
+        self.assertIn('transform: `translate(${target.x} ${target.y}) rotate(${target.rotation} 0 0)`', self.html)
         self.assertNotIn("options.onUpdate = ", self.html)
         self.assertIn("function solveLegPose(side, target, pelvisAngle = 0)", self.html)
         self.assertIn("function tweenLegPose(actor, targets, pelvisAngle, at, span", self.html)
@@ -311,6 +312,9 @@ class TemplateContractTests(unittest.TestCase):
         motion = self.html.split("function addWeightShift", 1)[1].split("const actionFns", 1)[0]
         self.assertIn("actor.joints.torso", motion)
         self.assertIn("tweenLegPose(actor, STANCE_FEET, pelvisAngle", motion)
+        self.assertIn("const pelvisX = sign * 12 * strength;", motion)
+        self.assertIn("const pelvisY = 3 * strength;", motion)
+        self.assertIn("pelvisX, pelvisY,", motion)
         self.assertNotIn("actor.g", motion)
 
     def test_stationary_gestures_keep_the_root_and_feet_planted(self):
@@ -321,6 +325,7 @@ class TemplateContractTests(unittest.TestCase):
             "turn": "idle",
             "look": "think",
             "think": "exit",
+            "raise_hand": "turn",
         }
         for action, following in boundaries.items():
             body = self.html.split(action + "(actor, step, at, span) {", 1)[1].split(following + "(actor", 1)[0]
@@ -330,6 +335,8 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("function solveLegPose(side, target, pelvisAngle = 0)", self.html)
         self.assertIn("sway.appendChild(wrap);", self.html)
         self.assertNotIn("hip.appendChild(wrap);", self.html)
+        self.assertIn('const STANCE_FEET = {\n    R: {x: 22, y: 205},\n    L: {x: -22, y: 205},', self.html)
+        self.assertIn('const hip = el("g", {transform: "translate(0,-218)"});', self.html)
 
     def test_template_never_injects_plan_text_as_markup(self):
         self.assertNotIn("innerHTML", self.html)
@@ -381,10 +388,12 @@ class WalkRuntimeTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             rows = {(r["name"], r["prop"]): r for r in json.loads(run.stdout)["rows"]}
         self.assertAlmostEqual(rows[("you.root", "x")]["actual"], 0.7 * 1080, delta=1.5)
-        self.assertLess(rows[("you.thighR", "rotation")]["actual"], -8)
-        self.assertGreater(rows[("you.shinR", "rotation")]["actual"], 16)
-        self.assertGreater(rows[("you.thighL", "rotation")]["actual"], 8)
-        self.assertLess(rows[("you.shinL", "rotation")]["actual"], -16)
+        self.assertLess(rows[("you.thighR", "rotation")]["actual"], -4)
+        self.assertGreater(rows[("you.thighR", "rotation")]["actual"], -7)
+        self.assertGreater(rows[("you.shinR", "rotation")]["actual"], 8)
+        self.assertGreater(rows[("you.thighL", "rotation")]["actual"], 4)
+        self.assertLess(rows[("you.thighL", "rotation")]["actual"], 7)
+        self.assertLess(rows[("you.shinL", "rotation")]["actual"], -8)
         for side in ("R", "L"):
             total = (rows[("you.sway", "rotation")]["actual"]
                      + rows[(f"you.thigh{side}", "rotation")]["actual"]
@@ -463,6 +472,11 @@ const {chromium} = require(process.argv[1]);
         x: Number(gsap.getProperty(actor.g, "x")),
         y: Number(gsap.getProperty(actor.g, "y")),
         torso: angleFor(actor.joints.torso),
+        pelvis: actor.joints.sway.__jointState.rotation,
+        pelvisX: actor.joints.sway.__jointState.x,
+        pelvisY: actor.joints.sway.__jointState.y,
+        thighR: actor.joints.thighR.__jointState.rotation,
+        thighL: actor.joints.thighL.__jointState.rotation,
         armR: angleFor(actor.joints.armR),
         foreR: angleFor(actor.joints.foreR),
         armL: angleFor(actor.joints.armL),
@@ -505,6 +519,10 @@ const {chromium} = require(process.argv[1]);
                 self.assertAlmostEqual(moving["y"], 1250, delta=1.5)
                 self.assertGreater(abs(moving["torso"]), 2)
                 self.assertGreater(abs(held["torso"]), 2)
+                self.assertGreater(abs(held["pelvisX"]), 5)
+                self.assertGreater(held["pelvisY"], 1)
+                self.assertGreater(abs(held["pelvis"]), 0.5)
+                self.assertGreater(abs(held[f"thigh{side}"] - moving[f"thigh{side}"]), 0.2)
                 upper = held[f"upper{side}"]
                 lower = held[f"lower{side}"]
                 expected_dx_sign = 1 if target_x > actor_x else -1
