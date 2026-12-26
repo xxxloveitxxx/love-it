@@ -290,7 +290,7 @@ class TemplateContractTests(unittest.TestCase):
     def test_pointing_uses_a_near_side_arm_and_bent_elbow(self):
         point = self.html.split("point(actor, step, at, span) {", 1)[1].split("push(actor", 1)[0]
         self.assertIn('const side = sign > 0 ? "R" : "L";', point)
-        self.assertIn("solveArmPose(side, targetLocalX, -190)", point)
+        self.assertIn("solveArmPose(side, targetLocalX, -230)", point)
         self.assertNotIn("rotation: 0", point)
 
     def test_gestures_include_full_body_weight_shift(self):
@@ -302,9 +302,15 @@ class TemplateContractTests(unittest.TestCase):
         self.assertNotIn("shin", motion)
 
     def test_stationary_gestures_keep_the_root_and_feet_planted(self):
-        actions = ("nod", "shake", "slump", "turn", "look", "think")
-        for index, action in enumerate(actions):
-            following = actions[index + 1] if index + 1 < len(actions) else "exit"
+        boundaries = {
+            "nod": "shake",
+            "shake": "slump",
+            "slump": "raise_hand",
+            "turn": "idle",
+            "look": "think",
+            "think": "exit",
+        }
+        for action, following in boundaries.items():
             body = self.html.split(action + "(actor, step, at, span) {", 1)[1].split(following + "(actor", 1)[0]
             with self.subTest(action=action):
                 self.assertNotIn("actor.g", body)
