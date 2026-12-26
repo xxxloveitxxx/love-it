@@ -932,9 +932,7 @@
       armTo(actor, "L", ARM_REST.L.shoulder, ARM_REST.L.elbow, at, span, "sine.inOut");
     },
     walk(actor, step, at, span) {
-      if (actor.rig === "third-party") {
-        const engine = window.StickFigureEngine;
-        const target = px(step.x ?? 0.5);
+      const target = px(step.x ?? 0.5);
         const startX = Number(gsap.getProperty(actor.g, "x"));
         const distance = target - startX;
         const distanceAbs = Math.abs(distance);
@@ -1005,8 +1003,8 @@
       const halfStepDistance = distanceAbs / halfSteps;
       const stanceY = GROUND - 13 * actor.scale;
       const initialFeet = {
-        R: {x: startX + facing * 16 * actor.scale, y: stanceY},
-        L: {x: startX - facing * 16 * actor.scale, y: stanceY},
+        R: {x: startX + facing * 12 * actor.scale, y: stanceY},
+        L: {x: startX - facing * 12 * actor.scale, y: stanceY},
       };
 
       actor.dynamicMotion = true;
