@@ -85,26 +85,26 @@
   function jointState(node) {
     let state = jointAngles.get(node);
     if (!state) {
-      state = {rotation: 0, x: 0, y: 0};
+      state = {rotation: 0, x: 0, y: 0, sy: 1};
       node.__jointState = state;
       jointAngles.set(node, state);
     }
     return state;
   }
-  function jointSet(node, rotation, x = 0, y = 0) {
+  function jointTransform(state) {
+    return `translate(${state.x} ${state.y}) rotate(${state.rotation} 0 0) scale(1 ${state.sy})`;
+  }
+  function jointSet(node, rotation, x = 0, y = 0, sy = 1) {
     const state = jointState(node);
-    Object.assign(state, {rotation, x, y});
-    node.setAttribute("transform", `translate(${x} ${y}) rotate(${rotation} 0 0)`);
+    Object.assign(state, {rotation, x, y, sy});
+    node.setAttribute("transform", jointTransform(state));
   }
   function jointTween(node, vars, at) {
     const state = jointState(node);
     const proxyVars = {...vars};
     const onUpdate = vars.onUpdate;
     proxyVars.onUpdate = () => {
-      node.setAttribute(
-        "transform",
-        `translate(${state.x} ${state.y}) rotate(${state.rotation} 0 0)`,
-      );
+      node.setAttribute("transform", jointTransform(state));
       if (typeof onUpdate === "function") onUpdate.call(node);
     };
     tl.to(state, proxyVars, at);
@@ -387,46 +387,32 @@
     const targetX = Math.cos(pelvis) * shiftedX - Math.sin(pelvis) * shiftedY;
     const targetY = Math.sin(pelvis) * shiftedX + Math.cos(pelvis) * shiftedY;
     const hipX = side === "R" ? 22 : -22;
-    let dx = targetX - hipX;
-    let dy = targetY;
+    const dx = targetX - hipX;
+    const dy = targetY;
     const upper = 106, lower = 100;
-    let distance = Math.hypot(dx, dy);
-    if (distance < 1e-6) {
-      dx = side === "R" ? 1 : -1;
-      dy = 0;
-      distance = 1;
-    }
-    const minReach = Math.abs(upper - lower) + 1;
-    const maxReach = upper + lower - 1;
-    const clamped = Math.max(minReach, Math.min(maxReach, distance));
-    if (Math.abs(clamped - distance) > 1e-6) {
-      const ratio = clamped / distance;
-      dx *= ratio;
-      dy *= ratio;
-      distance = clamped;
-    }
-    const along = (upper * upper - lower * lower + distance * distance) / (2 * distance);
-    const height = Math.sqrt(Math.max(0, upper * upper - along * along));
-    const ux = dx / distance, uy = dy / distance;
-    // Keep each knee on its own side of the body's centerline. A shared
-    // load-direction bias makes one leg fold through the other.
-    const kneeBias = side === "R" ? 1 : -1;
-    const candidates = [];
-    for (const bend of [-1, 1]) {
-      const kneeX = along * ux - bend * uy * height;
-      const kneeY = along * uy + bend * ux * height;
-      const thigh = Math.atan2(-kneeX, kneeY) * 180 / Math.PI;
-      const lowerAngle = Math.atan2(-(dx - kneeX), dy - kneeY) * 180 / Math.PI;
-      const shin = ((lowerAngle - thigh + 180) % 360 + 360) % 360 - 180;
-      candidates.push({
-        score: kneeX * kneeBias,
-        thigh,
-        shin,
-        foot: -(pelvisAngle + thigh + shin),
-      });
-    }
-    candidates.sort((a, b) => b.score - a.score);
-    return candidates[0];
+    // In this front-facing rig, unconstrained circle-intersection IK sends
+    // the lifted knee far sideways. Keep a modest outward knee offset and
+    // let the two cartoon bones compress slightly during the swing.
+    const kneeOffset = side === "R" ? 10 : -10;
+    const upperRise = Math.sqrt(Math.max(1, upper * upper - kneeOffset * kneeOffset));
+    const lowerDx = dx - kneeOffset;
+    const safeLowerDx = Math.max(-lower + 1, Math.min(lower - 1, lowerDx));
+    const lowerDrop = Math.sqrt(Math.max(1, lower * lower - safeLowerDx * safeLowerDx));
+    const kneeYFromUpper = upperRise;
+    const kneeYFromLower = dy - lowerDrop;
+    const kneeY = Math.max(1, Math.min(dy - 1, (kneeYFromUpper + kneeYFromLower) / 2));
+    const upperLength = Math.hypot(kneeOffset, kneeY);
+    const lowerLength = Math.hypot(lowerDx, dy - kneeY);
+    const thigh = Math.atan2(-kneeOffset, kneeY) * 180 / Math.PI;
+    const lowerAngle = Math.atan2(-lowerDx, dy - kneeY) * 180 / Math.PI;
+    const shin = ((lowerAngle - thigh + 180) % 360 + 360) % 360 - 180;
+    return {
+      thigh,
+      shin,
+      thighScale: Math.max(0.82, Math.min(1.08, upperLength / upper)),
+      shinScale: Math.max(0.82, Math.min(1.08, lowerLength / lower)),
+      foot: -(pelvisAngle + thigh + shin),
+    };
   }
 
   function tweenLegPose(actor, targets, pelvisAngle, at, span, ease = "sine.inOut", options = {}) {
@@ -437,8 +423,12 @@
     }, at);
     for (const side of ["R", "L"]) {
       const pose = solveLegPose(side, targets[side], pelvisAngle, pelvisX, pelvisY);
-      jointTween(actor.joints[`thigh${side}`], {rotation: pose.thigh, duration: span, ease}, at);
-      jointTween(actor.joints[`shin${side}`], {rotation: pose.shin, duration: span, ease}, at);
+      jointTween(actor.joints[`thigh${side}`], {
+        rotation: pose.thigh, sy: pose.thighScale, duration: span, ease,
+      }, at);
+      jointTween(actor.joints[`shin${side}`], {
+        rotation: pose.shin, sy: pose.shinScale, duration: span, ease,
+      }, at);
       jointTween(actor.joints[`foot${side}`], {rotation: pose.foot, duration: span, ease}, at);
     }
   }
