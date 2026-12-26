@@ -385,6 +385,7 @@ class SpecTests(unittest.TestCase):
         plan = two.fallback_plan("you stay in the room")
         spec = two.scene_spec(beat("you stay in the room", 2.0, 6.5), plan, "#0d1724", "#f3c56b")
         self.assertEqual(spec["duration"], 4.5)
+        self.assertEqual(spec["actorRig"], "third-party")
         self.assertIs(spec["plan"], plan)
         self.assertEqual(spec["headline"], plan["headline"])
 
