@@ -1898,10 +1898,18 @@ def supplement_critical_visual_claims(
             if quantity["unit"] == "h" and decade_i is not None
             and quantity["index"] < decade_i
         ]
-        existing_comparison = any(
-            ("decade" in scene_text([item]) and "hour" in scene_text([item]))
-            for item in kept
-        )
+        def contains_full_time_comparison(item: dict) -> bool:
+            text = scene_text([item])
+            if "decade" not in text or "hour" not in text:
+                return False
+            # "decade + hours" alone is not proof that the short-time claim
+            # is represented. Require the actual spoken hour quantity too.
+            return any(
+                f"{claim['value']:g}" in text
+                for claim in hour_claims
+            )
+
+        existing_comparison = any(contains_full_time_comparison(item) for item in kept)
         if hour_claims and not existing_comparison:
             hour_claim = hour_claims[0]
             opening = next(
