@@ -641,6 +641,10 @@ class ExplainerFallbackTests(unittest.TestCase):
         self.assertIn("never use a generic step staircase", text)
         self.assertIn("sampled frames", text)
         self.assertIn("visual_scene", text)
+        self.assertIn("character-led action is required", text)
+        self.assertIn("animated stickman", text)
+        self.assertIn("physically interacts", text)
+        self.assertIn("keep the character visible", text)
 
     def test_scenes_are_timed_and_do_not_overlap(self):
         words = sample_words()
