@@ -345,6 +345,7 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
   platform.position.set(stackX, 0.08, -0.22);
   scene.add(platform);
   const placed = makeCube(scene, 0.34, stackX, 0.33, "#9ba6ad");
+  placed.visible = false;
   const carried = makeCube(scene, 0.34, pickupX, 0.34, "#d0c6ad");
   const spare = makeCube(scene, 0.34, pickupX - 0.38, 0.34, "#88959e");
 
@@ -433,7 +434,8 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
         : reachPose(currentRootX, secondX, secondY, time, crouch, 0.8);
       applyPose(rig, pose);
       if (returnPhase >= 0.98) {
-        spare.visible = false;
+        spare.visible = true;
+        spare.position.set(stackX, 0.67, 0.10);
         const finish = standingPose(0.08, time);
         finish.lean = -0.06;
         applyPose(rig, finish);
@@ -516,9 +518,9 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
 
       // Strumming arm makes a broad down/up stroke across the strings.
       const strumWorldX = guitarX + 0.02 + Math.abs(beat) * 0.12;
-      const strumWorldY = guitarY + 0.02 + beat * 0.52;
+      const strumWorldY = guitarY + 0.02 + beat * 0.40;
       pose.rightElbow = [guitarX - 0.13 - rootX + Math.abs(beat) * 0.05,
-        guitarY + 0.45 + beat * 0.16];
+        guitarY + 0.45 + beat * 0.12];
       pose.rightHand = [strumWorldX - rootX, strumWorldY];
 
       pose.leftKnee = [-0.22, 0.54 + Math.max(0, Math.sin(time * 4.1)) * 0.10];
