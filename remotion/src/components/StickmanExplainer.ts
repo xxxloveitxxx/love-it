@@ -331,12 +331,123 @@ function makeDelayScene(width: number, height: number, duration: number): Stickm
   };
 }
 
+function makeTimeComparisonScene(width: number, height: number, duration: number): StickmanSceneBundle {
+  const {scene, camera} = makeBaseScene(width, height);
+  const rig = makeRig(scene);
+
+  // The character physically starts the task, backs away, then returns to continue.
+  const platform = new THREE.Mesh(
+    new THREE.BoxGeometry(1.12, 0.16, 0.62),
+    new THREE.MeshStandardMaterial({color: "#46535c", roughness: 0.92}),
+  );
+  const stackX = 0.78;
+  const pickupX = 0.04;
+  platform.position.set(stackX, 0.08, -0.22);
+  scene.add(platform);
+  const placed = makeCube(scene, 0.34, stackX, 0.33, "#9ba6ad");
+  const carried = makeCube(scene, 0.34, pickupX, 0.34, "#d0c6ad");
+  const spare = makeCube(scene, 0.34, pickupX - 0.38, 0.34, "#88959e");
+
+  const reachPose = (
+    rootX: number, blockX: number, blockY: number,
+    time: number, crouch: number, effort: number,
+  ): Pose => {
+    const pose = standingPose(rootX, time);
+    pose.lean = 0.12 + crouch * 0.24 + effort * 0.08;
+    pose.headTilt = -0.08 - crouch * 0.08;
+    pose.leftKnee = [-0.30, 0.53 - crouch * 0.18];
+    pose.rightKnee = [0.27, 0.53 - crouch * 0.18];
+    pose.leftFoot = [-0.37, 0.12];
+    pose.rightFoot = [0.34, 0.12];
+    const leftHandX = blockX - 0.16;
+    const rightHandX = blockX + 0.16;
+    const handY = blockY + 0.03;
+    pose.leftHand = [leftHandX - rootX, handY];
+    pose.rightHand = [rightHandX - rootX, handY];
+    pose.leftElbow = [blockX - 0.34 - rootX, handY + 0.30 + crouch * 0.08];
+    pose.rightElbow = [blockX + 0.34 - rootX, handY + 0.30 + crouch * 0.08];
+    return pose;
+  };
+
+  return {
+    scene, camera,
+    update: (time: number) => {
+      const progress = clamp01(time / Math.max(1, duration));
+      const firstPhase = clamp01(progress / 0.28);
+      const delayPhase = clamp01((progress - 0.28) / 0.44);
+      const returnPhase = clamp01((progress - 0.72) / 0.28);
+
+      // First 20-hour attempt: carry and place the first block.
+      const firstTravel = smooth((firstPhase - 0.10) / 0.72);
+      const firstArc = Math.sin(firstTravel * Math.PI);
+      const firstX = lerp(pickupX, stackX, firstTravel);
+      const firstY = 0.34 + firstArc * 0.22;
+      carried.visible = progress < 0.28;
+      carried.position.set(firstX, firstY, 0.16);
+      if (progress >= 0.28) {
+        placed.visible = true;
+        placed.position.set(stackX, 0.33, 0.10);
+        carried.visible = false;
+      }
+
+      if (progress < 0.28) {
+        const rootX = lerp(-0.62, 0.08, firstTravel);
+        const crouch = 1 - smooth((firstPhase - 0.04) / 0.45);
+        applyPose(rig, reachPose(rootX, firstX, firstY, time, crouch, 0.7));
+        return;
+      }
+
+      // Decade of delay: he walks away from the unfinished task and slumps.
+      if (progress < 0.72) {
+        const retreat = smooth(delayPhase / 0.28);
+        const slump = smooth((delayPhase - 0.24) / 0.18);
+        const retreatX = lerp(0.08, -1.18, retreat);
+        const walk = walkingPose(retreatX, delayPhase * duration * 5.2);
+        const slumped: Pose = {
+          ...standingPose(-1.18, time),
+          y: -0.10,
+          lean: 0.92,
+          headTilt: 0.66,
+          leftElbow: [-0.42, 1.20], leftHand: [-0.30, 0.88],
+          rightElbow: [0.40, 1.18], rightHand: [0.28, 0.86],
+          leftKnee: [-0.42, 0.36], leftFoot: [-0.55, 0.12],
+          rightKnee: [0.38, 0.36], rightFoot: [0.52, 0.12],
+        };
+        applyPose(rig, mixPose(walk, slumped, slump));
+        return;
+      }
+
+      // He finally returns, picks up the next block and puts it on the stack.
+      const walkBack = smooth(returnPhase / 0.24);
+      const carry = smooth((returnPhase - 0.20) / 0.66);
+      const secondX = lerp(pickupX - 0.38, stackX, carry);
+      const secondY = lerp(0.34, 0.67, carry) + Math.sin(carry * Math.PI) * 0.20;
+      spare.visible = returnPhase < 0.98;
+      spare.position.set(secondX, secondY, 0.16);
+      const rootX = lerp(-1.18, -0.62, walkBack);
+      const carryingRootX = lerp(-0.62, 0.08, carry);
+      const currentRootX = returnPhase < 0.24 ? rootX : carryingRootX;
+      const crouch = (1 - smooth((returnPhase - 0.20) / 0.36)) * 0.8;
+      const pose = returnPhase < 0.24
+        ? walkingPose(rootX, returnPhase * duration * 5.5)
+        : reachPose(currentRootX, secondX, secondY, time, crouch, 0.8);
+      applyPose(rig, pose);
+      if (returnPhase >= 0.98) {
+        spare.visible = false;
+        const finish = standingPose(0.08, time);
+        finish.lean = -0.06;
+        applyPose(rig, finish);
+      }
+    },
+  };
+}
+
 function makeGuitarScene(width: number, height: number, duration: number): StickmanSceneBundle {
   const {scene, camera} = makeBaseScene(width, height);
   const rig = makeRig(scene);
   const guitar = new THREE.Group();
-  const guitarX = -0.24;
-  const guitarY = 1.25;
+  const guitarX = 0.35;
+  const guitarY = 1.20;
   guitar.position.set(guitarX, guitarY, -0.24);
   const wood = new THREE.MeshStandardMaterial({color: "#9b6848", roughness: 0.82});
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 16), wood);
@@ -359,7 +470,6 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
   );
   soundHole.position.set(0, 0.02, 0.13);
   guitar.add(soundHole);
-
   const stringMaterial = new THREE.LineBasicMaterial({color: "#e2ddd0"});
   const strings: any[] = [];
   for (let index = 0; index < 6; index += 1) {
@@ -388,34 +498,37 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
     scene, camera,
     update: (time: number) => {
       const progress = clamp01(time / Math.max(1, duration));
-      const strum = Math.sin(time * 8.5);
-      const fretCycle = 0.5 - 0.5 * Math.cos(progress * Math.PI * 2.2);
-      const rootX = -0.82;
+      const rootX = -0.20;
+      const beat = Math.sin(time * 8.2);
+      const chord = 0.5 - 0.5 * Math.cos(progress * Math.PI * 4.0);
+      const bodyBob = Math.sin(time * 4.1) * 0.045;
       const pose = standingPose(rootX, time);
-      pose.lean = 0.10 + Math.sin(time * 2.2) * 0.07;
-      pose.headTilt = 0.14 + Math.sin(time * 1.6) * 0.035;
+      pose.y = Math.max(0, bodyBob);
+      pose.lean = 0.16 + Math.sin(time * 2.4) * 0.08;
+      pose.headTilt = 0.14 + Math.sin(time * 4.1) * 0.09;
 
-      // Fretting hand presses changing positions along the neck instead of
-      // hovering beside it; elbow bends with the chord movement.
-      const fretHandWorldX = guitarX + 0.40 + fretCycle * 0.22;
-      const fretHandWorldY = guitarY + 0.92 + fretCycle * 0.56;
-      pose.leftElbow = [guitarX + 0.05 - rootX, guitarY + 0.74 + fretCycle * 0.26];
-      pose.leftHand = [fretHandWorldX - rootX, fretHandWorldY];
+      // Fretting arm bends and shifts along the neck for changing chords.
+      const fretWorldX = guitarX + 0.30 + chord * 0.18;
+      const fretWorldY = guitarY + 0.72 + chord * 0.48;
+      pose.leftElbow = [guitarX - 0.25 - rootX + chord * 0.05,
+        guitarY + 0.54 + chord * 0.20];
+      pose.leftHand = [fretWorldX - rootX, fretWorldY];
 
-      // Make the strumming hand travel clearly across the sound hole on every
-      // down/up stroke while the elbow follows the forearm arc.
-      const strumHandWorldX = guitarX + 0.02 + Math.abs(strum) * 0.10;
-      const strumHandWorldY = guitarY + 0.08 + strum * 0.38;
-      pose.rightElbow = [guitarX - 0.16 - rootX + Math.abs(strum) * 0.04,
-        guitarY + 0.46 + strum * 0.12];
-      pose.rightHand = [strumHandWorldX - rootX, strumHandWorldY];
+      // Strumming arm makes a broad down/up stroke across the strings.
+      const strumWorldX = guitarX + 0.02 + Math.abs(beat) * 0.12;
+      const strumWorldY = guitarY + 0.02 + beat * 0.52;
+      pose.rightElbow = [guitarX - 0.13 - rootX + Math.abs(beat) * 0.05,
+        guitarY + 0.45 + beat * 0.16];
+      pose.rightHand = [strumWorldX - rootX, strumWorldY];
 
-      pose.leftKnee = [-0.22, 0.54 + Math.max(0, Math.sin(time * 4.2)) * 0.08];
-      pose.rightKnee = [0.22, 0.54 + Math.max(0, Math.cos(time * 4.2)) * 0.08];
+      pose.leftKnee = [-0.22, 0.54 + Math.max(0, Math.sin(time * 4.1)) * 0.10];
+      pose.rightKnee = [0.22, 0.54 + Math.max(0, Math.cos(time * 4.1)) * 0.10];
+      pose.leftFoot = [-0.32, 0.12];
+      pose.rightFoot = [0.32, 0.12];
       applyPose(rig, pose);
-      guitar.rotation.z = Math.sin(time * 1.7) * 0.025;
+      guitar.rotation.z = Math.sin(time * 2.0) * 0.03;
       strings.forEach((string, index) => {
-        string.position.y = strum * 0.025 * (index % 2 ? -1 : 1);
+        string.position.y = beat * 0.025 * (index % 2 ? -1 : 1);
       });
     },
   };
@@ -426,7 +539,7 @@ function makeComplexityScene(width: number, height: number, duration: number): S
   const rig = makeRig(scene);
   const size = 0.62;
   const start = [[-0.28, 0.31], [0.34, 0.31], [-0.28, 0.93], [0.34, 0.93]];
-  const end = [[-0.45, 0.31], [0.25, 0.76], [0.95, 1.21], [1.65, 1.66]];
+  const end = [[-0.45, 0.31], [0.25, 0.76], [0.85, 1.21], [1.35, 1.66]];
   const blocks = start.map((p, index) =>
     makeCube(scene, size, p[0], p[1], index % 2 ? "#9aa5ad" : "#7f8e99"),
   );
@@ -435,9 +548,9 @@ function makeComplexityScene(width: number, height: number, duration: number): S
     {x: -1.12, y: 0.00},
     {x: -0.45, y: 0.50},
     {x: 0.25, y: 0.95},
-    {x: 0.95, y: 1.40},
-    {x: 1.65, y: 1.85},
-    {x: 1.95, y: 1.85},
+    {x: 0.85, y: 1.40},
+    {x: 1.35, y: 1.85},
+    {x: 1.50, y: 1.85},
   ];
 
   return {
@@ -567,6 +680,7 @@ export function makeStickmanScene(
   // The stickman is the explanatory subject. Contextual objects cannot override
   // the scene's action or relationship when selecting its animation.
   if (hasComplexity) return makeComplexityScene(width, height, sceneDuration);
+  if (hasDelay && hasLearning) return makeTimeComparisonScene(width, height, sceneDuration);
   if (hasDelay) return makeDelayScene(width, height, sceneDuration);
   if (hasGuitar) return makeGuitarScene(width, height, sceneDuration);
   if (isLift) return makeLiftScene(width, height, sceneDuration);
