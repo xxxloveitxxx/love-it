@@ -1844,7 +1844,7 @@ def decade_delay_supplement(words: list[dict]) -> dict | None:
 def supplement_critical_visual_claims(
     spans: list[dict], raw: list[dict], words: list[dict],
 ) -> tuple[list[dict], list[str]]:
-    """Repair missing or mistimed explanatory actions using transcript timestamps."""
+    """Repair missing/mistimed action scenes without letting supplements evict core beats."""
     if not raw or not words:
         return spans, []
 
@@ -1879,19 +1879,86 @@ def supplement_critical_visual_claims(
         end = num(item.get("end"), 0.0)
         return start > complex_start + 3.0 or end < attainable_end - 0.25
 
-    # A keyword match is not coverage: require the visual to occupy the spoken
-    # before/after interval, otherwise replace the stale model scene.
     kept = [item for item in spans if not is_mistimed_mindset(item)]
-    existing = scene_text(kept)
     candidates: list[tuple[str, dict]] = []
+    replaced_opening_starts: set[float] = set()
+    comparison_candidate = None
 
+    # Merge the initial short-time claim and its decade-delay contrast into one
+    # readable beat. This preserves a scarce scene slot for the skill example
+    # and the later complexity transformation.
     delay = decade_delay_supplement(words)
-    if delay and not any(
-        "decade" in scene_text([item]) and
-        abs(num(item.get("start")) - delay["start"]) <= 0.8
-        for item in kept
-    ):
-        candidates.append(("DECADE DELAY", delay))
+    if delay:
+        decade_i = find_word(words, "decade")
+        quantities = [
+            quantity for index in range(len(words))
+            if (quantity := quantity_at(words, index)) is not None
+        ]
+        hour_claims = [
+            quantity for quantity in quantities
+            if quantity["unit"] == "h" and decade_i is not None
+            and quantity["index"] < decade_i
+        ]
+        existing_comparison = any(
+            ("decade" in scene_text([item]) and "hour" in scene_text([item]))
+            for item in kept
+        )
+        if hour_claims and not existing_comparison:
+            hour_claim = hour_claims[0]
+            opening = next(
+                (item for item in kept
+                 if "hour" in scene_text([item])
+                 and num(item.get("start")) < delay["start"]),
+                None,
+            )
+            start = (
+                num(opening.get("start"), max(0.5, hour_claim["start"] - 0.9))
+                if opening else max(0.5, hour_claim["start"] - 0.9)
+            )
+            end = max(num(delay.get("end")), num(opening.get("end")) if opening else 0.0)
+            decade_text = spoken_phrase(words, decade_i, decade_i)
+            delay_i = next(
+                (index for index in range(decade_i + 1, min(len(words), decade_i + 10))
+                 if norm(words[index]["w"]).rstrip(".,;:!?") in {
+                     "delay", "delays", "delayed", "delaying",
+                 }),
+                None,
+            )
+            steps = [{
+                "at": round(hour_claim["start"], 2),
+                "icon": "clock",
+                "text": spoken_phrase(words, hour_claim["index"], hour_claim["unit_index"]),
+            }, {
+                "at": round(float(words[decade_i]["s"]), 2),
+                "icon": "clock",
+                "text": decade_text,
+            }]
+            if delay_i is not None:
+                steps.append({
+                    "at": round(float(words[delay_i]["s"]), 2),
+                    "icon": "clock",
+                    "text": str(words[delay_i]["w"]).strip(".,;:!?"),
+                })
+            comparison_candidate = {
+                "start": round(start, 3),
+                "end": round(end, 3),
+                "scene": {
+                    "type": "flow",
+                    "kicker": "THE TIMEFRAME",
+                    "title": f"{hour_claim['value']:g} {hour_claim['unit_label']} vs a decade",
+                    "steps": steps,
+                },
+            }
+            candidates.append(("TIME COMPARISON", comparison_candidate))
+            if opening:
+                replaced_opening_starts.add(round(num(opening.get("start")), 2))
+            # Remove the old delay-only supplement from any previous plan so
+            # the stickman does not spend a second scene repeating the same idea.
+            kept = [
+                item for item in kept
+                if not ("decade" in scene_text([item]) and "hour" not in scene_text([item]))
+                and (not opening or item is not opening)
+            ]
 
     def has_guitar_example_coverage(items: list[dict]) -> bool:
         guitar_index = find_word(words, "guitar")
@@ -1910,15 +1977,13 @@ def supplement_critical_visual_claims(
         if play_index is None:
             return False
         play_at = float(words[play_index]["s"])
-        for item in items:
-            if (num(item.get("start")) <= play_at + 0.45
-                    and num(item.get("end")) >= play_at + 0.8
-                    and "guitar" in scene_text([item])):
-                return True
-        return False
+        return any(
+            num(item.get("start")) <= play_at + 0.45
+            and num(item.get("end")) >= play_at + 0.8
+            and "guitar" in scene_text([item])
+            for item in items
+        )
 
-    # Replace a model-authored complexity metaphor when its graphic starts after
-    # the actual spoken shift or is bundled with unrelated example objects.
     mindset = None
     if complex_i is not None and attainable_i is not None:
         mindset = next(
@@ -1927,9 +1992,10 @@ def supplement_critical_visual_claims(
             None,
         )
     has_timed_mindset = any(
-        (complex_start is not None and attainable_end is not None
-         and num(item.get("start")) <= complex_start + 3.0
-         and num(item.get("end")) >= attainable_end - 0.25)
+        complex_start is not None and attainable_end is not None
+        and num(item.get("start")) <= complex_start + 3.0
+        and num(item.get("end")) >= attainable_end - 0.25
+        and "complex" in scene_text([item]) and "attainable" in scene_text([item])
         for item in kept
     )
     if mindset and not has_timed_mindset:
@@ -1942,34 +2008,25 @@ def supplement_critical_visual_claims(
     if not candidates:
         return kept, []
 
-    delay_candidate = next((item for label, item in candidates if label == "DECADE DELAY"), None)
     base_raw = []
     for item in raw:
         scene = item.get("scene") if isinstance(item.get("scene"), dict) else item
         title = (str(scene.get("title", "")) + " " + str(scene.get("kicker", ""))).lower()
-        if "complex" in title and "attainable" in title and not has_timed_mindset:
+        item_text = scene_text([item])
+        item_start = round(num(item.get("start")), 2)
+        # The new combined scene replaces the original opening-hour scene and
+        # any separate decade-only model scene.
+        if comparison_candidate and (
+            ("decade" in item_text)
+            or ("hour" in item_text and item_start < comparison_candidate["end"])
+        ):
             continue
-        if delay_candidate and "decade" in scene_text([item]):
+        if "complex" in title and "attainable" in title and not has_timed_mindset:
             continue
         base_raw.append(dict(item))
 
-    # Give the opening claim its own readable span before the decade-of-delay action.
-    if delay_candidate:
-        for item in base_raw:
-            scene = item.get("scene") if isinstance(item.get("scene"), dict) else item
-            visual = scene.get("visual_scene") or {}
-            object_text = " ".join(str(obj.get("label", "")) for obj in visual.get("objects", [])
-                                   if isinstance(obj, dict)).lower()
-            title = str(scene.get("title", "")).lower()
-            if "20 hours" in (title + " " + object_text):
-                item["end"] = min(
-                    num(item.get("end"), delay_candidate["start"]),
-                    round(delay_candidate["start"] - 0.4, 3),
-                )
-
     split_raw, _ = split_independent_action_spans(base_raw, words)
     combined = sanitize([*split_raw, *(item for _, item in candidates)], words)
-    # Keep the original valid scenes if a supplement set cannot improve coverage.
     if not combined:
         return spans, []
 
@@ -1978,17 +2035,16 @@ def supplement_critical_visual_claims(
         candidate_start = num(candidate.get("start"))
         candidate_end = num(candidate.get("end"))
         if any(
-            abs(num(item.get("start")) - candidate_start) <= 0.9
+            abs(num(item.get("start")) - candidate_start) <= 1.0
             and abs(num(item.get("end")) - candidate_end) <= 1.0
             for item in combined
         ):
             accepted.append(label)
 
     for label in accepted:
-        print(f"explain: added transcript-timed {label} action scene",
+        print(f"explain: added transcript-timed {label} scene",
               file=sys.stderr)
     return combined, accepted
-
 
 def main() -> None:
     if len(sys.argv) < 3:
