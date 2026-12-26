@@ -316,6 +316,7 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("tweenLegPose(actor, STANCE_FEET, pelvisAngle", motion)
         self.assertIn("const pelvisX = sign * 12 * strength;", motion)
         self.assertIn("const pelvisY = 3 * strength;", motion)
+        self.assertIn("Math.abs(pelvisX) > 2 ? Math.sign(pelvisX) : 0", self.html)
         self.assertIn("pelvisX, pelvisY,", motion)
         self.assertNotIn("actor.g", motion)
 
