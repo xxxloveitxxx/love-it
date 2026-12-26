@@ -432,6 +432,28 @@ jobs:
             --out "$PWD/short-remotion.mp4" \
             --concurrency=2
 
+      # ReelMimic-inspired review gate: expose every timeline segment as
+      # three timestamped frames so shots can be checked independently.
+      - name: Build shot-by-shot visual audit
+        if: env.RENDERER != 'ffmpeg'
+        run: |
+          set -euo pipefail
+          python3 scripts/shot_audit.py \
+            --video short-remotion.mp4 \
+            --timeline timeline.json \
+            --outdir shot-audit
+
+      - name: Upload shot review evidence
+        if: always() && env.RENDERER != 'ffmpeg'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shot-review-evidence
+          path: |
+            shot-audit/shot-audit.jpg
+            shot-audit/shot-audit.json
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Upload Remotion short
         if: env.RENDERER != 'ffmpeg'
         uses: actions/upload-artifact@v4
