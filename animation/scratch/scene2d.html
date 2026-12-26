@@ -907,10 +907,10 @@
         });
         jointSet(actor.joints.torso, direction * 2.0 + swing * 0.8);
         // Counter-swing stays inside each arm's own half of the silhouette.
-        jointSet(actor.joints.armR, -18 - swing * 10);
-        jointSet(actor.joints.armL, 18 - swing * 10);
-        jointSet(actor.joints.foreR, 12 + swing * 3);
-        jointSet(actor.joints.foreL, -12 - swing * 3);
+        jointSet(actor.joints.armR, -18 - swing * 14);
+        jointSet(actor.joints.armL, 18 - swing * 14);
+        jointSet(actor.joints.foreR, 12 + swing * 4);
+        jointSet(actor.joints.foreL, -12 - swing * 4);
       };
       tl.to(driver, {progress: 1, duration, ease: "none", onUpdate: updateGait}, at);
       tl.to({}, {duration}, at);
