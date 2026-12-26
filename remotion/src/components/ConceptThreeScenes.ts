@@ -973,7 +973,7 @@ function makeVisualBlueprintScene(
       new THREE.MeshBasicMaterial({color: "#000000", transparent: true, opacity: 0.28, depthWrite: false}),
     );
     shadow.rotation.x = -Math.PI / 2;
-    shadow.position.set(x, 0.012, z);
+    shadow.position.set(x, -0.205, z);
     scene.add(shadow);
 
     const group = makeBlueprintAsset(String(data.kind || "box"), data.parts || []);
@@ -984,7 +984,7 @@ function makeVisualBlueprintScene(
     const targetSize = portrait ? (objectCount <= 2 ? 2.65 : 2.2) : 3.0;
     const objectScale = targetSize / largest;
     group.scale.setScalar(objectScale);
-    group.position.set(x, -bounds.min.y * objectScale + 0.08, z);
+    group.position.set(x, -bounds.min.y * objectScale - 0.17, z);
     group.scale.multiplyScalar(0.01);
     scene.add(group);
     const materials: any[] = [];
