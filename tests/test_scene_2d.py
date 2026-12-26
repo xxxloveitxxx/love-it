@@ -259,13 +259,13 @@ class TemplateContractTests(unittest.TestCase):
 
     def test_articulated_parts_use_local_socket_pivots(self):
         self.assertIn('node.setAttribute("transform", `translate(${x} ${y}) rotate(${rotation} 0 0)`);', self.html)
-        self.assertIn("const jointTargets = new WeakMap();", self.html)
+        self.assertIn("proxyVars.onUpdate = () => {", self.html)
         self.assertIn("node.__jointState = state;", self.html)
         self.assertIn("function solveArmPose(side, requestedX, requestedY)", self.html)
         self.assertIn("const maxReach = upper + lower - 8;", self.html)
         self.assertIn("const along = (upper * upper - lower * lower + distance * distance) / (2 * distance);", self.html)
         self.assertIn("jointTween(actor.joints[", self.html)
-        self.assertIn('transform: `translate(${target.x} ${target.y}) rotate(${target.rotation} 0 0)`', self.html)
+        self.assertIn('`translate(${state.x} ${state.y}) rotate(${state.rotation} 0 0)`', self.html)
         self.assertNotIn("options.onUpdate = ", self.html)
         self.assertIn("function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0, kneeDirection = 0)", self.html)
         self.assertIn("function tweenLegPose(actor, targets, pelvisAngle, at, span", self.html)
