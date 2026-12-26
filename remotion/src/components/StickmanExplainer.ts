@@ -81,8 +81,8 @@ function applyPose(rig: any, pose: Pose) {
   const root = pose.x;
   const baseY = pose.y;
   const hipCenter = point(root, baseY + 0.98);
-  const shoulderCenter = point(root + pose.lean * 0.19, baseY + 2.06);
-  const headCenter = point(root + pose.lean * 0.36, baseY + 2.68);
+  const shoulderCenter = point(root + pose.lean * 0.34, baseY + 2.06);
+  const headCenter = point(root + pose.lean * 0.52, baseY + 2.68);
   const leftShoulder = point(shoulderCenter.x - 0.19, shoulderCenter.y);
   const rightShoulder = point(shoulderCenter.x + 0.19, shoulderCenter.y);
   const leftHip = point(root - 0.105, baseY + 0.98);
@@ -282,25 +282,50 @@ function makeDelayScene(width: number, height: number, duration: number): Stickm
     scene, camera,
     update: (time: number) => {
       const progress = clamp01(time / Math.max(1, duration));
+      const approachT = smooth(progress / 0.22);
+      const retreatT = smooth((progress - 0.22) / 0.40);
+      const recoveryT = smooth((progress - 0.62) / 0.15);
+      const actionT = smooth((progress - 0.77) / 0.23);
+
+      // First he starts toward the goal, then stalls and folds back, before
+      // finally straightening and committing to a forward walk.
+      const approaching = walkingPose(lerp(-1.52, -0.66, approachT), time * 1.25);
+      approaching.lean = 0.46;
+      approaching.headTilt = -0.10;
+
       const slumped: Pose = {
-        ...standingPose(-1.12, time),
-        lean: 0.30, headTilt: 0.42,
-        leftElbow: [-0.42, 1.18], leftHand: [-0.34, 0.88],
-        rightElbow: [0.38, 1.16], rightHand: [0.30, 0.86],
-        leftKnee: [-0.34, 0.46], leftFoot: [-0.48, 0.12],
-        rightKnee: [0.40, 0.46], rightFoot: [0.52, 0.12],
+        ...standingPose(lerp(-0.66, -1.18, retreatT), time),
+        y: -0.16,
+        lean: 1.05,
+        headTilt: 0.72,
+        leftElbow: [-0.46, 1.18],
+        leftHand: [-0.27, 0.84],
+        rightElbow: [0.42, 1.15],
+        rightHand: [0.24, 0.82],
+        leftKnee: [-0.42, 0.34],
+        leftFoot: [-0.55, 0.12],
+        rightKnee: [0.40, 0.34],
+        rightFoot: [0.53, 0.12],
       };
-      const standing = standingPose(-1.12, time);
-      const walking = walkingPose(
-        lerp(-1.12, 1.25, smooth((progress - 0.70) / 0.30)),
-        Math.max(0, progress - 0.70) * duration * 3.8,
-      );
-      let pose = mixPose(slumped, standing, smooth((progress - 0.43) / 0.25));
-      if (progress > 0.70) {
-        pose = mixPose(standing, walking, smooth((progress - 0.70) / 0.30));
+
+      const recovered = standingPose(-1.18, time);
+      recovered.lean = -0.08;
+      recovered.headTilt = -0.06;
+
+      const committed = walkingPose(1.35, Math.max(0, progress - 0.77) * duration * 5.4);
+      committed.lean = 0.30;
+      committed.headTilt = -0.08;
+
+      let pose: Pose;
+      if (progress < 0.22) {
+        pose = approaching;
+      } else if (progress < 0.62) {
+        pose = mixPose(approaching, slumped, retreatT);
+      } else if (progress < 0.77) {
+        pose = mixPose(slumped, recovered, recoveryT);
+      } else {
+        pose = mixPose(recovered, committed, actionT);
       }
-      // The change is in the character: head lifts, spine straightens, then the
-      // legs carry the body forward. No decorative clock or idle object is used.
       applyPose(rig, pose);
     },
   };
@@ -335,7 +360,6 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
   soundHole.position.set(0, 0.02, 0.13);
   guitar.add(soundHole);
 
-  // Strings run from the bridge across the sound hole and along the neck.
   const stringMaterial = new THREE.LineBasicMaterial({color: "#e2ddd0"});
   const strings: any[] = [];
   for (let index = 0; index < 6; index += 1) {
@@ -364,28 +388,34 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
     scene, camera,
     update: (time: number) => {
       const progress = clamp01(time / Math.max(1, duration));
-      const strum = Math.sin(time * 11.5);
-      const fretTravel = smooth(progress);
+      const strum = Math.sin(time * 8.5);
+      const fretCycle = 0.5 - 0.5 * Math.cos(progress * Math.PI * 2.2);
       const rootX = -0.82;
       const pose = standingPose(rootX, time);
-      pose.lean = 0.06 + Math.sin(time * 2.2) * 0.045;
-      pose.headTilt = 0.12;
-      // Fretting hand remains on the neck and travels to a new chord position.
-      const fretHandWorldX = guitarX + 0.42 + fretTravel * 0.12;
-      const fretHandWorldY = guitarY + 0.94 + fretTravel * 0.48;
-      pose.leftElbow = [guitarX + 0.03 - rootX, guitarY + 0.82];
+      pose.lean = 0.10 + Math.sin(time * 2.2) * 0.07;
+      pose.headTilt = 0.14 + Math.sin(time * 1.6) * 0.035;
+
+      // Fretting hand presses changing positions along the neck instead of
+      // hovering beside it; elbow bends with the chord movement.
+      const fretHandWorldX = guitarX + 0.40 + fretCycle * 0.22;
+      const fretHandWorldY = guitarY + 0.92 + fretCycle * 0.56;
+      pose.leftElbow = [guitarX + 0.05 - rootX, guitarY + 0.74 + fretCycle * 0.26];
       pose.leftHand = [fretHandWorldX - rootX, fretHandWorldY];
-      // Strumming hand crosses the strings in repeated down/up strokes.
-      const strumHandWorldX = guitarX + 0.02;
-      const strumHandWorldY = guitarY + 0.08 + strum * 0.20;
-      pose.rightElbow = [guitarX - 0.18 - rootX, guitarY + 0.48];
+
+      // Make the strumming hand travel clearly across the sound hole on every
+      // down/up stroke while the elbow follows the forearm arc.
+      const strumHandWorldX = guitarX + 0.02 + Math.abs(strum) * 0.10;
+      const strumHandWorldY = guitarY + 0.08 + strum * 0.38;
+      pose.rightElbow = [guitarX - 0.16 - rootX + Math.abs(strum) * 0.04,
+        guitarY + 0.46 + strum * 0.12];
       pose.rightHand = [strumHandWorldX - rootX, strumHandWorldY];
-      pose.leftKnee = [-0.22, 0.54 + Math.max(0, Math.sin(time * 4.2)) * 0.06];
-      pose.rightKnee = [0.22, 0.54 + Math.max(0, Math.cos(time * 4.2)) * 0.06];
+
+      pose.leftKnee = [-0.22, 0.54 + Math.max(0, Math.sin(time * 4.2)) * 0.08];
+      pose.rightKnee = [0.22, 0.54 + Math.max(0, Math.cos(time * 4.2)) * 0.08];
       applyPose(rig, pose);
-      guitar.rotation.z = Math.sin(time * 1.7) * 0.018;
+      guitar.rotation.z = Math.sin(time * 1.7) * 0.025;
       strings.forEach((string, index) => {
-        string.position.y = Math.sin(time * 18 + index) * 0.006;
+        string.position.y = strum * 0.025 * (index % 2 ? -1 : 1);
       });
     },
   };
