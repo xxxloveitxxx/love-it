@@ -217,11 +217,13 @@ class TemplateContractTests(unittest.TestCase):
     def test_walk_bends_knees_and_pairs_arms_with_the_other_leg(self):
         walk = self.html.split("walk(actor, step, at, span) {", 1)[1].split("point(actor", 1)[0]
         self.assertIn("tweenLegPose(actor, key.feet, key.pelvis", walk)
-        self.assertIn("feet: {R: {x: 22 + direction * 9, y: 201}, L: REST.L}", walk)
-        self.assertIn("feet: {R: REST.R, L: {x: -22 + direction * 9, y: 201}}", walk)
-        self.assertIn("pelvisX: -direction * 5", walk)
-        self.assertIn("pelvisX: direction * 5", walk)
-        self.assertIn("kneeDirection: direction", walk)
+        self.assertIn("feet: {R: {x: 30, y: 201}, L: REST.L}", walk)
+        self.assertIn("feet: {R: REST.R, L: {x: -30, y: 201}}", walk)
+        self.assertIn("pelvisX: -5", walk)
+        self.assertIn("pelvisX: 5", walk)
+        self.assertNotIn("kneeDirection", walk)
+        self.assertIn("armR: -direction * 24", walk)
+        self.assertIn("armL: direction * 24", walk)
         self.assertIn("jointTween(actor.joints.armR", walk)
         self.assertIn("jointTween(actor.joints.armL", walk)
         self.assertNotIn("const THIGH = 24", walk)
