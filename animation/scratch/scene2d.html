@@ -184,26 +184,35 @@
     const leg = (x, mirror) => {
       const wrap = el("g", {transform: `translate(${x},0)`});
       const root = el("g", {transform: "rotate(0 0 0)"});
-      root.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 106, stroke: "#23384b", "stroke-width": 29, "stroke-linecap": "round"}));
-      root.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 106, stroke: "#7f91a1", "stroke-width": 20, "stroke-linecap": "round"}));
-      const shinWrap = el("g", {transform: "translate(0,106)"});
+
+      // Scale only the thigh drawing. Its child knee pivot remains unscaled.
+      const thighBone = el("g", {transform: "scale(1 1)"});
+      thighBone.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 106, stroke: "#23384b", "stroke-width": 29, "stroke-linecap": "round"}));
+      thighBone.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 106, stroke: "#7f91a1", "stroke-width": 20, "stroke-linecap": "round"}));
+
+      // The knee pivot carries the shin but never inherits thigh compression.
+      const kneeWrap = el("g");
       const joint = el("g", {transform: "rotate(0 0 0)"});
-      joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 100, stroke: "#23384b", "stroke-width": 27, "stroke-linecap": "round"}));
-      joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 100, stroke: "#7f91a1", "stroke-width": 18, "stroke-linecap": "round"}));
-      const footWrap = el("g", {transform: "translate(0,100)"});
+      const shinBone = el("g", {transform: "scale(1 1)"});
+      shinBone.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 100, stroke: "#23384b", "stroke-width": 27, "stroke-linecap": "round"}));
+      shinBone.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 100, stroke: "#7f91a1", "stroke-width": 18, "stroke-linecap": "round"}));
+      const footWrap = el("g");
       const foot = el("g", {transform: "rotate(0 0 0)"});
       const shoePath = mirror > 0
         ? "M -9 -3 Q -13 8 -2 12 L 28 12 Q 40 10 32 2 L 13 -7 L 6 -2 Z"
         : "M 9 -3 Q 13 8 2 12 L -28 12 Q -40 10 -32 2 L -13 -7 L -6 -2 Z";
       foot.appendChild(el("path", {d: shoePath, fill: "#23384b", stroke: INK, "stroke-width": 5, "stroke-linejoin": "round"}));
       foot.appendChild(el("path", {d: mirror > 0 ? "M -2 8 L 28 8" : "M 2 8 L -28 8", fill: "none", stroke: ACCENT, "stroke-width": 3, "stroke-linecap": "round"}));
+
       footWrap.appendChild(foot);
+      joint.appendChild(shinBone);
       joint.appendChild(footWrap);
-      shinWrap.appendChild(joint);
-      root.appendChild(shinWrap);
+      kneeWrap.appendChild(joint);
+      root.appendChild(thighBone);
+      root.appendChild(kneeWrap);
       wrap.appendChild(root);
       sway.appendChild(wrap);
-      return {root, joint, foot};
+      return {root, joint, foot, thighBone, kneeWrap, shinBone, footWrap};
     };
     const legR = leg(22, 1);
     const legL = leg(-22, -1);
@@ -214,7 +223,11 @@
       sway, torso, head,
       armR: armR.root, foreR: armR.joint, armL: armL.root, foreL: armL.joint,
       thighR: legR.root, shinR: legR.joint, footR: legR.foot,
+      thighBoneR: legR.thighBone, kneeWrapR: legR.kneeWrap,
+      shinBoneR: legR.shinBone, footWrapR: legR.footWrap,
       thighL: legL.root, shinL: legL.joint, footL: legL.foot,
+      thighBoneL: legL.thighBone, kneeWrapL: legL.kneeWrap,
+      shinBoneL: legL.shinBone, footWrapL: legL.footWrap,
     };
     const actor = {id: cfg.id || "you", g, scaler, sway, joints, x: px(cfg.x), scale, face: cfg.flip ? -1 : 1};
     gsap.set(g, {x: actor.x, y: GROUND});
@@ -228,7 +241,11 @@
     for (const side of ["R", "L"]) {
       const pose = solveLegPose(side, STANCE_FEET[side], 0);
       jointSet(joints[`thigh${side}`], pose.thigh);
+      jointSet(joints[`thighBone${side}`], 0, 0, 0, pose.thighScale);
+      jointSet(joints[`kneeWrap${side}`], 0, 0, pose.thighLength);
       jointSet(joints[`shin${side}`], pose.shin);
+      jointSet(joints[`shinBone${side}`], 0, 0, 0, pose.shinScale);
+      jointSet(joints[`footWrap${side}`], 0, 0, pose.shinLength);
       jointSet(joints[`foot${side}`], pose.foot);
     }
     state.actors.push(actor);
@@ -418,6 +435,8 @@
       shin,
       thighScale: Math.max(0.82, Math.min(1.08, upperLength / upper)),
       shinScale: Math.max(0.82, Math.min(1.08, lowerLength / lower)),
+      thighLength: upperLength,
+      shinLength: lowerLength,
       foot: -(pelvisAngle + thigh + shin),
     };
   }
@@ -431,10 +450,22 @@
     for (const side of ["R", "L"]) {
       const pose = solveLegPose(side, targets[side], pelvisAngle, pelvisX, pelvisY);
       jointTween(actor.joints[`thigh${side}`], {
-        rotation: pose.thigh, sy: pose.thighScale, duration: span, ease,
+        rotation: pose.thigh, duration: span, ease,
+      }, at);
+      jointTween(actor.joints[`thighBone${side}`], {
+        sy: pose.thighScale, duration: span, ease,
+      }, at);
+      jointTween(actor.joints[`kneeWrap${side}`], {
+        x: 0, y: pose.thighLength, duration: span, ease,
       }, at);
       jointTween(actor.joints[`shin${side}`], {
-        rotation: pose.shin, sy: pose.shinScale, duration: span, ease,
+        rotation: pose.shin, duration: span, ease,
+      }, at);
+      jointTween(actor.joints[`shinBone${side}`], {
+        sy: pose.shinScale, duration: span, ease,
+      }, at);
+      jointTween(actor.joints[`footWrap${side}`], {
+        x: 0, y: pose.shinLength, duration: span, ease,
       }, at);
       jointTween(actor.joints[`foot${side}`], {rotation: pose.foot, duration: span, ease}, at);
     }
