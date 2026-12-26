@@ -432,6 +432,9 @@ export function makeStickmanScene(
   const text = [
     sceneData.title || "", sceneData.kicker || "", sceneData.semantic_type || "",
     ...objects.map((item: any) => String(item.kind || "") + " " + String(item.label || "")),
+    ...(Array.isArray(sceneData.steps) ? sceneData.steps.map((item: any) => item.text || "") : []),
+    ...(Array.isArray(sceneData.nodes) ? sceneData.nodes.map((item: any) => item.text || "") : []),
+    ...(Array.isArray(sceneData.items) ? sceneData.items.map((item: any) => item.text || "") : []),
     ...evidence,
   ].join(" ").toLowerCase();
   const tokens = new Set(text.match(/[a-z0-9]+/g) || []);
@@ -454,5 +457,6 @@ export function makeStickmanScene(
   if (hasGuitar) return makeGuitarScene(width, height, sceneDuration);
   if (isLift) return makeLiftScene(width, height, sceneDuration);
   if (isWalk) return makeDelayScene(width, height, sceneDuration);
+  if (hasLearning) return makePracticeScene(width, height, sceneDuration);
   return makePracticeScene(width, height, sceneDuration);
 }
