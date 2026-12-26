@@ -393,9 +393,11 @@
     const dy = targetY;
     const upper = 106, lower = 100;
     // In this front-facing rig, unconstrained circle-intersection IK sends
-    // the lifted knee far sideways. Keep a modest outward knee offset and
-    // let the two cartoon bones compress slightly during the swing.
-    const kneeOffset = side === "R" ? 10 : -10;
+    // the lifted knee far sideways. Keep each knee on its own side, but let
+    // the load shift carry it with the pelvis instead of cancelling that motion.
+    const baseKneeOffset = side === "R" ? 10 : -10;
+    const loadKneeShift = Math.max(-6, Math.min(6, pelvisX * 0.55));
+    const kneeOffset = baseKneeOffset + loadKneeShift;
     const upperRise = Math.sqrt(Math.max(1, upper * upper - kneeOffset * kneeOffset));
     const lowerDx = dx - kneeOffset;
     const safeLowerDx = Math.max(-lower + 1, Math.min(lower - 1, lowerDx));
