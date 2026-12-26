@@ -217,8 +217,8 @@ class TemplateContractTests(unittest.TestCase):
     def test_walk_bends_knees_and_pairs_arms_with_the_other_leg(self):
         walk = self.html.split("walk(actor, step, at, span) {", 1)[1].split("point(actor", 1)[0]
         self.assertIn("tweenLegPose(actor, key.feet, key.pelvis", walk)
-        self.assertIn("feet: {R: {x: 30, y: 197}, L: REST.L}", walk)
-        self.assertIn("feet: {R: REST.R, L: {x: -30, y: 197}}", walk)
+        self.assertIn("feet: {R: {x: 30, y: 185}, L: REST.L}", walk)
+        self.assertIn("feet: {R: REST.R, L: {x: -30, y: 185}}", walk)
         self.assertIn("pelvisX: -5", walk)
         self.assertIn("pelvisX: 5", walk)
         self.assertNotIn("kneeDirection", walk)
@@ -351,8 +351,9 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0)", self.html)
         self.assertIn("sway.appendChild(wrap);", self.html)
         self.assertNotIn("hip.appendChild(wrap);", self.html)
-        self.assertIn('const STANCE_FEET = {\n    R: {x: 22, y: 205},\n    L: {x: -22, y: 205},', self.html)
-        self.assertIn('const hip = el("g", {transform: "translate(0,-218)"});', self.html)
+        self.assertIn("R: {x: 22, y: 193}", self.html)
+        self.assertIn("L: {x: -22, y: 193}", self.html)
+        self.assertIn('const hip = el("g", {transform: "translate(0,-206)"});', self.html)
 
     def test_template_never_injects_plan_text_as_markup(self):
         self.assertNotIn("innerHTML", self.html)
@@ -468,6 +469,12 @@ const {chromium} = require(process.argv[1]);
       const p = point.matrixTransform(node.getCTM());
       return {x: p.x, y: p.y};
     };
+    const kneeFor = (node) => {
+      const point = svg.createSVGPoint();
+      point.x = 0; point.y = 106;
+      const p = point.matrixTransform(node.getCTM());
+      return {x: p.x, y: p.y};
+    };
     const handClearance = (actor, side) => {
       const circle = actor.joints.head.querySelector("circle");
       const path = actor.joints["fore" + side].querySelector("path");
@@ -507,6 +514,8 @@ const {chromium} = require(process.argv[1]);
         lowerL: vectorFor(actor.joints.foreL),
         rightFoot: originFor(actor.joints.footR),
         leftFoot: originFor(actor.joints.footL),
+        kneeR: kneeFor(actor.joints.thighR),
+        kneeL: kneeFor(actor.joints.thighL),
         handClearanceR: handClearance(actor, "R"),
         handClearanceL: handClearance(actor, "L"),
       };
@@ -548,6 +557,11 @@ const {chromium} = require(process.argv[1]);
                         abs(held[f"shinScale{side}"] - moving[f"shinScale{side}"]),
                     ),
                     0.005,
+                )
+                self.assertGreater(
+                    abs(held[f"knee{side}"]["x"] - moving[f"knee{side}"]["x"]),
+                    5.0,
+                    "the knee must move with the pelvis while the shoe stays planted",
                 )
                 upper = held[f"upper{side}"]
                 lower = held[f"lower{side}"]
