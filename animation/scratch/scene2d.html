@@ -1074,18 +1074,17 @@
     jump(actor, step, at, span) {
       if (actor.rig === "third-party") {
         const engine = window.StickFigureEngine;
-        const height = clamp(num(step.height, 112), 70, 150);
+        const height = clamp(num(step.height, 128), 100, 165);
         const groundY = GROUND;
-        const direction = 1;
         actor.dynamicMotion = true;
         actor.profileMode = true;
 
-        const raisedR = solveArmPose("R", 10, -252, true);
-        const raisedL = solveArmPose("L", -10, -252, true);
-        armTo(actor, "R", raisedR.shoulder, raisedR.elbow, at + span * 0.12, span * 0.26, "power2.out");
-        armTo(actor, "L", raisedL.shoulder, raisedL.elbow, at + span * 0.12, span * 0.26, "power2.out");
-        armTo(actor, "R", 7, -16, at + span * 0.76, span * 0.16, "sine.out");
-        armTo(actor, "L", -9, -12, at + span * 0.76, span * 0.16, "sine.out");
+        // Drive the upper arms up and the forearms inward. Solving this as an
+        // arbitrary hand target was folding the hands onto the crown of the head.
+        armTo(actor, "R", -148, -48, at + span * 0.10, span * 0.26, "power2.out");
+        armTo(actor, "L", 148, 48, at + span * 0.10, span * 0.26, "power2.out");
+        armTo(actor, "R", 7, -16, at + span * 0.78, span * 0.12, "sine.out");
+        armTo(actor, "L", -9, -12, at + span * 0.78, span * 0.12, "sine.out");
 
         const driver = {progress: 0};
         const smooth = (t) => {
@@ -1093,64 +1092,85 @@
           return t * t * (3 - 2 * t);
         };
         const neutral = engine.restPose();
+        const lerp = (a, b, t) => a + (b - a) * t;
+        const neutralLegs = {
+          thighL: neutral.rotations["thigh.L"],
+          thighR: neutral.rotations["thigh.R"],
+          shinL: neutral.rotations["shin.L"],
+          shinR: neutral.rotations["shin.R"],
+          footL: neutral.rotations["foot.L"],
+          footR: neutral.rotations["foot.R"],
+        };
+        // A loaded crouch keeps the feet low. In flight, both femurs rotate
+        // forward/up and both shins fold back toward the pelvis, so the knees
+        // rise together instead of one leg reading as a straight trailing leg.
+        const crouchLegs = {
+          thighL: -26, thighR: -23,
+          shinL: 76, shinR: 72,
+          footL: -23, footR: -24,
+        };
+        const tuckedLegs = {
+          thighL: -140, thighR: -136,
+          shinL: 126, shinR: 122,
+          footL: 7, footR: 7,
+        };
+        const blendLegs = (from, to, t) => ({
+          thighL: lerp(from.thighL, to.thighL, t),
+          thighR: lerp(from.thighR, to.thighR, t),
+          shinL: lerp(from.shinL, to.shinL, t),
+          shinR: lerp(from.shinR, to.shinR, t),
+          footL: lerp(from.footL, to.footL, t),
+          footR: lerp(from.footR, to.footR, t),
+        });
         const poseForJump = (p) => {
           let rootY = groundY;
-          let crouch = 0;
-          let flight = 0;
-          let landing = 0;
+          let legs = neutralLegs;
           let spine = 2;
-          if (p < 0.18) {
-            crouch = smooth(p / 0.18);
-            rootY = groundY + 8 * crouch;
-            spine = 2 - 4 * crouch;
-          } else if (p < 0.44) {
-            const q = (p - 0.18) / 0.26;
-            const lift = 1 - Math.pow(1 - q, 2);
-            rootY = groundY + 8 - (height + 8) * lift;
-            flight = smooth(q);
+
+          if (p < 0.15) {
+            const q = smooth(p / 0.15);
+            rootY = groundY + 8 * q;
+            legs = blendLegs(neutralLegs, crouchLegs, q);
+            spine = 2 - 4 * q;
+          } else if (p < 0.38) {
+            const q = smooth((p - 0.15) / 0.23);
+            rootY = groundY + 8 - (height + 8) * q;
+            legs = blendLegs(crouchLegs, tuckedLegs, q);
             spine = -2 + 5 * q;
-          } else if (p < 0.58) {
+          } else if (p < 0.65) {
             rootY = groundY - height;
-            flight = 1;
+            legs = tuckedLegs;
             spine = 3;
-          } else if (p < 0.82) {
-            const q = (p - 0.58) / 0.24;
-            const drop = q * q;
-            rootY = groundY - height + height * drop;
-            flight = 1 - smooth(q);
+          } else if (p < 0.87) {
+            const q = smooth((p - 0.65) / 0.22);
+            rootY = groundY - height + height * q;
+            legs = blendLegs(tuckedLegs, neutralLegs, q);
             spine = 3 - 5 * q;
-          } else if (p < 0.91) {
-            const q = (p - 0.82) / 0.09;
-            landing = Math.sin(Math.PI * q);
-            rootY = groundY + 4 * landing;
-            spine = -2 * landing;
+          } else if (p < 0.95) {
+            const q = (p - 0.87) / 0.08;
+            const compression = Math.sin(Math.PI * q);
+            rootY = groundY + 5 * compression;
+            legs = blendLegs(neutralLegs, crouchLegs, compression);
+            spine = -2 * compression;
           } else {
-            const q = smooth((p - 0.91) / 0.09);
+            const q = smooth((p - 0.95) / 0.05);
             rootY = groundY;
-            spine = 2 * (1 - q);
+            legs = blendLegs(crouchLegs, neutralLegs, q);
+            spine = 2 * q;
           }
 
-          const crouchAmount = crouch * 0.58 + landing * 0.45;
-          const fold = flight * 1.0;
-          const thighL = -7 - 27 * fold - 12 * crouchAmount;
-          const thighR = -9 - 24 * fold - 10 * crouchAmount;
-          const shinL = 8 + 52 * fold + 29 * crouchAmount;
-          const shinR = 10 + 47 * fold + 27 * crouchAmount;
-          const footL = -(thighL + shinL) * 0.72;
-          const footR = -(thighR + shinR) * 0.72;
-          const rotations = {
-            ...neutral.rotations,
-            spine,
-            "thigh.L": thighL,
-            "thigh.R": thighR,
-            "shin.L": shinL,
-            "shin.R": shinR,
-            "foot.L": footL,
-            "foot.R": footR,
-          };
           return {
             root: {x: 0, y: 0, rot: 0},
-            rotations,
+            rotations: {
+              ...neutral.rotations,
+              spine,
+              "thigh.L": legs.thighL,
+              "thigh.R": legs.thighR,
+              "shin.L": legs.shinL,
+              "shin.R": legs.shinR,
+              "foot.L": legs.footL,
+              "foot.R": legs.footR,
+            },
             worldY: rootY,
           };
         };
@@ -1159,8 +1179,7 @@
           duration: span * 0.96,
           ease: "none",
           onUpdate: () => {
-            const p = clamp(driver.progress, 0, 1);
-            const pose = poseForJump(p);
+            const pose = poseForJump(clamp(driver.progress, 0, 1));
             gsap.set(actor.g, {y: pose.worldY});
             actor.y = pose.worldY;
             applyThirdPartyPose(actor, pose, {arms: false});
@@ -1198,7 +1217,6 @@
         if (p < 0.18) {
           const q = smooth(p / 0.18);
           rootY = groundY + 7 * q;
-          // Keep both soles fixed during the loading crouch.
           footLocalY = 206 + (stanceY - rootY) / actor.scale;
           kneeBias = 44;
           pelvisY = 2 + q * 2;
