@@ -162,8 +162,8 @@
     // does not force a front-facing skeleton to cross its legs.
     const profileMode = Boolean(actor.profileMode);
     const bonesByName = actor.renderer.skeleton.byName;
-    bonesByName.get("thigh.L").offset = profileMode ? [-8, 0] : [-22, 0];
-    bonesByName.get("thigh.R").offset = profileMode ? [8, 0] : [22, 0];
+    bonesByName.get("thigh.L").offset = profileMode ? [-12, 0] : [-22, 0];
+    bonesByName.get("thigh.R").offset = profileMode ? [12, 0] : [22, 0];
     // Bone offsets are measured from the parent bone start, not its end.
     // Advance by the full chest length (44px) so both arms attach at the
     // shoulder line instead of emerging halfway down the torso.
@@ -1093,8 +1093,8 @@
 
         // Drive the upper arms up and the forearms inward. Solving this as an
         // arbitrary hand target was folding the hands onto the crown of the head.
-        armTo(actor, "R", -145, -25, at + span * 0.10, span * 0.26, "power2.out");
-        armTo(actor, "L", 145, 25, at + span * 0.10, span * 0.26, "power2.out");
+        armTo(actor, "R", -145, -40, at + span * 0.10, span * 0.26, "power2.out");
+        armTo(actor, "L", 145, 40, at + span * 0.10, span * 0.26, "power2.out");
         armTo(actor, "R", 7, -16, at + span * 0.78, span * 0.12, "sine.out");
         armTo(actor, "L", -9, -12, at + span * 0.78, span * 0.12, "sine.out");
 
@@ -1122,8 +1122,8 @@
           footL: 0, footR: 0,
         };
         const tuckedLegs = {
-          thighL: -140, thighR: -140,
-          shinL: -100, shinR: -100,
+          thighL: -137, thighR: -145,
+          shinL: -85, shinR: -105,
           footL: 0, footR: 0,
         };
         const blendLegs = (from, to, t) => ({
