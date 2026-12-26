@@ -1141,7 +1141,7 @@
 
           if (p < 0.15) {
             const q = smooth(p / 0.15);
-            rootY = groundY + 12 * q;
+            rootY = groundY + 22 * q;
             legs = blendLegs(neutralLegs, crouchLegs, q);
             spine = 2 - 4 * q;
           } else if (p < 0.38) {
@@ -1161,7 +1161,7 @@
           } else if (p < 0.95) {
             const q = (p - 0.87) / 0.08;
             const compression = Math.sin(Math.PI * q);
-            rootY = groundY + 5 * compression;
+            rootY = groundY + 22 * compression;
             legs = blendLegs(neutralLegs, crouchLegs, compression);
             spine = -2 * compression;
           } else {
