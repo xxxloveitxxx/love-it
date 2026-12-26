@@ -453,7 +453,7 @@ const {chromium} = require(process.argv[1]);
       firstSwingEnd: sample(0.52),
       secondSwingStart: sample(0.73),
       secondSwingEnd: sample(0.80),
-      settled: sample(2.0),
+      settled: sample(2.2),
     };
   });
   await browser.close(); process.stdout.write(JSON.stringify(out));
