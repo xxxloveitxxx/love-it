@@ -969,8 +969,8 @@ class CriticalSceneSupplementTests(unittest.TestCase):
         self.assertEqual(labels, ["TIME COMPARISON", "MINDSET SHIFT", "GUITAR EXAMPLE"])
         self.assertEqual(len(rebuilt), 3)
         titles = [item["scene"]["title"].lower() for item in rebuilt]
-        self.assertTrue(any("20 hours vs a decade" in title for title in titles))
-        self.assertIn("20 hours vs a decade", titles)
+        self.assertTrue(any("competent in 20 hours vs a decade" in title for title in titles))
+        self.assertIn("competent in 20 hours vs a decade", titles)
         self.assertIn("play the guitar", titles)
         guitar_scene = next(
             item for item in rebuilt
