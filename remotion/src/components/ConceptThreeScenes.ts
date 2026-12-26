@@ -1092,18 +1092,12 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
   scene.background = new THREE.Color("#101c29");
   scene.fog = new THREE.FogExp2("#101c29", 0.023);
   const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 100);
-  camera.position.set(0.0, 1.15, 10.8);
-  camera.lookAt(0, 1.05, 0);
+  camera.position.set(0.0, 0.3, 12.4);
+  camera.lookAt(0, 0.2, 0);
   addLighting(scene, true);
 
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(28, 28),
-    new THREE.MeshStandardMaterial({color: "#172635", roughness: 0.9}),
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -0.12;
-  scene.add(floor);
-
+  // These clock faces are vertical. A floor plane in front of the lower clock
+  // clipped its bottom half, so this scene uses a clean atmospheric backdrop.
   const clockFace = (radius: number, x: number, y: number, accent: string) => {
     const group = new THREE.Group();
     group.position.set(x, y, 0.45);
@@ -1162,8 +1156,8 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
     return {group, hourHand, minuteHand, radius, x};
   };
 
-  const decade = clockFace(1.22, 0, 2.48, "#c49b64");
-  const hours = clockFace(0.94, 0, -0.55, "#64c8c1");
+  const decade = clockFace(1.22, 0, 1.0, "#c49b64");
+  const hours = clockFace(0.94, 0, -1.5, "#64c8c1");
 
   // Ten physical calendar leaves orbit the decade clock. They turn and peel away
   // quickly, making the lost years visible instead of just showing a clock icon.
@@ -1186,8 +1180,8 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
       page.add(line);
     }
     page.position.set(
-      Math.cos(angle) * 1.62,
-      2.48 + Math.sin(angle) * 1.62,
+      Math.cos(angle) * 1.55,
+      1.0 + Math.sin(angle) * 1.55,
       -0.2,
     );
     page.rotation.z = angle + Math.PI / 2;
@@ -1205,8 +1199,8 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
       new THREE.MeshStandardMaterial({color: "#536a76", emissive: "#000000", roughness: 0.34}),
     );
     marker.position.set(
-      Math.cos(angle) * 1.18,
-      -0.55 + Math.sin(angle) * 1.18,
+      Math.cos(angle) * 1.12,
+      -1.5 + Math.sin(angle) * 1.12,
       0.16,
     );
     scene.add(marker);
@@ -1214,9 +1208,9 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
   }
 
   const transferCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 1.18, 0.24),
-    new THREE.Vector3(0.24, 0.58, 0.28),
-    new THREE.Vector3(0, -0.02, 0.24),
+    new THREE.Vector3(0, -0.22, 0.24),
+    new THREE.Vector3(0.24, -0.38, 0.28),
+    new THREE.Vector3(0, -0.56, 0.24),
   ]);
   const transfer = new THREE.Mesh(
     new THREE.TubeGeometry(transferCurve, 32, 0.035, 8, false),
@@ -1242,7 +1236,7 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
         const orbit = angle + time * (0.55 + index * 0.004);
         page.rotation.z = angle + Math.PI / 2 + time * (0.8 + index * 0.015);
         page.position.x = Math.cos(orbit) * (1.62 + p * 0.18);
-        page.position.y = 2.48 + Math.sin(orbit) * (1.62 + p * 0.18);
+        page.position.y = 1.0 + Math.sin(orbit) * (1.55 + p * 0.18);
         page.scale.setScalar(Math.max(0.42, 1 - p * 0.5));
       });
       hourMarkers.forEach((marker, index) => {
@@ -1256,7 +1250,7 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
       decade.group.scale.setScalar(1 - p * 0.12);
       hours.group.scale.setScalar(1 + p * 0.13);
       camera.position.x = 0.25 + Math.sin(time * 0.13) * 0.14;
-      camera.lookAt(0, 1.05, 0);
+      camera.lookAt(0, 0.2, 0);
     },
   };
 }
