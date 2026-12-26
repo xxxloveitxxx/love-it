@@ -869,8 +869,8 @@
       const facing = worldDirection;
       const localDirection = 1;
       const distanceAbs = Math.abs(distance);
-      const duration = clamp(distanceAbs / 300, 0.7, Math.min(span * 1.35, 3.2));
-      let halfSteps = Math.max(4, Math.ceil(distanceAbs / (actor.scale * 88)));
+      const duration = clamp(distanceAbs / 250, 0.7, Math.min(span * 1.6, 3.2));
+      let halfSteps = Math.max(4, Math.ceil(distanceAbs / (actor.scale * 72)));
       if (halfSteps % 2) halfSteps += 1;
       const halfStepDistance = distanceAbs / halfSteps;
       const stanceY = GROUND - 13 * actor.scale;
