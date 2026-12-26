@@ -1886,21 +1886,28 @@ def supplement_critical_visual_claims(
     ):
         candidates.append(("DECADE DELAY", delay))
 
-    def has_guitar_play(items: list[dict]) -> bool:
+    def has_guitar_example_coverage(items: list[dict]) -> bool:
+        guitar_index = find_word(words, "guitar")
+        if guitar_index is None:
+            return False
+        play_forms = {
+            "play", "plays", "playing", "played", "practice", "practices",
+            "practicing", "practised", "practiced", "strum", "strums",
+            "strumming", "strummed",
+        }
+        play_index = next(
+            (index for index in range(max(0, guitar_index - 7), guitar_index)
+             if norm(words[index]["w"]).rstrip(".,;:!?") in play_forms),
+            None,
+        )
+        if play_index is None:
+            return False
+        play_at = float(words[play_index]["s"])
         for item in items:
-            visual = (item.get("scene") or {}).get("visual_scene") or {}
-            by_id = {str(obj.get("id")): obj for obj in visual.get("objects", [])
-                     if isinstance(obj, dict)}
-            for action in visual.get("actions", []):
-                if not isinstance(action, dict):
-                    continue
-                target = by_id.get(str(action.get("target", "")), {})
-                kind = str(target.get("kind", "")).lower()
-                label = str(target.get("label", "")).lower()
-                if (kind == "guitar" or "guitar" in label) and str(action.get("action", "")).lower() in {
-                    "play", "practice", "strum",
-                }:
-                    return True
+            if (num(item.get("start")) <= play_at + 0.45
+                    and num(item.get("end")) >= play_at + 0.8
+                    and "guitar" in scene_text([item])):
+                return True
         return False
 
     # Replace a model-authored complexity metaphor when its graphic starts after
@@ -1922,7 +1929,7 @@ def supplement_critical_visual_claims(
         candidates.append(("MINDSET SHIFT", mindset))
 
     guitar = guitar_play_supplement(words)
-    if guitar and not has_guitar_play(kept):
+    if guitar and not has_guitar_example_coverage(kept):
         candidates.append(("GUITAR EXAMPLE", guitar))
 
     if not candidates:
