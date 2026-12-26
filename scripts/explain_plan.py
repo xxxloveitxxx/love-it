@@ -51,7 +51,7 @@ TIMEOUT = float(f("EXPLAIN_LLM_TIMEOUT", "55"))
 RETRIES = max(0, min(3, int(f("EXPLAIN_LLM_RETRIES", "1"))))
 LLM_ENABLED = f("EXPLAIN_LLM", "1") != "0"
 FALLBACK = f("EXPLAIN_FALLBACK", "rules").lower()
-MAX_SPANS = int(f("EXPLAIN_SPANS", "3"))
+MAX_SPANS = int(f("EXPLAIN_SPANS", "4"))
 MIN_SPAN = float(f("EXPLAIN_MIN", "3.5"))
 # Short model beats may be retained temporarily so overlapping beats can be
 # merged into one coherent visual scene; standalone scenes still meet MIN_SPAN.
@@ -225,7 +225,10 @@ def prompt(words: list[dict], transcript: str, frame_count: int = 0) -> str:
         "For instruments use play/practice/strum; for software or a website use type/build/assemble/create; "
         "for physical movement use move_forward/rise/fall/rotate as appropriate. "
         "A scene with an object but no visible interaction is not an explanation. "
-        "The action must be visible in the rendered scene and occur on the spoken verb timing.\n\n"
+        "The action must be visible in the rendered scene and occur on the spoken verb timing. "
+        "Coverage priority: when the transcript explicitly contrasts a complex task with it becoming "
+        "more attainable, reserve a scene for that before/after transformation. Do not spend every "
+        "scene slot on repeated examples of the same 20-hour claim.\n\n"
         "OTHER SCENE TYPES\n"
         "fill: a quantity visibly builds, drains or runs out; use only numbers spoken.\n"
         "tree: one cause with several spoken effects.\n"
@@ -1546,6 +1549,51 @@ def fallback_scenes(words: list[dict]) -> list[dict]:
     return sorted(found, key=lambda item: item["start"])[:MAX_SPANS]
 
 
+
+
+def supplement_critical_visual_claims(
+    spans: list[dict], raw: list[dict], words: list[dict],
+) -> tuple[list[dict], list[str]]:
+    """Add a grounded before/after concept scene when the model spends every slot on examples."""
+    if not spans or not raw or len(spans) >= MAX_SPANS:
+        return spans, []
+
+    fallback = fallback_scenes(words)
+    mindset = next(
+        (item for item in fallback
+         if str((item.get("scene") or {}).get("kicker", "")).upper() == "MINDSET SHIFT"),
+        None,
+    )
+    if not mindset:
+        return spans, []
+
+    def scene_text(items: list[dict]) -> str:
+        chunks = []
+        for item in items:
+            scene = item.get("scene") or {}
+            chunks.extend((str(scene.get("title", "")), str(scene.get("kicker", ""))))
+            for key in ("steps", "nodes", "items"):
+                chunks.extend(str(row.get("text", "")) for row in scene.get(key, [])
+                              if isinstance(row, dict))
+        return " ".join(chunks).lower()
+
+    existing = scene_text(spans)
+    if "complex" in existing and "attainable" in existing:
+        return spans, []
+
+    # Re-sanitize the combined set so timing, grounding, and overlap checks remain
+    # identical to model-authored scenes. The fallback contains no invented facts.
+    combined = sanitize([*raw, mindset], words)
+    if len(combined) <= len(spans):
+        return spans, []
+    covered = scene_text(combined)
+    if "complex" not in covered or "attainable" not in covered:
+        return spans, []
+    print("explain: added transcript-grounded MINDSET SHIFT scene missing from the LLM plan",
+          file=sys.stderr)
+    return combined, ["MINDSET SHIFT"]
+
+
 def main() -> None:
     if len(sys.argv) < 3:
         raise SystemExit("usage: explain_plan.py words.json explain.json")
@@ -1644,6 +1692,10 @@ def main() -> None:
         reason = "EXPLAIN_LLM=0" if not LLM_ENABLED else "no NVIDIA_API_KEY / EXPLAIN_LLM_KEY"
         print(f"explain: NVIDIA NIM unavailable ({reason})", file=sys.stderr)
 
+    planner_supplements: list[str] = []
+    if planner == "llm" and spans and isinstance(raw, list):
+        spans, planner_supplements = supplement_critical_visual_claims(spans, raw, words)
+
     if not spans and FALLBACK == "rules" and words:
         spans = sanitize(fallback_scenes(words), words)
         if spans:
@@ -1692,6 +1744,7 @@ def main() -> None:
         "llm_input_mode": "transcript_only" if VIDEO_FRAMES == 0 else "transcript_and_frames",
         "llm_returned_scene_count": llm_returned_scene_count,
         "llm_accepted_scene_count": llm_accepted_scene_count,
+        "planner_supplements": planner_supplements,
         "visual_profile": visual_profile,
         "spans": spans,
     }
