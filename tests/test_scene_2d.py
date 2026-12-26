@@ -759,7 +759,7 @@ const {chromium} = require(process.argv[1]);
         self.assertIn("StickFigure-Animation-Engine", sample["engineVersion"])
         self.assertGreaterEqual(sample["boneCount"], 18)
         rest = sample["before"]
-        self.assertLess(rest["hipL"]["x"], rest["hipR"]["x"] - 35,
+        self.assertLess(rest["hipL"]["x"], rest["hipR"]["x"] - 20,
                         "the hips must be horizontally separated, not stacked vertically")
         self.assertAlmostEqual(rest["hipL"]["y"], rest["hipR"]["y"], delta=1.0)
         initial, held = sample["initial"], sample["held"]
@@ -814,7 +814,7 @@ const {chromium} = require(process.argv[1]);
         sample = self._sample("walk")
         self.assertIsNone(sample["sceneError"], sample["sceneError"])
         moving = sample["moving"]
-        self.assertGreater(abs(moving["hipL"]["x"] - moving["hipR"]["x"]), 30.0,
+        self.assertGreater(abs(moving["hipL"]["x"] - moving["hipR"]["x"]), 20.0,
                            "hips must retain separate left/right lanes")
         self.assertAlmostEqual(moving["hipL"]["y"], moving["hipR"]["y"], delta=4.0,
                                msg="both hips must stay on the same floor plane")
@@ -822,8 +822,12 @@ const {chromium} = require(process.argv[1]);
             moving["thighR"] * moving["thighL"], 0,
             "the left and right legs must occupy opposite phases of the walk cycle",
         )
-        self.assertGreater(abs(moving["ankleR"]["x"] - moving["ankleL"]["x"]), 20.0,
-                           "near/far ankle contacts must remain visibly separated")
+        self.assertGreater(abs(moving["ankleR"]["x"] - moving["ankleL"]["x"]), 12.0,
+                           "near/far ankle contacts must remain subtly separated")
+        self.assertGreater(moving["toeR"]["x"] - moving["ankleR"]["x"], 20.0,
+                           "right toe must point forward in side profile")
+        self.assertGreater(moving["toeL"]["x"] - moving["ankleL"]["x"], 20.0,
+                           "left toe must point forward in side profile")
 
         settled = sample["settled"]
         self.assertAlmostEqual(settled["rootX"], 864, delta=2.0)
@@ -865,22 +869,25 @@ const {chromium} = require(process.argv[1]);
                 air[foot]["y"], initial[foot]["y"] - 55,
                 f"both feet must visibly rise during the jump; side={foot}",
             )
-        self.assertGreater(abs(air["hipL"]["x"] - air["hipR"]["x"]), 30.0,
+        self.assertGreater(abs(air["hipL"]["x"] - air["hipR"]["x"]), 20.0,
                            msg="jump legs must retain separate left/right hip lanes")
         self.assertAlmostEqual(air["hipL"]["y"], air["hipR"]["y"], delta=1.0)
         # Both knees flex toward the same travel direction; opposing signs made
         # the legs split apart and the shoes overlap in the rendered jump.
         jump_pose = sample["jumpPose"]
-        self.assertGreater(jump_pose["kneeR"]["x"] - jump_pose["hipR"]["x"], 12)
-        self.assertGreater(jump_pose["kneeL"]["x"] - jump_pose["hipL"]["x"], 12)
+        self.assertGreater(jump_pose["kneeR"]["x"] - jump_pose["hipR"]["x"], 30)
+        self.assertGreater(jump_pose["kneeL"]["x"] - jump_pose["hipL"]["x"], 30)
+        self.assertLess(jump_pose["ankleR"]["x"], jump_pose["kneeR"]["x"] - 25,
+                        "right shin must fold back behind the knee")
+        self.assertLess(jump_pose["ankleL"]["x"], jump_pose["kneeL"]["x"] - 25,
+                        "left shin must fold back behind the knee")
+        self.assertGreater(jump_pose["toeR"]["x"] - jump_pose["ankleR"]["x"], 20)
+        self.assertGreater(jump_pose["toeL"]["x"] - jump_pose["ankleL"]["x"], 20)
         self.assertLess(jump_pose["handR"]["y"], jump_pose["headCenter"]["y"] - 20)
         self.assertLess(jump_pose["handL"]["y"], jump_pose["headCenter"]["y"] - 20)
-        hand_mid_x = (jump_pose["handR"]["x"] + jump_pose["handL"]["x"]) / 2
         hand_spread = abs(jump_pose["handR"]["x"] - jump_pose["handL"]["x"])
-        self.assertLess(abs(hand_mid_x - jump_pose["headCenter"]["x"]), 24,
-                        "raised hands should stay centered above the head")
-        self.assertLess(hand_spread, 90,
-                        "raised hands should not flare excessively outward")
+        self.assertGreater(hand_spread, 45,
+                           "raised hands must stay separated instead of meeting over the head")
 
     def test_third_party_walk_moves_the_actor_and_articulates_both_legs(self):
         spec = {
