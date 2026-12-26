@@ -219,6 +219,8 @@ class TemplateContractTests(unittest.TestCase):
         walk = self.html.split("walk(actor, step, at, span) {", 1)[1].split("jump(actor", 1)[0]
         self.assertIn("halfSteps", walk)
         self.assertIn("const worldDirection = Math.sign(distance);", walk)
+        self.assertIn("distanceAbs / 250", walk)
+        self.assertIn("actor.scale * 72", walk)
         self.assertIn("actor.profileMode = true;", walk)
         self.assertIn('const swingSide = stepIndex % 2 === 0 ? "R" : "L";', walk)
         self.assertIn("const nextX = anchorX + worldDirection * 2 * halfStepDistance;", walk)
@@ -447,10 +449,10 @@ const {chromium} = require(process.argv[1]);
       };
     };
     return {
-      firstSwingStart: sample(0.48),
-      firstSwingEnd: sample(0.58),
-      secondSwingStart: sample(0.84),
-      secondSwingEnd: sample(0.96),
+      firstSwingStart: sample(0.44),
+      firstSwingEnd: sample(0.52),
+      secondSwingStart: sample(0.73),
+      secondSwingEnd: sample(0.80),
       settled: sample(2.0),
     };
   });
