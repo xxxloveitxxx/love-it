@@ -1932,7 +1932,9 @@ def supplement_critical_visual_claims(
     for item in raw:
         scene = item.get("scene") if isinstance(item.get("scene"), dict) else item
         title = (str(scene.get("title", "")) + " " + str(scene.get("kicker", ""))).lower()
-        if "complex" in title and "attainable" in title and is_mistimed_mindset(item):
+        if "complex" in title and "attainable" in title and not has_timed_mindset:
+            continue
+        if delay_candidate and "decade" in scene_text([item]):
             continue
         base_raw.append(dict(item))
 
