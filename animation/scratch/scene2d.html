@@ -480,15 +480,15 @@
     walk:      {mode: "gait"},
     exit:      {mode: "gait"},
     point:     {direction: "target", strength: 0.9, torsoBalance: true},
-    push:      {direction: "target", strength: 1.0, rootAware: true, durationScale: 1, ease: "power2.inOut"},
-    pull:      {direction: "oppositeTarget", strength: 0.95, rootAware: true, durationScale: 1, ease: "power2.inOut"},
+    push:      {direction: "target", strength: 1.0, durationScale: 1, ease: "power2.inOut"},
+    pull:      {direction: "oppositeTarget", strength: 0.95, durationScale: 1, ease: "power2.inOut"},
     shrug:     {direction: "face", strength: 0.6},
     nod:       {direction: "face", strength: 0.35, torsoBalance: true},
     shake:     {direction: "face", strength: 0.25, torsoBalance: true},
     slump:     {direction: "oppositeFace", strength: 0.8},
     raise_hand:{direction: "face", strength: 0.55},
     turn:      {direction: "face", strength: 0.7, torsoBalance: true},
-    enter:     {direction: "face", strength: 0.28},
+    enter:     {direction: "face", strength: 0.28, rootAware: false},
     look:      {direction: "target", strength: 0.65, torsoBalance: true},
     think:     {direction: "face", strength: 0.55, torsoBalance: true},
   });
@@ -524,8 +524,9 @@
 
     // When an action translates the root (push/pull), shift the local targets
     // by the inverse root displacement. Both shoes retain their world contacts.
-    const rootDX = profile.rootAware ? actor.x - rootStart.x : 0;
-    const rootDY = profile.rootAware ? actor.y - rootStart.y : 0;
+    const rootAware = profile.rootAware !== false;
+    const rootDX = rootAware ? actor.x - rootStart.x : 0;
+    const rootDY = rootAware ? actor.y - rootStart.y : 0;
     const targets = {
       R: {
         x: STANCE_FEET.R.x - rootDX / actor.scale,
