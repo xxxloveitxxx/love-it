@@ -423,9 +423,19 @@ const {chromium} = require(process.argv[1]);
   const browser = await chromium.launch();
   const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
   await page.goto("file://" + path.resolve(process.argv[2]));
-  await page.waitForTimeout(200);
-  const sceneReady = await page.evaluate(() => window.__sceneReady);
-  if (!sceneReady) throw new Error("scene initialization did not complete");
+  let sceneReady = false;
+  for (let attempt = 0; attempt < 60 && !sceneReady; attempt++) {
+    sceneReady = await page.evaluate(() => Boolean(window.__sceneReady));
+    if (!sceneReady) await page.waitForTimeout(50);
+  }
+  if (!sceneReady) {
+    const status = await page.evaluate(() => ({
+      ready: Boolean(window.__sceneReady),
+      hasGSAP: Boolean(window.gsap),
+      sceneError: window.__scene2d?.sceneError || null,
+    }));
+    throw new Error("scene initialization did not complete: " + JSON.stringify(status));
+  }
   const out = await page.evaluate(() => {
     const actor = window.__scene2d.actors[0], tl = window.__timelines.main;
     const sample = (time) => {
@@ -529,9 +539,19 @@ const {chromium} = require(process.argv[1]);
   const browser = await chromium.launch();
   const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
   await page.goto("file://" + path.resolve(process.argv[2]));
-  await page.waitForTimeout(200);
-  const sceneReady = await page.evaluate(() => window.__sceneReady);
-  if (!sceneReady) throw new Error("scene initialization did not complete");
+  let sceneReady = false;
+  for (let attempt = 0; attempt < 60 && !sceneReady; attempt++) {
+    sceneReady = await page.evaluate(() => Boolean(window.__sceneReady));
+    if (!sceneReady) await page.waitForTimeout(50);
+  }
+  if (!sceneReady) {
+    const status = await page.evaluate(() => ({
+      ready: Boolean(window.__sceneReady),
+      hasGSAP: Boolean(window.gsap),
+      sceneError: window.__scene2d?.sceneError || null,
+    }));
+    throw new Error("scene initialization did not complete: " + JSON.stringify(status));
+  }
   const out = await page.evaluate(() => {
     const tl = window.__timelines.main;
     const actor = window.__scene2d.actors[0];
@@ -712,9 +732,19 @@ const {chromium} = require(process.argv[1]);
   const browser = await chromium.launch();
   const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
   await page.goto("file://" + path.resolve(process.argv[2]));
-  await page.waitForTimeout(200);
-  const sceneReady = await page.evaluate(() => window.__sceneReady);
-  if (!sceneReady) throw new Error("scene initialization did not complete");
+  let sceneReady = false;
+  for (let attempt = 0; attempt < 60 && !sceneReady; attempt++) {
+    sceneReady = await page.evaluate(() => Boolean(window.__sceneReady));
+    if (!sceneReady) await page.waitForTimeout(50);
+  }
+  if (!sceneReady) {
+    const status = await page.evaluate(() => ({
+      ready: Boolean(window.__sceneReady),
+      hasGSAP: Boolean(window.gsap),
+      sceneError: window.__scene2d?.sceneError || null,
+    }));
+    throw new Error("scene initialization did not complete: " + JSON.stringify(status));
+  }
   const out = await page.evaluate(() => {
     const actor = window.__scene2d.actors[0];
     const tl = window.__timelines.main;
@@ -956,9 +986,19 @@ const {chromium} = require(process.argv[1]);
   const browser = await chromium.launch();
   const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
   await page.goto("file://" + path.resolve(process.argv[2]));
-  await page.waitForTimeout(200);
-  const sceneReady = await page.evaluate(() => window.__sceneReady);
-  if (!sceneReady) throw new Error("scene initialization did not complete");
+  let sceneReady = false;
+  for (let attempt = 0; attempt < 60 && !sceneReady; attempt++) {
+    sceneReady = await page.evaluate(() => Boolean(window.__sceneReady));
+    if (!sceneReady) await page.waitForTimeout(50);
+  }
+  if (!sceneReady) {
+    const status = await page.evaluate(() => ({
+      ready: Boolean(window.__sceneReady),
+      hasGSAP: Boolean(window.gsap),
+      sceneError: window.__scene2d?.sceneError || null,
+    }));
+    throw new Error("scene initialization did not complete: " + JSON.stringify(status));
+  }
   const out = await page.evaluate(() => {
     const actor = window.__scene2d.actors[0], tl = window.__timelines.main;
     const sample = (time) => {
