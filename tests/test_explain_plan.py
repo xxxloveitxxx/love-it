@@ -966,11 +966,11 @@ class CriticalSceneSupplementTests(unittest.TestCase):
                 item["start"], item["end"] = 22.38, 28.38
         rebuilt, labels = ep.supplement_critical_visual_claims(accepted, raw, words)
 
-        self.assertEqual(labels, ["DECADE DELAY", "MINDSET SHIFT", "GUITAR EXAMPLE"])
-        self.assertEqual(len(rebuilt), 4)
+        self.assertEqual(labels, ["TIME COMPARISON", "MINDSET SHIFT", "GUITAR EXAMPLE"])
+        self.assertEqual(len(rebuilt), 3)
         titles = [item["scene"]["title"].lower() for item in rebuilt]
         self.assertTrue(any("competent" in title for title in titles))
-        self.assertIn("a decade of delay", titles)
+        self.assertIn("20 hours vs a decade", titles)
         self.assertIn("play the guitar", titles)
         guitar_scene = next(
             item for item in rebuilt
