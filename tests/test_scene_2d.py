@@ -423,7 +423,9 @@ const {chromium} = require(process.argv[1]);
   const browser = await chromium.launch();
   const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
   await page.goto("file://" + path.resolve(process.argv[2]));
-  await page.waitForFunction("window.__sceneReady");
+  await page.waitForTimeout(200);
+  const sceneReady = await page.evaluate(() => window.__sceneReady);
+  if (!sceneReady) throw new Error("scene initialization did not complete");
   const out = await page.evaluate(() => {
     const actor = window.__scene2d.actors[0], tl = window.__timelines.main;
     const sample = (time) => {
@@ -527,7 +529,9 @@ const {chromium} = require(process.argv[1]);
   const browser = await chromium.launch();
   const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
   await page.goto("file://" + path.resolve(process.argv[2]));
-  await page.waitForFunction("window.__sceneReady");
+  await page.waitForTimeout(200);
+  const sceneReady = await page.evaluate(() => window.__sceneReady);
+  if (!sceneReady) throw new Error("scene initialization did not complete");
   const out = await page.evaluate(() => {
     const tl = window.__timelines.main;
     const actor = window.__scene2d.actors[0];
@@ -708,7 +712,9 @@ const {chromium} = require(process.argv[1]);
   const browser = await chromium.launch();
   const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
   await page.goto("file://" + path.resolve(process.argv[2]));
-  await page.waitForFunction("window.__sceneReady");
+  await page.waitForTimeout(200);
+  const sceneReady = await page.evaluate(() => window.__sceneReady);
+  if (!sceneReady) throw new Error("scene initialization did not complete");
   const out = await page.evaluate(() => {
     const actor = window.__scene2d.actors[0];
     const tl = window.__timelines.main;
@@ -950,7 +956,9 @@ const {chromium} = require(process.argv[1]);
   const browser = await chromium.launch();
   const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
   await page.goto("file://" + path.resolve(process.argv[2]));
-  await page.waitForFunction("window.__sceneReady");
+  await page.waitForTimeout(200);
+  const sceneReady = await page.evaluate(() => window.__sceneReady);
+  if (!sceneReady) throw new Error("scene initialization did not complete");
   const out = await page.evaluate(() => {
     const actor = window.__scene2d.actors[0], tl = window.__timelines.main;
     const sample = (time) => {
