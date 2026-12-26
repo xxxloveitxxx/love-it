@@ -710,6 +710,8 @@ const {chromium} = require(process.argv[1]);
       });
       const bones = resolved.bones;
       const hip = toStage({x: 0, y: 0});
+      const hipR = toStage(bones["thigh.R"].start);
+      const hipL = toStage(bones["thigh.L"].start);
       const kneeR = toStage(bones["thigh.R"].end);
       const kneeL = toStage(bones["thigh.L"].end);
       const ankleR = toStage(bones["shin.R"].end);
@@ -725,7 +727,9 @@ const {chromium} = require(process.argv[1]);
         pelvisX: actor.joints.sway.__jointState.x,
         kneeRelRY: kneeR.y - hip.y,
         kneeRelLY: kneeL.y - hip.y,
-        kneeR, kneeL, ankleR, ankleL, toeR, toeL, hip,
+        kneeR, kneeL, ankleR, ankleL, toeR, toeL, hip, hipR, hipL,
+        handR: toStage(bones["hand.R"].end), handL: toStage(bones["hand.L"].end),
+        headCenter: toStage(bones.head.end),
       };
     };
     return {
@@ -735,6 +739,8 @@ const {chromium} = require(process.argv[1]);
       before: sample(0.25),
       initial: sample(0.32),
       air: sample(0.65),
+      jumpPose: sample(0.95),
+      moving: sample(0.85),
       held: sample(2.0),
       sceneError: window.__scene2d.sceneError,
     };
@@ -757,6 +763,10 @@ const {chromium} = require(process.argv[1]);
         self.assertEqual(sample["rig"], "third-party")
         self.assertIn("StickFigure-Animation-Engine", sample["engineVersion"])
         self.assertGreaterEqual(sample["boneCount"], 18)
+        rest = sample["before"]
+        self.assertLess(rest["hipL"]["x"], rest["hipR"]["x"] - 35,
+                        "the hips must be horizontally separated, not stacked vertically")
+        self.assertAlmostEqual(rest["hipL"]["y"], rest["hipR"]["y"], delta=1.0)
         initial, held = sample["initial"], sample["held"]
         self.assertLess(math.hypot(held["ankleR"]["x"] - initial["ankleR"]["x"],
                                    held["ankleR"]["y"] - initial["ankleR"]["y"]), 4.5)
@@ -793,6 +803,20 @@ const {chromium} = require(process.argv[1]);
                 4.5,
             )
 
+    def test_third_party_walk_keeps_both_knees_on_the_same_forward_axis(self):
+        sample = self._sample("walk")
+        self.assertIsNone(sample["sceneError"], sample["sceneError"])
+        moving = sample["moving"]
+        for side in ("R", "L"):
+            with self.subTest(side=side):
+                self.assertGreater(
+                    moving[f"knee{side}"]["x"] - moving[f"hip{side}"]["x"],
+                    10.0,
+                    "both knees should bend in the travel direction, not scissor",
+                )
+        self.assertGreater(abs(moving["ankleR"]["x"] - moving["ankleL"]["x"]), 30.0,
+                           "the ankles must retain separate left/right lanes")
+
     def test_third_party_jump_tucks_legs_and_lands_on_both_feet(self):
         sample = self._sample("jump")
         self.assertIsNone(sample["sceneError"], sample["sceneError"])
@@ -821,6 +845,15 @@ const {chromium} = require(process.argv[1]);
                 air[foot]["y"], before[foot]["y"] - 55,
                 f"both feet must visibly rise during the jump; side={foot}",
             )
+        # Both knees flex toward the same travel direction; opposing signs made
+        # the legs split apart and the shoes overlap in the rendered jump.
+        jump_pose = sample["jumpPose"]
+        self.assertGreater(jump_pose["kneeR"]["x"] - jump_pose["hipR"]["x"], 12)
+        self.assertGreater(jump_pose["kneeL"]["x"] - jump_pose["hipL"]["x"], 12)
+        self.assertLess(jump_pose["handR"]["y"], jump_pose["headCenter"]["y"] - 20)
+        self.assertLess(jump_pose["handL"]["y"], jump_pose["headCenter"]["y"] - 20)
+        self.assertLess(abs(jump_pose["handR"]["x"] - jump_pose["hipR"]["x"]), 38)
+        self.assertLess(abs(jump_pose["handL"]["x"] - jump_pose["hipL"]["x"]), 38)
 
     def test_third_party_walk_moves_the_actor_and_articulates_both_legs(self):
         spec = {
