@@ -84,6 +84,7 @@ MODEL_RELATIONS = {
 MODEL_ACTIONS = {
     "reveal", "pulse", "rotate", "move_forward", "grow", "shrink",
     "split", "connect", "activate", "block", "transform", "rise",
+    "play", "practice", "strum", "type", "build", "assemble", "create",
 }
 PRIMITIVE_SHAPES = {"box", "sphere", "cylinder", "cone", "torus"}
 PART_COLORS = {"teal", "blue", "amber", "coral", "silver", "white", "green", "red"}
@@ -220,7 +221,11 @@ def prompt(words: list[dict], transcript: str, frame_count: int = 0) -> str:
         "Use exact spoken wording; inflections such as fly/flying/flew refer to the same spoken action. "
         "Do not make up missing objects or causal claims. The planner may paraphrase the title, but "
         "the evidence itself must be reconstructable from timed transcript words. "
-        "Actions should happen on the word timing where the change is described.\n\n"
+        "Choose an action that matches the spoken verb, not the generic action 'activate' by default. "
+        "For instruments use play/practice/strum; for software or a website use type/build/assemble/create; "
+        "for physical movement use move_forward/rise/fall/rotate as appropriate. "
+        "A scene with an object but no visible interaction is not an explanation. "
+        "The action must be visible in the rendered scene and occur on the spoken verb timing.\n\n"
         "OTHER SCENE TYPES\n"
         "fill: a quantity visibly builds, drains or runs out; use only numbers spoken.\n"
         "tree: one cause with several spoken effects.\n"
@@ -1054,6 +1059,13 @@ def action_word_index(words: list[dict], action: str, first: int, last: int) -> 
                   "increase", "increases", "increasing", "increased"},),
         "shrink": ({"shrink", "shrinks", "shrinking", "shrank", "shrunk",
                     "reduce", "reduces", "reducing", "reduced"},),
+        "play": ({"play", "plays", "playing", "played"},),
+        "practice": ({"practice", "practices", "practicing", "practised", "practiced"},),
+        "strum": ({"strum", "strums", "strumming", "strummed"},),
+        "type": ({"type", "types", "typing", "typed"},),
+        "build": ({"build", "builds", "building", "built"},),
+        "assemble": ({"assemble", "assembles", "assembling", "assembled"},),
+        "create": ({"create", "creates", "creating", "created"},),
     }
     accepted = set().union(*groups.get(action, ()))
     for index in range(first, min(last + 1, len(words))):
