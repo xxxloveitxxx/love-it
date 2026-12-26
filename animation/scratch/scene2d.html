@@ -158,6 +158,14 @@
       actor.renderer.skeleton.byName.get(`thigh.${side}`).length = upper > 1 ? upper : 106;
       actor.renderer.skeleton.byName.get(`shin.${side}`).length = lower > 1 ? lower : 100;
     }
+    // Locomotion uses a side-profile limb arrangement so horizontal travel
+    // does not force a front-facing skeleton to cross its legs.
+    const profileMode = Boolean(actor.profileMode);
+    const bonesByName = actor.renderer.skeleton.byName;
+    bonesByName.get("thigh.L").offset = profileMode ? [0, -7] : [-22, 0];
+    bonesByName.get("thigh.R").offset = profileMode ? [0, 7] : [22, 0];
+    bonesByName.get("upperArm.L").offset = profileMode ? [0, -7] : [0, -30];
+    bonesByName.get("upperArm.R").offset = profileMode ? [0, 7] : [0, 30];
     const sway = get("sway");
     const torso = get("torso");
     // SVGRenderer applies root.x/y in its group transform, while
@@ -190,7 +198,7 @@
       width: W, height: H,
       x: sway.x * actor.scale,
       y: (sway.y - 206) * actor.scale,
-      scale: actor.scale, facing: 1,
+      scale: actor.scale, facing: profileMode ? (actor.face >= 0 ? 1 : -1) : 1,
     });
     const resolved = actor.renderer.skeleton.resolve(pose);
     const head = resolved.bones.head;
@@ -271,6 +279,7 @@
       id: cfg.id || "you", g, scaler: null, sway: null, joints,
       x: px(cfg.x), y: GROUND, scale, face: cfg.flip ? -1 : 1,
       rig: "third-party", renderer, faceGroup, shoes, pose: null,
+      profileMode: false,
     };
     for (const name of jointNames) {
       joints[name] = {
@@ -541,8 +550,11 @@
     jointTween(actor.joints[`fore${side}`], {rotation: elbow, duration: span * 0.50, ease: "sine.out"}, at + span * 0.22);
   }
 
-  function solveArmPose(side, requestedX, requestedY) {
-    const shoulder = {x: side === "R" ? 30 : -30, y: -164};
+  function solveArmPose(side, requestedX, requestedY, profileMode = false) {
+    const shoulder = {
+      x: profileMode ? (side === "R" ? 7 : -7) : (side === "R" ? 30 : -30),
+      y: -164,
+    };
     const upper = 88, lower = 76;
     let dx = requestedX - shoulder.x;
     let dy = requestedY - shoulder.y;
@@ -581,10 +593,12 @@
   }
 
   const STANCE_FEET = {
-    // Lower the hip anchor and local targets together: shoe positions stay
-    // fixed while the shorter hip-to-foot distance gives the knees room to flex.
     R: {x: 22, y: 193},
     L: {x: -22, y: 193},
+  };
+  const PROFILE_STANCE_FEET = {
+    R: {x: 6, y: 193},
+    L: {x: -6, y: 193},
   };
 
   function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0, options = {}) {
@@ -595,13 +609,15 @@
     const shiftedY = target.y - pelvisY;
     const targetX = Math.cos(pelvis) * shiftedX - Math.sin(pelvis) * shiftedY;
     const targetY = Math.sin(pelvis) * shiftedX + Math.cos(pelvis) * shiftedY;
-    const hipX = side === "R" ? 22 : -22;
+    const profileMode = Boolean(options.profileMode);
+    const hipX = profileMode ? 0 : (side === "R" ? 22 : -22);
+    const hipY = profileMode ? (side === "R" ? 7 : -7) : 0;
     const lengthScale = clamp(num(options.lengthScale, 1), 0.72, 1.09);
     const upperBase = 106 * lengthScale, lowerBase = 100 * lengthScale;
 
     if (options.mode === "twoBone") {
       let dx = targetX - hipX;
-      let dy = targetY;
+      let dy = targetY - hipY;
       let distance = Math.hypot(dx, dy) || 1;
       // Allow a small, anatomically plausible stretch instead of letting an
       // unreachable target collapse the knee or silently slide the foot.
@@ -620,8 +636,8 @@
       const ux = dx / distance, uy = dy / distance;
       const px = -uy, py = ux;
       const candidates = [
-        {x: hipX + along * ux + height * px, y: along * uy + height * py},
-        {x: hipX + along * ux - height * px, y: along * uy - height * py},
+        {x: hipX + along * ux + height * px, y: hipY + along * uy + height * py},
+        {x: hipX + along * ux - height * px, y: hipY + along * uy - height * py},
       ];
       const preferred = num(options.kneeDirection, 1) * num(options.kneeBias, 28);
       // Pick the bend branch that puts the knee in the travel direction. This
@@ -635,7 +651,7 @@
       });
       const knee = candidates[0];
       const upperDx = knee.x - hipX;
-      const upperDy = knee.y;
+      const upperDy = knee.y - hipY;
       const lowerDx = targetX - knee.x;
       const lowerDy = targetY - knee.y;
       const thigh = Math.atan2(-upperDx, upperDy) * 180 / Math.PI;
@@ -656,8 +672,8 @@
     // Compact balance solver for stationary gestures. Locomotion and jumping
     // opt into the two-bone solution above so the knee follows the foot target.
     const dx = targetX - hipX;
-    const dy = targetY;
-    const baseKneeOffset = side === "R" ? 10 : -10;
+    const dy = targetY - hipY;
+    const baseKneeOffset = profileMode ? 0 : (side === "R" ? 10 : -10);
     const loadKneeShift = Math.max(-6, Math.min(6, pelvisX * 0.55));
     const kneeOffset = baseKneeOffset + loadKneeShift;
     const upperRise = Math.sqrt(Math.max(1, upperBase * upperBase - kneeOffset * kneeOffset));
@@ -690,7 +706,9 @@
       rotation: pelvisAngle, x: pelvisX, y: pelvisY, duration: span, ease,
     }, at);
     for (const side of ["R", "L"]) {
-      const pose = solveLegPose(side, targets[side], pelvisAngle, pelvisX, pelvisY);
+      const pose = solveLegPose(side, targets[side], pelvisAngle, pelvisX, pelvisY, {
+        profileMode: Boolean(actor.profileMode),
+      });
       jointTween(actor.joints[`thigh${side}`], {
         rotation: pose.thigh, duration: span, ease,
       }, at);
