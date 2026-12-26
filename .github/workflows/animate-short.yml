@@ -27,6 +27,7 @@ on:
       - "animation/scratch/**"
       - "tests/test_animate_short.py"
       - "tests/test_scene_2d.py"
+      - "tests/render_stickman_gait.py"
       - ".github/workflows/animate-short.yml"
 
 permissions:
@@ -146,6 +147,9 @@ jobs:
           assert "width=1080" in probe and "height=1920" in probe, probe
           PY
 
+      - name: Render a dedicated walking-physics regression clip
+        run: python tests/render_stickman_gait.py --out anim_short/physics-walk.mp4
+
       - name: Upload the animated short
         if: always()
         uses: actions/upload-artifact@v4
@@ -158,5 +162,7 @@ jobs:
             anim_short/captions.ass
             anim_short/scenes/*.sheet.jpg
             anim_short/scenes/*.code.json
+            anim_short/physics-walk.mp4
+            anim_short/physics-walk.sheet.jpg
           if-no-files-found: warn
           retention-days: 7
