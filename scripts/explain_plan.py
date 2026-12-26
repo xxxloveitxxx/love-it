@@ -53,9 +53,9 @@ LLM_ENABLED = f("EXPLAIN_LLM", "1") != "0"
 FALLBACK = f("EXPLAIN_FALLBACK", "rules").lower()
 MAX_SPANS = int(f("EXPLAIN_SPANS", "4"))
 MIN_SPAN = float(f("EXPLAIN_MIN", "3.5"))
-# Short model beats may be retained temporarily so overlapping beats can be
-# merged into one coherent visual scene; standalone scenes still meet MIN_SPAN.
-MODEL_MIN_SPAN = 1.5
+# Preserve short, transcript-grounded action beats when overlap resolution
+# gives them at least 2.4 seconds of actual screen time.
+MODEL_MIN_SPAN = 2.4
 # Match the nine-second ceiling already advertised in the LLM prompt.
 MAX_SPAN = float(f("EXPLAIN_MAX", "9.0"))
 
@@ -863,8 +863,8 @@ def sanitize(
             # into two readable scenes. The old approach pushed the later
             # scene forward, then discarded it for falling below MIN_SPAN.
             boundary = (previous["end"] + span["start"]) / 2
-            previous_end = round(boundary - 0.2, 2)
-            next_start = round(boundary + 0.2, 2)
+            previous_end = round(boundary - 0.12, 2)
+            next_start = round(boundary + 0.12, 2)
             if (previous_end - previous["start"] >= 2.5
                     and span["end"] - next_start >= 2.5):
                 previous["end"] = previous_end
@@ -889,8 +889,10 @@ def sanitize(
                             item["reasons"].append("overlap_left_insufficient_duration")
                     continue
                 retime(span)
-        if (span["scene"].get("type") == "model"
-                and span["end"] - span["start"] < MIN_SPAN):
+        minimum_after_overlap = (
+            MODEL_MIN_SPAN if span["scene"].get("type") == "model" else MIN_SPAN
+        )
+        if span["end"] - span["start"] < minimum_after_overlap:
             print("explain: dropped standalone short model scene after overlap resolution",
                   file=sys.stderr)
             if diagnostics is not None:
