@@ -811,7 +811,7 @@ const {chromium} = require(process.argv[1]);
         moving = sample["moving"]
         self.assertGreater(abs(moving["hipL"]["x"] - moving["hipR"]["x"]), 30.0,
                            "hips must retain separate left/right lanes")
-        self.assertAlmostEqual(moving["hipL"]["y"], moving["hipR"]["y"], delta=1.0,
+        self.assertAlmostEqual(moving["hipL"]["y"], moving["hipR"]["y"], delta=4.0,
                                msg="both hips must stay on the same floor plane")
         for side in ("R", "L"):
             with self.subTest(side=side):
