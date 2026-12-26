@@ -198,6 +198,13 @@
       "transform",
       `translate(${head.end.x} ${head.end.y}) rotate(${head.angle + 90})`,
     );
+    for (const side of ["R", "L"]) {
+      const foot = resolved.bones[`foot.${side}`];
+      actor.shoes[side].setAttribute(
+        "transform",
+        `translate(${foot.start.x} ${foot.start.y}) rotate(${foot.angle})`,
+      );
+    }
   }
 
   function makeThirdPartyActor(cfg) {
@@ -216,6 +223,34 @@
       skeleton,
       style: {stroke: INK, farStroke: MUTED, headFill: INK, width: 0},
     });
+    const bodyArt = el("g");
+    bodyArt.appendChild(el("path", {
+      d: "M -26 -160 Q -42 -156 -45 -132 L -39 -42 Q -37 -20 0 -16 Q 37 -20 39 -42 L 45 -132 Q 42 -156 26 -160 L 15 -169 Q 0 -160 -15 -169 Z",
+      fill: "#29445c", stroke: INK, "stroke-width": 7, "stroke-linejoin": "round",
+    }));
+    bodyArt.appendChild(el("path", {
+      d: "M 0 -151 L 0 -29", fill: "none", stroke: ACCENT,
+      "stroke-width": 4, opacity: 0.9, "stroke-linecap": "round",
+    }));
+    bodyArt.appendChild(el("path", {
+      d: "M -18 -137 Q 0 -126 18 -137", fill: "none", stroke: MUTED,
+      "stroke-width": 4, "stroke-linecap": "round",
+    }));
+    renderer.group.insertBefore(bodyArt, renderer.group.firstChild);
+    const shoes = {};
+    for (const side of ["R", "L"]) {
+      const shoe = el("g");
+      shoe.appendChild(el("path", {
+        d: "M -9 -4 Q -14 8 -2 11 L 28 11 Q 39 9 32 1 L 13 -7 L 6 -3 Z",
+        fill: "#23384b", stroke: INK, "stroke-width": 5, "stroke-linejoin": "round",
+      }));
+      shoe.appendChild(el("path", {
+        d: "M -2 8 L 28 8", fill: "none", stroke: ACCENT,
+        "stroke-width": 3, "stroke-linecap": "round",
+      }));
+      renderer.group.appendChild(shoe);
+      shoes[side] = shoe;
+    }
     const faceGroup = el("g");
     faceGroup.appendChild(el("ellipse", {cx: -14, cy: -8, rx: 4.8, ry: 6.2, fill: "#16222f"}));
     faceGroup.appendChild(el("ellipse", {cx: 14, cy: -8, rx: 4.8, ry: 6.2, fill: "#16222f"}));
@@ -234,7 +269,7 @@
     const actor = {
       id: cfg.id || "you", g, scaler: null, sway: null, joints,
       x: px(cfg.x), y: GROUND, scale, face: cfg.flip ? -1 : 1,
-      rig: "third-party", renderer, faceGroup, pose: null,
+      rig: "third-party", renderer, faceGroup, shoes, pose: null,
     };
     for (const name of jointNames) {
       joints[name] = {
