@@ -564,10 +564,17 @@ const {chromium} = require(process.argv[1]);
                     ),
                     0.005,
                 )
+                knee_dx = held[f"knee{side}"]["x"] - moving[f"knee{side}"]["x"]
+                knee_dy = held[f"knee{side}"]["y"] - moving[f"knee{side}"]["y"]
                 self.assertGreater(
-                    abs(held[f"knee{side}"]["x"] - moving[f"knee{side}"]["x"]),
+                    (knee_dx ** 2 + knee_dy ** 2) ** 0.5,
                     5.0,
-                    "the knee must move with the pelvis while the shoe stays planted",
+                    "the planted-foot knee must articulate during weight transfer",
+                )
+                self.assertLess(
+                    held[f"knee{side}"]["y"],
+                    moving[f"knee{side}"]["y"] - 3.0,
+                    "the loaded knee must flex toward the hip",
                 )
                 upper = held[f"upper{side}"]
                 lower = held[f"lower{side}"]
