@@ -406,7 +406,7 @@
     const kneeYFromLower = dy - lowerDrop;
     const neutralKneeY = (kneeYFromUpper + kneeYFromLower) / 2;
     const sideSign = side === "R" ? 1 : -1;
-    const loadKneeFlex = Math.max(0, pelvisX * sideSign) * 0.72;
+    const loadKneeFlex = Math.max(0, Math.min(10.5, pelvisX * sideSign));
     const kneeY = Math.max(1, Math.min(dy - 1, neutralKneeY - loadKneeFlex));
     const upperLength = Math.hypot(kneeOffset, kneeY);
     const lowerLength = Math.hypot(lowerDx, dy - kneeY);
