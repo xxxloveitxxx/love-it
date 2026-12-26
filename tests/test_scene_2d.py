@@ -222,7 +222,7 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("pelvisX: -5", walk)
         self.assertIn("pelvisX: 5", walk)
         self.assertNotIn("kneeDirection", walk)
-        self.assertIn('const kneeBias = side === "R" ? 1 : -1;', self.html)
+        self.assertIn('const kneeOffset = side === "R" ? 10 : -10;', self.html)
         self.assertIn("armR: direction > 0 ? -14 : -8", walk)
         self.assertIn("armL: direction > 0 ? 8 : 14", walk)
         self.assertIn("armR: direction > 0 ? -8 : -14", walk)
@@ -326,7 +326,9 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("tweenLegPose(actor, STANCE_FEET, pelvisAngle", motion)
         self.assertIn("const pelvisX = sign * 12 * strength;", motion)
         self.assertIn("const pelvisY = 3 * strength;", motion)
-        self.assertIn('const kneeBias = side === "R" ? 1 : -1;', self.html)
+        self.assertIn('const kneeOffset = side === "R" ? 10 : -10;', self.html)
+        self.assertIn("thighScale:", self.html)
+        self.assertIn("shinScale:", self.html)
         self.assertNotIn("requestedKneeDirection", self.html)
         self.assertIn("pelvisX, pelvisY,", motion)
         self.assertNotIn("actor.g", motion)
@@ -491,6 +493,10 @@ const {chromium} = require(process.argv[1]);
         pelvisY: actor.joints.sway.__jointState.y,
         thighR: actor.joints.thighR.__jointState.rotation,
         thighL: actor.joints.thighL.__jointState.rotation,
+        thighScaleR: actor.joints.thighR.__jointState.sy,
+        thighScaleL: actor.joints.thighL.__jointState.sy,
+        shinScaleR: actor.joints.shinR.__jointState.sy,
+        shinScaleL: actor.joints.shinL.__jointState.sy,
         armR: angleFor(actor.joints.armR),
         foreR: angleFor(actor.joints.foreR),
         armL: angleFor(actor.joints.armL),
@@ -536,7 +542,13 @@ const {chromium} = require(process.argv[1]);
                 self.assertGreater(abs(held["pelvisX"]), 5)
                 self.assertGreater(held["pelvisY"], 1)
                 self.assertGreater(abs(held["pelvis"]), 0.5)
-                self.assertGreater(abs(held[f"thigh{side}"] - moving[f"thigh{side}"]), 0.2)
+                self.assertGreater(
+                    max(
+                        abs(held[f"thighScale{side}"] - moving[f"thighScale{side}"]),
+                        abs(held[f"shinScale{side}"] - moving[f"shinScale{side}"]),
+                    ),
+                    0.005,
+                )
                 upper = held[f"upper{side}"]
                 lower = held[f"lower{side}"]
                 expected_dx_sign = 1 if target_x > actor_x else -1
