@@ -367,9 +367,20 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
   }, [frame, fps, spanStart, scene]);
 
   const localTime = spanStart + frame / fps;
-  const kicker = String(scene.kicker || (mode === "map3d" ? "FIELD MAP" : "CASE FILE")).toUpperCase();
-  const title = String(scene.title || (mode === "map3d" ? "A changing landscape" : "The evidence trail"));
-  const titleLines = Array.isArray(scene.title_lines) ? scene.title_lines : [title];
+  const modelObjects = Array.isArray(scene.visual_scene?.objects) ? scene.visual_scene.objects : [];
+  const clockCount = modelObjects.filter((item: any) => String(item.kind || "").toLowerCase() === "clock").length;
+  const timeText = [scene.title, scene.kicker, ...modelObjects.map((item: any) => item.label || "")].join(" ").toLowerCase();
+  const isTimeComparison = mode === "map3d" && clockCount >= 2 &&
+    (timeText.includes("decade") || timeText.includes("hours"));
+  const kicker = isTimeComparison
+    ? "THE TIMEFRAME"
+    : String(scene.kicker || (mode === "map3d" ? "FIELD MAP" : "CASE FILE")).toUpperCase();
+  const title = isTimeComparison
+    ? "20 Hours vs a Decade"
+    : String(scene.title || (mode === "map3d" ? "A changing landscape" : "The evidence trail"));
+  const titleLines = isTimeComparison
+    ? [title]
+    : Array.isArray(scene.title_lines) ? scene.title_lines : [title];
   const conceptText = [title, kicker, ...(Array.isArray(scene.steps) ? scene.steps.map((item: any) => item.text || "") : [])].join(" ").toLowerCase();
   const isConceptScene = Boolean(scene.visual_scene) || /inaction|incompetence|guitar|ukulele|banjo|fretboard|complex|attainable|task|potential/.test(conceptText);
   const beats = Array.isArray(scene.steps) ? scene.steps : Array.isArray(scene.nodes) ? scene.nodes : [];
@@ -383,9 +394,9 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
   return (
     <div style={{position: "absolute", inset: 0, overflow: "hidden", background: mode === "map3d" ? "#073442" : "#080f1d"}}>
       <canvas ref={canvasRef} style={{position: "absolute", inset: 0, width: "100%", height: "100%"}} />
-      <div style={{position: "absolute", left: 72, right: 72, top: 154, fontFamily: "Inter", fontWeight: 700, color: "#fff", textShadow: "0 3px 18px rgba(0,0,0,.72)"}}>
+      <div style={{position: "absolute", left: 72, right: 72, top: isTimeComparison ? 108 : 154, fontFamily: "Inter", fontWeight: 700, color: "#fff", textShadow: "0 3px 18px rgba(0,0,0,.72)"}}>
         <div style={{fontSize: 27, letterSpacing: 5, color: mode === "map3d" ? "#f1d786" : "#f07960", marginBottom: 17}}>{kicker}</div>
-        {titleLines.map((line: string, i: number) => <div key={i} style={{fontSize: 67, lineHeight: 1.06, maxWidth: 780}}>{line}</div>)}
+        {titleLines.map((line: string, i: number) => <div key={i} style={{fontSize: isTimeComparison ? 58 : 67, lineHeight: 1.06, maxWidth: 780}}>{line}</div>)}
       </div>
       {labels.length > 0 && !(mode === "map3d" && isConceptScene) ? (
         <div style={{position: "absolute", left: 72, right: 72, top: 1250, display: "flex", flexDirection: "column", gap: 13}}>
