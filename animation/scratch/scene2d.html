@@ -229,7 +229,7 @@
       thighBoneL: legL.thighBone, kneeWrapL: legL.kneeWrap,
       shinBoneL: legL.shinBone, footWrapL: legL.footWrap,
     };
-    const actor = {id: cfg.id || "you", g, scaler, sway, joints, x: px(cfg.x), scale, face: cfg.flip ? -1 : 1};
+    const actor = {id: cfg.id || "you", g, scaler, sway, joints, x: px(cfg.x), y: GROUND, scale, face: cfg.flip ? -1 : 1};
     gsap.set(g, {x: actor.x, y: GROUND});
     jointSet(sway, 0);
     jointSet(torso, 2);
@@ -471,24 +471,87 @@
     }
   }
 
-  function addWeightShift(actor, direction, at, span, strength = 1) {
-    const sign = direction >= 0 ? 1 : -1;
-    const pelvisAngle = sign * 1.2 * strength;
-    const pelvisX = sign * 12 * strength;
+  // One action-independent leg-physics layer. Actions describe intent; this
+  // profile table converts that intent into a pelvis load and planted-foot IK.
+  // Unknown future actor verbs receive a conservative balance response.
+  const LEG_PHYSICS_PROFILES = Object.freeze({
+    stand:     {mode: "stance", strength: 0},
+    idle:      {mode: "stance", strength: 0},
+    walk:      {mode: "gait"},
+    exit:      {mode: "gait"},
+    point:     {direction: "target", strength: 0.9, torsoBalance: true},
+    push:      {direction: "target", strength: 1.0, rootAware: true, durationScale: 1, ease: "power2.inOut"},
+    pull:      {direction: "oppositeTarget", strength: 0.95, rootAware: true, durationScale: 1, ease: "power2.inOut"},
+    shrug:     {direction: "face", strength: 0.6},
+    nod:       {direction: "face", strength: 0.35, torsoBalance: true},
+    shake:     {direction: "face", strength: 0.25, torsoBalance: true},
+    slump:     {direction: "oppositeFace", strength: 0.8},
+    raise_hand:{direction: "face", strength: 0.55},
+    turn:      {direction: "face", strength: 0.7, torsoBalance: true},
+    enter:     {direction: "face", strength: 0.28},
+    look:      {direction: "target", strength: 0.65, torsoBalance: true},
+    think:     {direction: "face", strength: 0.55, torsoBalance: true},
+  });
+
+  function legLoadDirection(actor, step, profile, rootStart) {
+    const face = actor.face >= 0 ? 1 : -1;
+    if (profile.direction === "neutral") return 0;
+    if (profile.direction === "face") return face;
+    if (profile.direction === "oppositeFace" || profile.direction === "counterFace") return -face;
+    if (profile.direction === "target" || profile.direction === "oppositeTarget") {
+      const targetX = step.x != null
+        ? px(step.x)
+        : (state.props[0] ? state.props[0].x : rootStart.x + face * 220);
+      const delta = targetX - rootStart.x;
+      const toward = Math.abs(delta) > 8 ? Math.sign(delta) : face;
+      return profile.direction === "oppositeTarget" ? -toward : toward;
+    }
+    return face;
+  }
+
+  function applyGlobalLegPhysics(actor, step, at, span, rootStart) {
+    const action = String(step.action || "").toLowerCase();
+    const profile = LEG_PHYSICS_PROFILES[action] || {direction: "face", strength: 0.22};
+    // Locomotion has a phase-based footfall schedule, but it uses this exact
+    // same IK solver through tweenLegPose rather than a separate limb rig.
+    if (profile.mode === "gait") return;
+
+    const direction = legLoadDirection(actor, step, profile, rootStart);
+    const strength = clamp(num(profile.strength, 0.22), 0, 1);
+    const pelvisAngle = direction * 1.2 * strength;
+    const pelvisX = direction * 12 * strength;
     const pelvisY = 3 * strength;
-    // Move the pelvis over the supporting side and slightly compress the legs.
-    // The inverse solve keeps both shoe soles planted instead of sliding with it.
-    tweenLegPose(actor, STANCE_FEET, pelvisAngle, at, span * 0.46, "power2.out", {
-      pelvisX, pelvisY,
-    });
-    jointTween(actor.joints.torso, {
-      rotation: sign * 2.8 * strength, duration: span * 0.46, ease: "power2.out",
-    }, at);
+
+    // When an action translates the root (push/pull), shift the local targets
+    // by the inverse root displacement. Both shoes retain their world contacts.
+    const rootDX = profile.rootAware ? actor.x - rootStart.x : 0;
+    const rootDY = profile.rootAware ? actor.y - rootStart.y : 0;
+    const targets = {
+      R: {
+        x: STANCE_FEET.R.x - rootDX / actor.scale,
+        y: STANCE_FEET.R.y - rootDY / actor.scale,
+      },
+      L: {
+        x: STANCE_FEET.L.x - rootDX / actor.scale,
+        y: STANCE_FEET.L.y - rootDY / actor.scale,
+      },
+    };
+
+    tweenLegPose(
+      actor, targets, pelvisAngle, at, span * num(profile.durationScale, 0.46),
+      profile.ease || "power2.out", {pelvisX, pelvisY},
+    );
+    if (profile.torsoBalance) {
+      jointTween(actor.joints.torso, {
+        rotation: direction * 2.8 * strength,
+        duration: span * 0.46,
+        ease: "power2.out",
+      }, at);
+    }
   }
 
   const actionFns = {
     stand(actor, step, at, span) {
-      tweenLegPose(actor, STANCE_FEET, 0, at, span, "sine.inOut");
       jointTween(actor.joints.torso, {rotation: 2, duration: span, ease: "sine.inOut"}, at);
       jointTween(actor.joints.head, {rotation: 0, duration: span, ease: "sine.inOut"}, at);
       armTo(actor, "R", ARM_REST.R.shoulder, ARM_REST.R.elbow, at, span, "sine.inOut");
@@ -499,6 +562,7 @@
       const dist = Math.abs(target - actor.x);
       if (dist < 8) {
         actionFns.stand(actor, step, at, span);
+        tweenLegPose(actor, STANCE_FEET, 0, at, span, "sine.inOut");
         return;
       }
       const direction = target >= actor.x ? 1 : -1;
@@ -551,7 +615,6 @@
       armTo(actor, side, pose.shoulder, pose.elbow, at, span);
       armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span, "sine.inOut");
       jointTween(actor.joints.head, {rotation: sign * 10, duration: span * 0.62, ease: "sine.out"}, at);
-      addWeightShift(actor, sign, at, span, 0.9);
     },
     push(actor, step, at, span) {
       const target = step.x != null ? px(step.x) : (state.props[0] ? state.props[0].x : actor.x + actor.face * 180);
@@ -564,6 +627,7 @@
       armTo(actor, "L", sign > 0 ? -91 : 91, sign > 0 ? 20 : -20, at, span);
       tl.to(actor.g, {x: actor.x + sign * 26, y: GROUND - 6, duration: span, ease: "power2.inOut"}, at);
       actor.x += sign * 26;
+      actor.y = GROUND - 6;
     },
     pull(actor, step, at, span) {
       const target = step.x != null ? px(step.x) : (state.props[0] ? state.props[0].x : actor.x + actor.face * 180);
@@ -580,6 +644,7 @@
       jointTween(actor.joints.torso, {rotation: -sign * 10, duration: span * 0.55, ease: "power2.inOut"}, at + span * 0.45);
       tl.to(actor.g, {x: actor.x - sign * 30, y: GROUND + 3, duration: span * 0.55, ease: "power2.inOut"}, at + span * 0.45);
       actor.x -= sign * 30;
+      actor.y = GROUND + 3;
     },
     shrug(actor, step, at, span) {
       // Compact "I don't know" silhouette: elbows stay wide, forearms fold
@@ -590,22 +655,18 @@
       jointTween(actor.joints.torso, {rotation: 6, duration: span * 0.3, ease: "power2.out"}, at);
       jointTween(actor.joints.torso, {rotation: 3, duration: span * 0.32, ease: "sine.out"}, at + span * 0.32);
       jointTween(actor.joints.head, {rotation: 10, duration: span * 0.32, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
-      addWeightShift(actor, actor.face, at, span, 0.6);
     },
     nod(actor, step, at, span) {
       jointTween(actor.joints.head, {rotation: 11, duration: span / 2, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
-      addWeightShift(actor, actor.face, at, span, 0.35);
       armTo(actor, "R", -14, 16, at, span * 0.6, "sine.inOut");
       armTo(actor, "L", 14, -16, at, span * 0.6, "sine.inOut");
     },
     shake(actor, step, at, span) {
       jointTween(actor.joints.head, {rotation: 10, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
-      addWeightShift(actor, actor.face, at, span, 0.25);
       jointTween(actor.joints.armR, {rotation: -17, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
       jointTween(actor.joints.armL, {rotation: 17, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
     },
     slump(actor, step, at, span) {
-      addWeightShift(actor, actor.face, at, span, 0.8);
       jointTween(actor.joints.torso, {rotation: 6, duration: span, ease: "power2.inOut"}, at);
       jointTween(actor.joints.head, {rotation: 11, duration: span}, at);
       armTo(actor, "R", -5, 26, at, span);
@@ -616,13 +677,11 @@
       armTo(actor, "L", ARM_REST.L.shoulder, ARM_REST.L.elbow, at, span, "sine.inOut");
       jointTween(actor.joints.head, {rotation: -7, duration: span * 0.65}, at);
       jointTween(actor.joints.torso, {rotation: -5, duration: span * 0.65, ease: "sine.out"}, at);
-      addWeightShift(actor, actor.face, at, span, 0.55);
     },
     turn(actor, step, at, span) {
       const dir = step.flip != null ? (step.flip ? -1 : 1) : (actor.face === 1 ? -1 : 1);
       actor.face = dir;
       jointTween(actor.joints.head, {rotation: dir * 16, duration: span, ease: "power2.inOut"}, at);
-      addWeightShift(actor, dir, at, span, 0.7);
       armTo(actor, "R", -9 - dir * 8, 16, at, span);
       armTo(actor, "L", 9 - dir * 8, -16, at, span);
     },
@@ -634,6 +693,7 @@
       gsap.set(actor.g, {x: target, y: GROUND + 12, opacity: 0});
       tl.to(actor.g, {opacity: 1, y: GROUND, duration: span * 0.5, ease: "back.out(1.4)"}, at);
       actor.x = target;
+      actor.y = GROUND;
       armTo(actor, "R", -48, 52, at, span, "back.out(1.5)");
       jointTween(actor.joints.torso, {rotation: 4, duration: span * 0.45, yoyo: true, repeat: 1}, at);
       tl.to(actor.g, {x: target + 5, duration: span * 0.25, yoyo: true, repeat: 1}, at + span * 0.15);
@@ -649,7 +709,6 @@
       armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span * 0.8, "sine.inOut");
       jointTween(actor.joints.head, {rotation: sign * 18, duration: span * 0.32, ease: "power2.out"}, at);
       jointTween(actor.joints.head, {rotation: sign * 14, duration: span * 0.28, ease: "sine.out"}, at + span * 0.32);
-      addWeightShift(actor, sign, at, span, 0.65);
     },
     think(actor, step, at, span) {
       const side = actor.face >= 0 ? "R" : "L";
@@ -659,13 +718,11 @@
       armTo(actor, side, pose.shoulder, pose.elbow, at, span, "power2.out");
       armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span * 0.8, "sine.inOut");
       jointTween(actor.joints.head, {rotation: -8, duration: span * 0.34, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
-      addWeightShift(actor, actor.face, at, span, 0.55);
     },
     exit(actor, step, at, span) {
-      const target = px(step.x ?? 1.05);
-      tl.to(actor.g, {x: target, duration: span * 1.4, ease: "power2.in"}, at);
+      const target = step.x != null ? step.x : 1.05;
+      actionFns.walk(actor, {...step, x: target}, at, Math.max(span, 0.6));
       tl.to(actor.g, {opacity: 0, duration: span * 0.4}, at + span);
-      actor.x = target;
     },
   };
 
@@ -735,7 +792,10 @@
       const next = steps[index + 1] ? num(steps[index + 1].t, at + 0.8) : end;
       const span = clamp((next - at) * 0.8, 0.35, 1.15);
       if (step.actor && step.action && actionFns[step.action]) {
-        actionFns[step.action](actors.get(step.actor) || state.actors[0], step, at, span);
+        const actor = actors.get(step.actor) || state.actors[0];
+        const rootStart = {x: actor.x, y: actor.y};
+        actionFns[step.action](actor, step, at, span);
+        applyGlobalLegPhysics(actor, step, at, span, rootStart);
       } else if (step.prop && step.action && propFns[step.action]) {
         propFns[step.action](byId.get(step.prop), step, at, span);
       }
