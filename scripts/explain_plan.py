@@ -1709,24 +1709,41 @@ def split_independent_action_spans(raw_spans: list, words: list[dict]) -> tuple[
 
 
 def guitar_play_supplement(words: list[dict]) -> dict | None:
-    """Build a one-object, verb-grounded guitar scene when the model omits the spoken example."""
-    guitar_i = find_word(words, "guitar")
-    if guitar_i is None:
-        return None
-    candidates = [
-        index for index in range(max(0, guitar_i - 6), guitar_i)
-        if norm(words[index]["w"]) in {"play", "plays", "playing", "played"}
+    """Build a verb-grounded guitar action beat, including a repeated later practice mention."""
+    guitar_indices = [
+        index for index, word in enumerate(words)
+        if norm(word["w"]).rstrip(".,;:!?") in {"guitar", "guitars"}
     ]
-    if not candidates:
+    if not guitar_indices:
         return None
-    play_i = candidates[-1]
+
+    play_forms = {"play", "plays", "playing", "played", "practice", "practices",
+                  "practicing", "practised", "practiced", "strum", "strums",
+                  "strumming", "strummed"}
+    playable = []
+    for guitar_index in guitar_indices:
+        verbs = [
+            index for index in range(max(0, guitar_index - 7), guitar_index)
+            if norm(words[index]["w"]).rstrip(".,;:!?") in play_forms
+        ]
+        if verbs:
+            playable.append((guitar_index, verbs[-1]))
+    if not playable:
+        return None
+
+    first_guitar, play_i = playable[0]
+    last_guitar = playable[-1][0]
     guy_i = find_word(words, "guy", max(0, play_i - 16))
     anchor_i = guy_i if guy_i is not None and guy_i <= play_i else max(0, play_i - 5)
-    start = max(0.5, float(words[anchor_i]["s"]) - 0.45)
-    end_i = find_word(words, "hours", guitar_i + 1)
-    last_i = end_i if end_i is not None and end_i <= guitar_i + 6 else guitar_i
+    start = max(0.5, float(words[anchor_i]["s"]) - 0.35)
+
+    # Include a second spoken play-through when the speaker repeats the example.
+    end_i = last_guitar
+    hours_i = find_word(words, "hours", first_guitar + 1)
+    if hours_i is not None and hours_i <= first_guitar + 6:
+        end_i = max(end_i, hours_i)
     end = min(max(float(word["e"]) for word in words),
-              float(words[last_i]["e"]) + 0.85)
+              float(words[end_i]["e"]) + 0.12)
     if end - start < MIN_SPAN:
         start = max(0.5, end - MIN_SPAN)
     if end - start < MIN_SPAN:
@@ -1737,7 +1754,7 @@ def guitar_play_supplement(words: list[dict]) -> dict | None:
         return None
 
     object_at = min(max(start + 0.1, start), end - 0.8)
-    evidence = spoken_phrase(words, play_i, guitar_i)
+    evidence = spoken_phrase(words, play_i, first_guitar)
     return {
         "start": round(start, 3),
         "end": round(end, 3),
@@ -1770,11 +1787,58 @@ def guitar_play_supplement(words: list[dict]) -> dict | None:
     }
 
 
+def decade_delay_supplement(words: list[dict]) -> dict | None:
+    """Represent the spoken decade of delay as a body-action sequence."""
+    decade_i = find_word(words, "decade")
+    if decade_i is None:
+        return None
+    delay_forms = {"delay", "delays", "delayed", "delaying"}
+    delay_i = next(
+        (index for index in range(decade_i + 1, min(len(words), decade_i + 10))
+         if norm(words[index]["w"]).rstrip(".,;:!?") in delay_forms),
+        None,
+    )
+    if delay_i is None:
+        return None
+    problem_i = next(
+        (index for index in range(max(0, decade_i - 10), decade_i)
+         if norm(words[index]["w"]).rstrip(".,;:!?") in {"problem", "problems"}),
+        None,
+    )
+    start_anchor = problem_i if problem_i is not None else max(0, decade_i - 2)
+    # Hold the prior 20-hour claim long enough to read, then begin the delay beat.
+    start = max(0.5, float(words[start_anchor]["s"]) + 0.18)
+    hours_i = find_word(words, "hours", delay_i + 1)
+    last_i = hours_i if hours_i is not None and hours_i <= delay_i + 8 else delay_i
+    end = min(max(float(word["e"]) for word in words), float(words[last_i]["e"]) + 0.55)
+    if end - start < MIN_SPAN:
+        end = min(max(float(word["e"]) for word in words), start + MIN_SPAN)
+    if end - start > MAX_SPAN:
+        end = start + MAX_SPAN
+    if end - start < MIN_SPAN:
+        return None
+    return {
+        "start": round(start, 3),
+        "end": round(end, 3),
+        "scene": {
+            "type": "flow",
+            "kicker": "THE PROBLEM",
+            "title": "A decade of delay",
+            "steps": [
+                {"at": round(float(words[decade_i]["s"]), 3), "icon": "clock",
+                 "text": str(words[decade_i]["w"]).strip(".,;:!?")},
+                {"at": round(float(words[delay_i]["s"]), 3), "icon": "clock",
+                 "text": str(words[delay_i]["w"]).strip(".,;:!?")},
+            ],
+        },
+    }
+
+
 def supplement_critical_visual_claims(
     spans: list[dict], raw: list[dict], words: list[dict],
 ) -> tuple[list[dict], list[str]]:
-    """Fill spare scene slots with transcript-grounded, high-value visual beats."""
-    if not spans or not raw or len(spans) >= MAX_SPANS:
+    """Repair missing or mistimed explanatory actions using transcript timestamps."""
+    if not raw or not words:
         return spans, []
 
     def scene_text(items: list[dict]) -> str:
@@ -1790,43 +1854,122 @@ def supplement_critical_visual_claims(
                               if isinstance(row, dict))
         return " ".join(chunks).lower()
 
-    existing = scene_text(spans)
+    complex_i = find_word(words, "complex")
+    attainable_i = find_word(
+        words, "attainable", complex_i + 1 if complex_i is not None else 0,
+    )
+    complex_start = float(words[complex_i]["s"]) if complex_i is not None else None
+    attainable_end = float(words[attainable_i]["e"]) if attainable_i is not None else None
+
+    def is_mistimed_mindset(item: dict) -> bool:
+        scene = item.get("scene") or {}
+        title = (str(scene.get("title", "")) + " " + str(scene.get("kicker", ""))).lower()
+        if "complex" not in title or "attainable" not in title:
+            return False
+        if complex_start is None or attainable_end is None:
+            return False
+        start = num(item.get("start"), 0.0)
+        end = num(item.get("end"), 0.0)
+        return start > complex_start + 1.2 or end < attainable_end - 0.25
+
+    # A keyword match is not coverage: require the visual to occupy the spoken
+    # before/after interval, otherwise replace the stale model scene.
+    kept = [item for item in spans if not is_mistimed_mindset(item)]
+    existing = scene_text(kept)
     candidates: list[tuple[str, dict]] = []
 
-    if not ("complex" in existing and "attainable" in existing):
+    delay = decade_delay_supplement(words)
+    if delay and not any(
+        "decade" in scene_text([item]) and
+        abs(num(item.get("start")) - delay["start"]) <= 0.8
+        for item in kept
+    ):
+        candidates.append(("DECADE DELAY", delay))
+
+    def has_guitar_play(items: list[dict]) -> bool:
+        for item in items:
+            visual = (item.get("scene") or {}).get("visual_scene") or {}
+            by_id = {str(obj.get("id")): obj for obj in visual.get("objects", [])
+                     if isinstance(obj, dict)}
+            for action in visual.get("actions", []):
+                if not isinstance(action, dict):
+                    continue
+                target = by_id.get(str(action.get("target", "")), {})
+                kind = str(target.get("kind", "")).lower()
+                label = str(target.get("label", "")).lower()
+                if (kind == "guitar" or "guitar" in label) and str(action.get("action", "")).lower() in {
+                    "play", "practice", "strum",
+                }:
+                    return True
+        return False
+
+    guitar = guitar_play_supplement(words)
+    if guitar and not has_guitar_play(kept):
+        candidates.append(("GUITAR EXAMPLE", guitar))
+
+    # Replace a model-authored complexity metaphor when its graphic starts after
+    # the actual spoken shift or is bundled with unrelated example objects.
+    mindset = None
+    if complex_i is not None and attainable_i is not None:
         mindset = next(
             (item for item in fallback_scenes(words)
              if str((item.get("scene") or {}).get("kicker", "")).upper() == "MINDSET SHIFT"),
             None,
         )
-        if mindset:
-            candidates.append(("MINDSET SHIFT", mindset))
+    has_timed_mindset = any(
+        (complex_start is not None and attainable_end is not None
+         and num(item.get("start")) <= complex_start + 0.8
+         and num(item.get("end")) >= attainable_end - 0.25)
+        for item in kept
+    )
+    if mindset and not has_timed_mindset:
+        candidates.append(("MINDSET SHIFT", mindset))
 
-    if "guitar" not in existing:
-        guitar = guitar_play_supplement(words)
-        if guitar:
-            candidates.append(("GUITAR EXAMPLE", guitar))
-
-    available = MAX_SPANS - len(spans)
-    candidates = candidates[:available]
     if not candidates:
-        return spans, []
+        return kept, []
 
-    # Re-sanitize the combined set so timing, grounding, and overlap checks remain
-    # identical to model-authored scenes. Supplements contain only explicit transcript evidence.
-    split_raw, _ = split_independent_action_spans(raw, words)
+    base_raw = []
+    for item in raw:
+        scene = item.get("scene") if isinstance(item.get("scene"), dict) else item
+        title = (str(scene.get("title", "")) + " " + str(scene.get("kicker", ""))).lower()
+        if "complex" in title and "attainable" in title and is_mistimed_mindset(item):
+            continue
+        base_raw.append(dict(item))
+
+    # Give the opening claim its own readable span before the decade-of-delay action.
+    delay_candidate = next((item for label, item in candidates if label == "DECADE DELAY"), None)
+    if delay_candidate:
+        for item in base_raw:
+            scene = item.get("scene") if isinstance(item.get("scene"), dict) else item
+            visual = scene.get("visual_scene") or {}
+            object_text = " ".join(str(obj.get("label", "")) for obj in visual.get("objects", [])
+                                   if isinstance(obj, dict)).lower()
+            title = str(scene.get("title", "")).lower()
+            if "20 hours" in (title + " " + object_text):
+                item["end"] = min(
+                    num(item.get("end"), delay_candidate["start"]),
+                    round(delay_candidate["start"] - 0.4, 3),
+                )
+
+    split_raw, _ = split_independent_action_spans(base_raw, words)
     combined = sanitize([*split_raw, *(item for _, item in candidates)], words)
-    if len(combined) <= len(spans):
+    # Keep the original valid scenes if a supplement set cannot improve coverage.
+    if not combined:
         return spans, []
 
-    covered = scene_text(combined)
-    accepted = [
-        label for label, _ in candidates
-        if (label == "MINDSET SHIFT" and "complex" in covered and "attainable" in covered)
-        or (label == "GUITAR EXAMPLE" and "guitar" in covered)
-    ]
+    accepted = []
+    for label, candidate in candidates:
+        candidate_start = num(candidate.get("start"))
+        candidate_end = num(candidate.get("end"))
+        if any(
+            abs(num(item.get("start")) - candidate_start) <= 0.9
+            and abs(num(item.get("end")) - candidate_end) <= 1.0
+            for item in combined
+        ):
+            accepted.append(label)
+
     for label in accepted:
-        print(f"explain: added transcript-grounded {label} scene missing from the LLM plan",
+        print(f"explain: added transcript-timed {label} action scene",
               file=sys.stderr)
     return combined, accepted
 
