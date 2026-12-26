@@ -822,14 +822,16 @@
     const rootAware = profile.rootAware !== false;
     const rootDX = rootAware ? actor.x - rootStart.x : 0;
     const rootDY = rootAware ? actor.y - rootStart.y : 0;
+    const stanceFeet = actor.profileMode ? PROFILE_STANCE_FEET : STANCE_FEET;
+    const facing = actor.profileMode && actor.face < 0 ? -1 : 1;
     const targets = {
       R: {
-        x: STANCE_FEET.R.x - rootDX / actor.scale,
-        y: STANCE_FEET.R.y - rootDY / actor.scale,
+        x: stanceFeet.R.x - rootDX / (actor.scale * facing),
+        y: stanceFeet.R.y - rootDY / actor.scale,
       },
       L: {
-        x: STANCE_FEET.L.x - rootDX / actor.scale,
-        y: STANCE_FEET.L.y - rootDY / actor.scale,
+        x: stanceFeet.L.x - rootDX / (actor.scale * facing),
+        y: stanceFeet.L.y - rootDY / actor.scale,
       },
     };
 
@@ -918,11 +920,11 @@
         const targets = {
           R: {
             x: (worldFeet.R.x - rootX) / (actor.scale * facing),
-            y: 206 + (worldFeet.R.y - currentRootY) / actor.scale - currentSwayY,
+            y: 206 + (worldFeet.R.y - currentRootY) / actor.scale,
           },
           L: {
             x: (worldFeet.L.x - rootX) / (actor.scale * facing),
-            y: 206 + (worldFeet.L.y - currentRootY) / actor.scale - currentSwayY,
+            y: 206 + (worldFeet.L.y - currentRootY) / actor.scale,
           },
         };
         const swing = Math.sin(progress * halfSteps * Math.PI) * localDirection;
