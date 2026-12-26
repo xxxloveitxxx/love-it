@@ -966,7 +966,7 @@ class CriticalSceneSupplementTests(unittest.TestCase):
                 item["start"], item["end"] = 22.38, 28.38
         rebuilt, labels = ep.supplement_critical_visual_claims(accepted, raw, words)
 
-        self.assertEqual(labels, ["DECADE DELAY", "GUITAR EXAMPLE", "MINDSET SHIFT"])
+        self.assertEqual(labels, ["DECADE DELAY", "MINDSET SHIFT", "GUITAR EXAMPLE"])
         self.assertEqual(len(rebuilt), 4)
         titles = [item["scene"]["title"].lower() for item in rebuilt]
         self.assertTrue(any("competent" in title for title in titles))
