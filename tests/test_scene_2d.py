@@ -237,7 +237,8 @@ class TemplateContractTests(unittest.TestCase):
         shrug = self.html.split("shrug(actor, step, at, span) {", 1)[1].split("nod(actor", 1)[0]
         self.assertIn('armTo(actor, "R", -118, -76', shrug)
         self.assertIn('armTo(actor, "L", 118, 76', shrug)
-        self.assertIn("addWeightShift(actor, actor.face, at, span, 0.6)", shrug)
+        self.assertIn('shrug:     {direction: "face", strength: 0.6}', self.html)
+        self.assertNotIn("addWeightShift", shrug)
         self.assertIn("actor.joints.torso", shrug)
         self.assertNotIn("actor.g", shrug)
         self.assertNotIn("actor.joints.thighR", shrug)
@@ -300,8 +301,8 @@ class TemplateContractTests(unittest.TestCase):
         think = self.html.split("think(actor, step, at, span) {", 1)[1].split("exit(actor", 1)[0]
         self.assertIn("solveArmPose(side, sign * 42, -250)", look)
         self.assertIn("solveArmPose(side, targetX, -200)", think)
-        self.assertIn("addWeightShift(actor, sign, at, span, 0.65)", look)
-        self.assertIn("addWeightShift(actor, actor.face, at, span, 0.55)", think)
+        self.assertIn('look:      {direction: "target", strength: 0.65, torsoBalance: true}', self.html)
+        self.assertIn('think:     {direction: "face", strength: 0.55, torsoBalance: true}', self.html)
         self.assertNotIn("actor.g", look)
         self.assertNotIn("actor.g", think)
         self.assertNotIn("actor.joints.thighR", look)
@@ -324,20 +325,27 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("solveArmPose(side, targetLocalX, -230)", point)
         self.assertNotIn("rotation: 0", point)
 
-    def test_gestures_include_full_body_weight_shift(self):
-        motion = self.html.split("function addWeightShift", 1)[1].split("const actionFns", 1)[0]
-        self.assertIn("actor.joints.torso", motion)
-        self.assertIn("tweenLegPose(actor, STANCE_FEET, pelvisAngle", motion)
-        self.assertIn("const pelvisX = sign * 12 * strength;", motion)
-        self.assertIn("const pelvisY = 3 * strength;", motion)
-        self.assertIn('const baseKneeOffset = side === "R" ? 10 : -10;', self.html)
+    def test_global_leg_physics_profiles_cover_every_actor_action(self):
+        profiles = self.html.split("const LEG_PHYSICS_PROFILES", 1)[1].split("function legLoadDirection", 1)[0]
+        for action in ("stand", "idle", "walk", "exit", "point", "push", "pull", "shrug",
+                       "nod", "shake", "slump", "raise_hand", "turn", "enter", "look", "think"):
+            with self.subTest(action=action):
+                self.assertRegex(profiles, rf"\\b{action}:")
+        dispatch = self.html.split("const steps =", 1)[1].split("});", 1)[0]
+        self.assertIn("applyGlobalLegPhysics(actor, step, at, span, rootStart);", dispatch)
+        self.assertIn("const profile = LEG_PHYSICS_PROFILES[action] || {direction: \"face\", strength: 0.22};", self.html)
+        self.assertIn("function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0)", self.html)
+        self.assertIn("const baseKneeOffset = side === \"R\" ? 10 : -10;", self.html)
         self.assertIn("const loadKneeShift = Math.max(-6, Math.min(6, pelvisX * 0.55));", self.html)
         self.assertIn("const kneeOffset = baseKneeOffset + loadKneeShift;", self.html)
         self.assertIn("thighScale:", self.html)
         self.assertIn("shinScale:", self.html)
+        self.assertIn("sy: pose.thighScale", self.html)
+        self.assertIn("sy: pose.shinScale", self.html)
+        self.assertIn("rootDX / actor.scale", self.html)
+        self.assertIn("rootDY / actor.scale", self.html)
+        self.assertNotIn("addWeightShift", self.html)
         self.assertNotIn("requestedKneeDirection", self.html)
-        self.assertIn("pelvisX, pelvisY,", motion)
-        self.assertNotIn("actor.g", motion)
 
     def test_stationary_gestures_keep_the_root_and_feet_planted(self):
         boundaries = {
@@ -353,7 +361,8 @@ class TemplateContractTests(unittest.TestCase):
             body = self.html.split(action + "(actor, step, at, span) {", 1)[1].split(following + "(actor", 1)[0]
             with self.subTest(action=action):
                 self.assertNotIn("actor.g", body)
-        self.assertIn("tweenLegPose(actor, STANCE_FEET, pelvisAngle", self.html)
+        self.assertIn("applyGlobalLegPhysics(actor, step, at, span, rootStart);", self.html)
+        self.assertIn("tweenLegPose(actor, targets, pelvisAngle", self.html)
         self.assertIn("function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0)", self.html)
         self.assertIn("sway.appendChild(wrap);", self.html)
         self.assertNotIn("hip.appendChild(wrap);", self.html)
@@ -588,6 +597,17 @@ const {chromium} = require(process.argv[1]);
                 for foot in ("rightFoot", "leftFoot"):
                     self.assertAlmostEqual(moving[foot]["x"], held[foot]["x"], delta=4.0)
                     self.assertAlmostEqual(moving[foot]["y"], held[foot]["y"], delta=4.0)
+
+    def test_push_and_pull_use_global_ik_without_sliding_planted_feet(self):
+        for action, actor_x, target_x in (("push", 0.3, 0.8), ("pull", 0.7, 0.18)):
+            with self.subTest(action=action):
+                samples = self._sample_point(actor_x, target_x, action=action)
+                initial, held = samples["initial"], samples["held"]
+                self.assertGreater(abs(held["x"] - initial["x"]), 15)
+                self.assertGreater(abs(held["pelvisX"]), 5)
+                for foot in ("rightFoot", "leftFoot"):
+                    self.assertAlmostEqual(initial[foot]["x"], held[foot]["x"], delta=4.0)
+                    self.assertAlmostEqual(initial[foot]["y"], held[foot]["y"], delta=4.0)
 
     def test_thinking_hand_stays_outside_the_head(self):
         held = self._sample_point(0.34, 0.78, action="think")["held"]
