@@ -29,3 +29,9 @@ Upstream credits (from its README): renders with HyperFrames by HeyGen; draws
 with three.js; animates with GSAP; runs headless Chrome via Playwright. Fonts
 are Inter, Inter Tight, Poppins, JetBrains Mono, Montserrat, Pixelify Sans,
 Newsreader and Archivo Black, all under the SIL Open Font License 1.1.
+
+## StickFigure Animation Engine
+
+`kit/vendor/stickfigure-engine.iife.js` is a browser-compatible adaptation of the bundled JavaScript from [GmasterPo/StickFigure-Animation-Engine](https://github.com/GmasterPo/StickFigure-Animation-Engine), version 1.0.0, upstream commit `b8833fbe17aa5542daae141b88b3337a0bc4fa00`. The bundle implementation is unchanged; only its final ESM export list is attached to `window.StickFigureEngine` so the existing offline `file://` renderer can load it. The upstream MIT license is included at `kit/vendor/STICKFIGURE-ENGINE-LICENSE`.
+
+The integration uses the upstream `Skeleton` forward-kinematics model and `SVGRenderer`; character proportions and rendering colors are configured locally by the adapter. The global leg-physics layer remains responsible for foot targets and load transfer.
