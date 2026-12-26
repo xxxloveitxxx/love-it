@@ -27,8 +27,10 @@ function makeGuitarPractice(width: number, height: number): ConceptSceneBundle {
   scene.background = new THREE.Color("#101c29");
   scene.fog = new THREE.Fog("#101c29", 18, 42);
   const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 100);
-  camera.position.set(0.15, 0.0, 20);
-  camera.lookAt(0, -0.65, 0);
+  // Tight instrument close-up: the strings, fretting hand and strumming motion
+  // must be large enough to read in a 9:16 short.
+  camera.position.set(0.55, 1.15, 12.2);
+  camera.lookAt(0, -0.15, 0);
   addLighting(scene, true);
 
   const floor = new THREE.Mesh(
@@ -64,8 +66,9 @@ function makeGuitarPractice(width: number, height: number): ConceptSceneBundle {
   }
 
   const guitar = new THREE.Group();
-  guitar.scale.setScalar(0.84);
-  guitar.position.y = -0.48;
+  guitar.scale.setScalar(0.92);
+  guitar.position.set(-0.08, -0.62, 0);
+  guitar.rotation.z = -0.10;
   scene.add(guitar);
 
   const bodyShape = new THREE.Shape();
@@ -174,14 +177,44 @@ function makeGuitarPractice(width: number, height: number): ConceptSceneBundle {
   const palm = new THREE.Mesh(new THREE.SphereGeometry(0.28, 18, 14), skin);
   palm.scale.set(0.92, 1.25, 0.58);
   hand.add(palm);
+  // Fingers lie across the fretboard so they visibly press the strings,
+  // rather than hanging vertically like a disconnected blob.
   for (let i = 0; i < 4; i += 1) {
-    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.22, 4, 8), skin);
-    finger.position.set(-0.17 + i * 0.11, 0.25 + (i % 2) * 0.06, 0.06);
-    finger.rotation.z = -0.2;
+    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.26, 4, 8), skin);
+    finger.position.set(0.02, -0.13 + i * 0.105, 0.18);
+    finger.rotation.z = Math.PI / 2;
     hand.add(finger);
   }
+  const frettingForearm = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.17, 1.02, 5, 10), skin,
+  );
+  frettingForearm.position.set(-0.62, -0.42, -0.08);
+  frettingForearm.rotation.z = -0.42;
+  guitar.add(frettingForearm);
   hand.position.set(-0.42, 0.15, 0.72);
   guitar.add(hand);
+
+  // The picking hand crosses the strings above the sound hole on every stroke.
+  const strummingArm = new THREE.Group();
+  const strummingForearm = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.16, 0.9, 5, 10), skin,
+  );
+  strummingForearm.position.set(0.98, -0.78, 0.48);
+  strummingForearm.rotation.z = -0.5;
+  strummingArm.add(strummingForearm);
+  const strummingPalm = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 14), skin);
+  strummingPalm.position.set(0.55, -1.34, 0.76);
+  strummingPalm.scale.set(1.05, 0.82, 0.62);
+  strummingArm.add(strummingPalm);
+  const strummingFingers: any[] = [];
+  for (let i = 0; i < 3; i += 1) {
+    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.27, 4, 8), skin);
+    finger.position.set(0.42 + i * 0.12, -1.56, 0.79);
+    finger.rotation.z = -0.2 + i * 0.08;
+    strummingArm.add(finger);
+    strummingFingers.push(finger);
+  }
+  guitar.add(strummingArm);
 
   const pick = new THREE.Mesh(
     new THREE.ConeGeometry(0.12, 0.3, 3),
@@ -203,10 +236,18 @@ function makeGuitarPractice(width: number, height: number): ConceptSceneBundle {
         material.emissive.set(active ? "#e19b3d" : "#000000");
         material.emissiveIntensity = active ? 0.8 + 0.18 * Math.sin(time * 2.4 + index) : 0;
       });
-      hand.position.y = -0.2 + p * 2.2;
+      hand.position.y = -0.25 + p * 1.45;
       hand.rotation.z = Math.sin(time * 1.3) * 0.045;
+      // A readable down/up strum cycle. The fingers pass over the sound hole
+      // and the strings vibrate in response instead of the whole guitar wobbling.
+      const stroke = Math.sin(time * 7.2);
+      strummingArm.position.y = stroke * 0.24;
+      strummingArm.rotation.z = stroke * 0.10;
+      strummingFingers.forEach((finger, index) => {
+        finger.rotation.z = -0.2 + index * 0.08 + stroke * 0.08;
+      });
       strings.forEach((string, index) => {
-        string.rotation.z = Math.sin(time * 8 + index * 0.7) * 0.004;
+        string.rotation.z = Math.sin(time * 14 + index * 0.7) * 0.012;
       });
       frets.forEach((fret, index) => {
         const material = fret.material as any;
@@ -214,10 +255,10 @@ function makeGuitarPractice(width: number, height: number): ConceptSceneBundle {
         material.emissive.set(active ? "#b87531" : "#000000");
         material.emissiveIntensity = active ? 0.2 : 0;
       });
-      guitar.rotation.y = Math.sin(time * 0.28) * 0.07;
-      guitar.rotation.z = Math.sin(time * 0.22) * 0.025;
-      camera.position.x = 0.15 + Math.sin(time * 0.12) * 0.3;
-      camera.lookAt(0, -0.65, 0);
+      guitar.rotation.y = Math.sin(time * 0.28) * 0.045;
+      guitar.rotation.z = -0.10 + Math.sin(time * 0.22) * 0.012;
+      camera.position.x = 0.55 + Math.sin(time * 0.12) * 0.18;
+      camera.lookAt(0, -0.15, 0);
     },
   };
 }
@@ -885,9 +926,9 @@ function makeVisualBlueprintScene(
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(noir ? "#0b111c" : "#101c29");
   scene.fog = new THREE.FogExp2(scene.background as any, 0.026);
-  const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
-  camera.position.set(0.4, 6.8, 17.2);
-  camera.lookAt(0, 0.8, 0);
+  const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 100);
+  camera.position.set(0.3, 5.4, 14.2);
+  camera.lookAt(0, 1.0, 0);
   addLighting(scene, noir);
 
   const floor = new THREE.Mesh(
@@ -919,37 +960,38 @@ function makeVisualBlueprintScene(
   const sideX: Record<string, number> = portrait
     ? {left: defaultX[0], center: 0, right: defaultX[defaultX.length - 1]}
     : {left: -3.25, center: 0, right: 3.25};
-  const platformRadius = portrait
-    ? objectCount <= 2 ? 1.13 : objectCount === 3 ? 0.9 : 0.68
-    : 1.28;
   (visual.objects || []).slice(0, 4).forEach((data: any, index: number) => {
     let x = sideX[data.side] ?? defaultX[index];
     if (occupied.has(Math.round(x * 10))) x = defaultX[index];
     occupied.add(Math.round(x * 10));
-    const y = data.kind === "guitar" ? 0.48 : 0.62, z = 0;
-    const plinth = new THREE.Mesh(
-      new THREE.CylinderGeometry(platformRadius * 0.93, platformRadius, 0.13, 48),
-      new THREE.MeshStandardMaterial({color: "#263c4b", metalness: 0.35, roughness: 0.48}),
+    const z = 0;
+    // One shared floor and a soft contact shadow replace the repeated circular
+    // display plinths that made every unrelated subject look like a product list.
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(1.05, 48),
+      new THREE.MeshBasicMaterial({color: "#000000", transparent: true, opacity: 0.28, depthWrite: false}),
     );
-    plinth.position.set(x, -0.08, z);
-    scene.add(plinth);
-    const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(platformRadius * 0.88, 0.022, 8, 64),
-      new THREE.MeshBasicMaterial({color: noir ? "#d4775f" : "#d4b36f", transparent: true, opacity: 0.48}),
-    );
-    halo.rotation.x = Math.PI / 2;
-    halo.position.set(x, 0.015, z);
-    scene.add(halo);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.set(x, 0.012, z);
+    scene.add(shadow);
 
     const group = makeBlueprintAsset(String(data.kind || "box"), data.parts || []);
-    group.position.set(x, y, z);
-    group.scale.setScalar(0.01);
+    const bounds = new THREE.Box3().setFromObject(group);
+    const size = new THREE.Vector3();
+    bounds.getSize(size);
+    const largest = Math.max(size.x, size.y, size.z, 0.01);
+    const targetSize = portrait ? (objectCount <= 2 ? 2.65 : 2.2) : 3.0;
+    const objectScale = targetSize / largest;
+    group.scale.setScalar(objectScale);
+    group.position.set(x, -bounds.min.y * objectScale + 0.08, z);
+    group.scale.multiplyScalar(0.01);
     scene.add(group);
     const materials: any[] = [];
     group.traverse((child: any) => {
       if (child.isMesh && child.material) materials.push(child.material);
     });
-    objects.push({id: String(data.id), data, group, x, y, z, materials, plinth, halo});
+    // Reveal from a near-zero scale, but keep the object rooted at floor level.
+    objects.push({id: String(data.id), data, group, x, y: group.position.y, z, materials, plinth: shadow, halo: shadow});
   });
 
   const byId = new Map(objects.map((entry) => [entry.id, entry]));
@@ -993,7 +1035,7 @@ function makeVisualBlueprintScene(
         const at = Number(entry.data.at || 0);
         // The first object is present on frame one; later objects retain staggered reveals.
         const show = at <= firstAt ? 1 : smooth((clipTime - at) / 0.75);
-        entry.plinth.visible = entry.halo.visible = show > 0.01;
+        entry.group.visible = show > 0.01;
         reveal.set(entry.id, show);
         const action = actions.find((item: any) => item.object === entry && clipTime >= Number(item.at) &&
           ["grow", "shrink", "pulse", "split", "move_forward", "rise", "rotate", "transform"].includes(item.action));
@@ -1035,12 +1077,402 @@ function makeVisualBlueprintScene(
         const travel = ((clipTime * 0.24) % 1 + 1) % 1;
         link.marker.position.copy(link.curve.getPointAt(travel));
       });
-      camera.position.x = 0.4 + Math.sin(time * 0.07) * 0.24;
-      camera.position.z = 17.2 - clamp01(progress) * 0.65;
-      camera.lookAt(0, 0.8, 0);
+      camera.position.x = 0.3 + Math.sin(time * 0.07) * 0.18;
+      camera.position.z = 14.2 - clamp01(progress) * 0.45;
+      camera.lookAt(0, 1.0, 0);
     },
   };
 }
+
+
+
+function makeTimeComparisonScene(width: number, height: number, duration: number): ConceptSceneBundle {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color("#101c29");
+  scene.fog = new THREE.FogExp2("#101c29", 0.023);
+  const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 100);
+  camera.position.set(0.25, 2.9, 11.8);
+  camera.lookAt(0, 1.05, 0);
+  addLighting(scene, true);
+
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(28, 28),
+    new THREE.MeshStandardMaterial({color: "#172635", roughness: 0.9}),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.12;
+  scene.add(floor);
+
+  const clockFace = (radius: number, x: number, accent: string) => {
+    const group = new THREE.Group();
+    group.position.set(x, 1.15, 0.45);
+    const face = new THREE.Mesh(
+      new THREE.CircleGeometry(radius, 64),
+      new THREE.MeshStandardMaterial({color: "#1a2a39", roughness: 0.34, metalness: 0.26}),
+    );
+    group.add(face);
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(radius * 1.02, radius * 0.075, 14, 72),
+      new THREE.MeshStandardMaterial({color: accent, metalness: 0.62, roughness: 0.24,
+        emissive: accent, emissiveIntensity: 0.18}),
+    );
+    group.add(rim);
+    const inner = new THREE.Mesh(
+      new THREE.TorusGeometry(radius * 0.83, radius * 0.014, 8, 64),
+      new THREE.MeshBasicMaterial({color: "#d9e1df", transparent: true, opacity: 0.35}),
+    );
+    inner.position.z = 0.025;
+    group.add(inner);
+    for (let i = 0; i < 12; i += 1) {
+      const angle = (i / 12) * Math.PI * 2;
+      const tick = new THREE.Mesh(
+        new THREE.BoxGeometry(radius * (i % 3 === 0 ? 0.075 : 0.035), radius * (i % 3 === 0 ? 0.16 : 0.09), 0.035),
+        new THREE.MeshStandardMaterial({color: i % 3 === 0 ? accent : "#d7ddd8"}),
+      );
+      tick.position.set(Math.sin(angle) * radius * 0.78, Math.cos(angle) * radius * 0.78, 0.07);
+      tick.rotation.z = -angle;
+      group.add(tick);
+    }
+    const hourHand = new THREE.Group();
+    const hour = new THREE.Mesh(
+      new THREE.BoxGeometry(radius * 0.075, radius * 0.48, 0.055),
+      new THREE.MeshStandardMaterial({color: "#f0e6d1"}),
+    );
+    hour.position.y = radius * 0.22;
+    hourHand.add(hour);
+    hourHand.position.z = 0.11;
+    group.add(hourHand);
+    const minuteHand = new THREE.Group();
+    const minute = new THREE.Mesh(
+      new THREE.BoxGeometry(radius * 0.045, radius * 0.68, 0.045),
+      new THREE.MeshStandardMaterial({color: accent, emissive: accent, emissiveIntensity: 0.35}),
+    );
+    minute.position.y = radius * 0.31;
+    minuteHand.add(minute);
+    minuteHand.position.z = 0.14;
+    group.add(minuteHand);
+    const pin = new THREE.Mesh(
+      new THREE.SphereGeometry(radius * 0.075, 16, 12),
+      new THREE.MeshStandardMaterial({color: "#f8e6be", metalness: 0.35}),
+    );
+    pin.position.z = 0.18;
+    group.add(pin);
+    scene.add(group);
+    return {group, hourHand, minuteHand, radius, x};
+  };
+
+  const decade = clockFace(1.28, -1.62, "#c49b64");
+  const hours = clockFace(0.98, 1.62, "#64c8c1");
+
+  // Ten physical calendar leaves orbit the decade clock. They turn and peel away
+  // quickly, making the lost years visible instead of just showing a clock icon.
+  const calendarLeaves: any[] = [];
+  for (let i = 0; i < 10; i += 1) {
+    const angle = (i / 10) * Math.PI * 2;
+    const page = new THREE.Group();
+    const card = new THREE.Mesh(
+      new THREE.BoxGeometry(0.38, 0.48, 0.055),
+      new THREE.MeshStandardMaterial({color: i % 2 ? "#9c7660" : "#c49b64",
+        roughness: 0.68, metalness: 0.08}),
+    );
+    page.add(card);
+    for (let row = 0; row < 2; row += 1) {
+      const line = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.025, 0.012),
+        new THREE.MeshBasicMaterial({color: "#efe0c8"}),
+      );
+      line.position.set(0, -0.04 + row * 0.11, 0.036);
+      page.add(line);
+    }
+    page.position.set(
+      -1.62 + Math.cos(angle) * 1.72,
+      1.15 + Math.sin(angle) * 1.72,
+      -0.2,
+    );
+    page.rotation.z = angle + Math.PI / 2;
+    scene.add(page);
+    calendarLeaves.push(page);
+  }
+
+  // The right-hand clock has twenty individually lit markers, a literal progress
+  // path for the first twenty hours rather than another decorative connector.
+  const hourMarkers: any[] = [];
+  for (let i = 0; i < 20; i += 1) {
+    const angle = -Math.PI * 0.88 + (i / 19) * Math.PI * 1.76;
+    const marker = new THREE.Mesh(
+      new THREE.SphereGeometry(i % 5 === 0 ? 0.085 : 0.055, 12, 10),
+      new THREE.MeshStandardMaterial({color: "#536a76", emissive: "#000000", roughness: 0.34}),
+    );
+    marker.position.set(
+      1.62 + Math.cos(angle) * 1.32,
+      1.15 + Math.sin(angle) * 1.32,
+      0.16,
+    );
+    scene.add(marker);
+    hourMarkers.push(marker);
+  }
+
+  const transferCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.22, 0.88, 0.2),
+    new THREE.Vector3(0, 1.62, 0.25),
+    new THREE.Vector3(0.22, 0.88, 0.2),
+  ]);
+  const transfer = new THREE.Mesh(
+    new THREE.TubeGeometry(transferCurve, 32, 0.035, 8, false),
+    new THREE.MeshBasicMaterial({color: "#dfbd7d", transparent: true, opacity: 0.68}),
+  );
+  scene.add(transfer);
+  const pulse = new THREE.Mesh(
+    new THREE.SphereGeometry(0.11, 16, 12),
+    new THREE.MeshStandardMaterial({color: "#fff0bd", emissive: "#edb75f", emissiveIntensity: 1.2}),
+  );
+  scene.add(pulse);
+
+  return {
+    scene,
+    camera,
+    update: (time: number) => {
+      const p = smooth(clamp01(time / Math.max(1, duration)));
+      decade.hourHand.rotation.z = -time * 1.35;
+      decade.minuteHand.rotation.z = -time * 5.2;
+      hours.hourHand.rotation.z = -p * Math.PI * 1.8;
+      hours.minuteHand.rotation.z = -p * Math.PI * 3.5;
+      calendarLeaves.forEach((page, index) => {
+        page.rotation.z += 0.002 + time * 0.0004;
+        page.position.x = -1.62 + Math.cos(index * Math.PI / 5 + time * 0.65) * (1.72 + p * 0.22);
+        page.position.y = 1.15 + Math.sin(index * Math.PI / 5 + time * 0.65) * (1.72 + p * 0.22);
+        page.scale.setScalar(Math.max(0.42, 1 - p * 0.5));
+      });
+      hourMarkers.forEach((marker, index) => {
+        const active = index < Math.ceil(p * hourMarkers.length);
+        const mat = marker.material as any;
+        mat.color.set(active ? "#e6c27d" : "#536a76");
+        mat.emissive.set(active ? "#a96b32" : "#000000");
+        mat.emissiveIntensity = active ? 0.7 + 0.15 * Math.sin(time * 4 + index) : 0;
+      });
+      pulse.position.copy(transferCurve.getPointAt((time * 0.4) % 1));
+      decade.group.scale.setScalar(1 - p * 0.12);
+      hours.group.scale.setScalar(1 + p * 0.13);
+      camera.position.x = 0.25 + Math.sin(time * 0.13) * 0.14;
+      camera.lookAt(0, 1.05, 0);
+    },
+  };
+}
+
+function makeWebsiteBuildScene(width: number, height: number, duration: number): ConceptSceneBundle {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color("#101b29");
+  scene.fog = new THREE.FogExp2("#101b29", 0.025);
+  const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 100);
+  camera.position.set(0.15, 2.25, 11.8);
+  camera.lookAt(0, 0.35, 0);
+  addLighting(scene, true);
+
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(30, 30),
+    new THREE.MeshStandardMaterial({color: "#172635", roughness: 0.9}),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -1.55;
+  scene.add(floor);
+
+  const laptop = new THREE.Group();
+  laptop.position.y = 0.0;
+  scene.add(laptop);
+  const screenFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(4.55, 3.12, 0.18),
+    new THREE.MeshStandardMaterial({color: "#9baeb6", metalness: 0.72, roughness: 0.28}),
+  );
+  screenFrame.position.set(0, 0.15, -0.82);
+  laptop.add(screenFrame);
+  const screen = new THREE.Mesh(
+    new THREE.BoxGeometry(4.34, 2.91, 0.035),
+    new THREE.MeshBasicMaterial({color: "#0a1b2a"}),
+  );
+  screen.position.set(0, 0.15, -0.715);
+  laptop.add(screen);
+
+  const browser = new THREE.Group();
+  const browserBar = new THREE.Mesh(
+    new THREE.BoxGeometry(4.28, 0.24, 0.025),
+    new THREE.MeshBasicMaterial({color: "#1d3446"}),
+  );
+  browserBar.position.set(0, 1.48, -0.68);
+  browser.add(browserBar);
+  for (let i = 0; i < 3; i += 1) {
+    const dot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.035, 10, 8),
+      new THREE.MeshBasicMaterial({color: ["#d87860", "#d9b56f", "#69b9a9"][i]}),
+    );
+    dot.position.set(-1.98 + i * 0.13, 1.48, -0.655);
+    browser.add(dot);
+  }
+  const address = new THREE.Mesh(
+    new THREE.BoxGeometry(2.35, 0.07, 0.02),
+    new THREE.MeshBasicMaterial({color: "#526b7c"}),
+  );
+  address.position.set(0.28, 1.48, -0.65);
+  browser.add(address);
+  laptop.add(browser);
+
+  // The site is built as a sequence of actual page regions, not a blank blue
+  // laptop screen: navigation, hero copy, feature image, CTA, cards and footer.
+  const revealGroups: Array<{group: any; at: number}> = [];
+  const makePageGroup = (at: number) => {
+    const group = new THREE.Group();
+    laptop.add(group);
+    revealGroups.push({group, at});
+    return group;
+  };
+  const panel = (parent: any, w: number, h: number, color: string, x: number, y: number, z = -0.645) => {
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, 0.018),
+      new THREE.MeshBasicMaterial({color}),
+    );
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  };
+
+  const nav = makePageGroup(0.08);
+  panel(nav, 0.5, 0.09, "#d4bd88", -1.72, 1.16);
+  panel(nav, 0.22, 0.055, "#7d9fac", 0.82, 1.16);
+  panel(nav, 0.22, 0.055, "#7d9fac", 1.18, 1.16);
+  panel(nav, 0.22, 0.055, "#7d9fac", 1.54, 1.16);
+
+  const hero = makePageGroup(0.25);
+  panel(hero, 1.82, 0.20, "#e8e8dc", -1.12, 0.76);
+  panel(hero, 1.42, 0.11, "#90a8b2", -1.32, 0.50);
+  panel(hero, 1.22, 0.11, "#90a8b2", -1.42, 0.30);
+  panel(hero, 0.82, 0.18, "#d19b61", -1.55, -0.02);
+  const heroImage = panel(hero, 1.55, 1.02, "#2c667b", 1.13, 0.43);
+  panel(hero, 1.28, 0.08, "#86c2b6", 1.13, 0.43);
+  const heroSun = new THREE.Mesh(
+    new THREE.SphereGeometry(0.25, 16, 12),
+    new THREE.MeshBasicMaterial({color: "#e9c27d"}),
+  );
+  heroSun.position.set(1.48, 0.58, -0.615);
+  hero.add(heroSun);
+  const heroMount = new THREE.Mesh(
+    new THREE.ConeGeometry(0.6, 0.6, 4),
+    new THREE.MeshBasicMaterial({color: "#477e79"}),
+  );
+  heroMount.position.set(0.9, 0.04, -0.615);
+  hero.add(heroMount);
+
+  const cards = makePageGroup(0.61);
+  for (let i = 0; i < 3; i += 1) {
+    const x = -1.35 + i * 1.35;
+    panel(cards, 1.12, 0.58, ["#244558", "#315466", "#3d5d69"][i], x, -0.66);
+    panel(cards, 0.74, 0.065, "#e6d7b8", x - 0.12, -0.55);
+    panel(cards, 0.84, 0.045, "#83a5b1", x - 0.04, -0.73);
+    panel(cards, 0.6, 0.045, "#83a5b1", x - 0.16, -0.86);
+  }
+
+  const footer = makePageGroup(0.84);
+  panel(footer, 3.9, 0.08, "#466170", 0, -1.14);
+
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(4.85, 0.16, 2.12),
+    new THREE.MeshStandardMaterial({color: "#abb8bd", metalness: 0.75, roughness: 0.3}),
+  );
+  base.position.set(0, -1.48, 0.1);
+  laptop.add(base);
+  const keyboard = new THREE.Mesh(
+    new THREE.BoxGeometry(3.45, 0.025, 0.92),
+    new THREE.MeshStandardMaterial({color: "#2b3946", metalness: 0.35, roughness: 0.44}),
+  );
+  keyboard.position.set(0, -1.37, 0.22);
+  laptop.add(keyboard);
+  for (let row = 0; row < 3; row += 1) for (let col = 0; col < 13; col += 1) {
+    const key = new THREE.Mesh(
+      new THREE.BoxGeometry(0.19, 0.025, 0.14),
+      new THREE.MeshStandardMaterial({color: "#899da5", metalness: 0.16, roughness: 0.42}),
+    );
+    key.position.set(-1.52 + col * 0.255, -1.34, -0.12 + row * 0.27);
+    laptop.add(key);
+  }
+  const trackpad = new THREE.Mesh(
+    new THREE.BoxGeometry(0.82, 0.025, 0.48),
+    new THREE.MeshStandardMaterial({color: "#657b85", metalness: 0.3, roughness: 0.4}),
+  );
+  trackpad.position.set(0, -1.365, 0.78);
+  laptop.add(trackpad);
+
+  // A compact radial time track accompanies the page build. It advances as
+  // the website fills in, but the laptop remains the dominant subject.
+  const timeRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.72, 0.035, 10, 64),
+    new THREE.MeshBasicMaterial({color: "#d3b16e", transparent: true, opacity: 0.5}),
+  );
+  timeRing.position.set(2.75, 0.68, -0.25);
+  scene.add(timeRing);
+  const timeDots: any[] = [];
+  for (let i = 0; i < 20; i += 1) {
+    const angle = (i / 20) * Math.PI * 2;
+    const dot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 10, 8),
+      new THREE.MeshStandardMaterial({color: "#516977", emissive: "#000000"}),
+    );
+    dot.position.set(2.75 + Math.cos(angle) * 0.82, 0.68 + Math.sin(angle) * 0.82, -0.1);
+    scene.add(dot);
+    timeDots.push(dot);
+  }
+
+  // A cursor moves from the hero area to the CTA and then across the feature
+  // blocks so the page construction has visible cause-and-effect.
+  const cursor = new THREE.Mesh(
+    new THREE.ConeGeometry(0.13, 0.32, 3),
+    new THREE.MeshBasicMaterial({color: "#fff0c5"}),
+  );
+  cursor.rotation.z = -0.45;
+  cursor.position.set(-1.5, 0.1, -0.48);
+  scene.add(cursor);
+  const clickRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.18, 0.025, 8, 32),
+    new THREE.MeshBasicMaterial({color: "#e5be76", transparent: true, opacity: 0.8}),
+  );
+  clickRing.position.set(-1.5, 0.1, -0.44);
+  scene.add(clickRing);
+
+  return {
+    scene,
+    camera,
+    update: (time: number) => {
+      const p = smooth(clamp01(time / Math.max(1, duration)));
+      revealGroups.forEach(({group, at}) => {
+        const show = smooth((p - at) / 0.15);
+        group.scale.set(1, Math.max(0.001, show), 1);
+        group.position.y = (1 - show) * -0.18;
+      });
+      timeDots.forEach((dot, index) => {
+        const active = index < Math.ceil(p * timeDots.length);
+        const mat = dot.material as any;
+        mat.color.set(active ? "#e8c17a" : "#516977");
+        mat.emissive.set(active ? "#a56b36" : "#000000");
+        mat.emissiveIntensity = active ? 0.55 : 0;
+      });
+      const cursorPath = [
+        new THREE.Vector3(-1.35, 0.08, -0.45),
+        new THREE.Vector3(-0.95, -0.04, -0.42),
+        new THREE.Vector3(1.08, 0.48, -0.42),
+        new THREE.Vector3(-0.95, -0.62, -0.42),
+        new THREE.Vector3(1.35, -0.65, -0.42),
+      ];
+      const cursorT = clamp01(p * 1.42);
+      const segment = Math.min(3, Math.floor(cursorT * 4));
+      const local = cursorT * 4 - segment;
+      cursor.position.copy(cursorPath[segment].clone().lerp(cursorPath[segment + 1], smooth(local)));
+      clickRing.position.copy(cursor.position);
+      const clickPulse = 0.65 + 0.35 * Math.sin(time * 8);
+      clickRing.scale.setScalar(clickPulse);
+      clickRing.material.opacity = p > 0.18 ? 0.4 + 0.4 * clickPulse : 0;
+      camera.position.x = 0.15 + Math.sin(time * 0.1) * 0.12;
+      camera.lookAt(0, 0.35, 0);
+    },
+  };
+}
+
 
 const GEO_TERMS = new Set([
   "airport", "border", "canal", "city", "coast", "country", "harbor",
@@ -1053,6 +1485,7 @@ export function makeConceptScene(
   height: number,
   sceneData: Record<string, any>,
   treatment = "cinematic",
+  sceneDuration = 6,
 ): ConceptSceneBundle | null {
   const parts = [
     sceneData.title || "",
@@ -1066,12 +1499,34 @@ export function makeConceptScene(
   const geoCount = Array.from(tokens).filter((token) => GEO_TERMS.has(token)).length;
   if (geoCount >= 2) return null;
 
-  // A validated Nemotron object graph is the semantic storyboard. It must
-  // take precedence over keyword presets so the renderer cannot replace a
-  // model-authored explanation with an unrelated generic staircase or card.
-  if (sceneData.visual_scene &&
-      Array.isArray(sceneData.visual_scene.objects) &&
-      sceneData.visual_scene.objects.length > 0) {
+  const visualObjects = Array.isArray(sceneData.visual_scene?.objects)
+    ? sceneData.visual_scene.objects : [];
+  const kinds = visualObjects.map((item: any) => String(item.kind || "").toLowerCase());
+  const labels = visualObjects.map((item: any) => String(item.label || "").toLowerCase()).join(" ");
+  const titleTokens = new Set((text + " " + labels).match(/[a-z0-9]+/g) || []);
+  const hasWebsite = titleTokens.has("website") || titleTokens.has("webpage") ||
+    titleTokens.has("site");
+  const hasTimeComparison = kinds.filter((kind: string) => kind === "clock").length >= 2 &&
+    (sceneData.visual_scene?.connections || []).some((link: any) => link.relation === "compares");
+
+  // Select a composed action scene before falling back to object-by-object
+  // rendering. A person label beside a guitar is context, not a request to show
+  // a static mannequin next to an instrument.
+  if (kinds.includes("laptop") && hasWebsite) {
+    return makeWebsiteBuildScene(width, height, sceneDuration);
+  }
+  if (kinds.includes("guitar") || titleTokens.has("guitar") ||
+      titleTokens.has("ukulele") || titleTokens.has("banjo") || titleTokens.has("fretboard")) {
+    return makeGuitarPractice(width, height, sceneDuration);
+  }
+  if (hasTimeComparison || (kinds.filter((kind: string) => kind === "clock").length >= 2 &&
+      (titleTokens.has("decade") || titleTokens.has("hours")))) {
+    return makeTimeComparisonScene(width, height, sceneDuration);
+  }
+
+  // Generic model graphs remain supported for other topics, but use grounded
+  // floor contact and normalized object scale instead of isolated product plinths.
+  if (sceneData.visual_scene && visualObjects.length > 0) {
     return makeVisualBlueprintScene(width, height, sceneData, treatment);
   }
   // Purpose-built visuals are fallbacks for scenes without a validated graph.
