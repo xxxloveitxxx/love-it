@@ -214,12 +214,13 @@
     }
     const scale = num(cfg.scale, 1.42);
     const g = el("g");
-    const viewport = el("svg", {x: 0, y: 0, width: W, height: H, viewBox: `0 0 ${W} ${H}`});
-    g.appendChild(viewport);
     scene.appendChild(g);
 
+    // Render into the actor group itself, not a nested full-stage <svg>.
+    // A nested viewport would clip the head and torso when the actor group
+    // is translated down to the floor line.
     const skeleton = new engine.Skeleton(THIRD_PARTY_STICKMAN_SKELETON);
-    const renderer = new engine.SVGRenderer(viewport, {
+    const renderer = new engine.SVGRenderer(g, {
       skeleton,
       style: {stroke: INK, farStroke: MUTED, headFill: INK, width: 0},
     });
