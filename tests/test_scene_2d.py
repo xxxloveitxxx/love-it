@@ -807,6 +807,10 @@ const {chromium} = require(process.argv[1]);
         sample = self._sample("walk")
         self.assertIsNone(sample["sceneError"], sample["sceneError"])
         moving = sample["moving"]
+        self.assertAlmostEqual(moving["hipL"]["x"], moving["hipR"]["x"], delta=1.0,
+                               msg="walking hips must share a side-profile plane")
+        self.assertGreater(abs(moving["hipL"]["y"] - moving["hipR"]["y"]), 10.0,
+                           "far/near hips must remain separated by depth")
         for side in ("R", "L"):
             with self.subTest(side=side):
                 self.assertGreater(
@@ -821,7 +825,7 @@ const {chromium} = require(process.argv[1]);
         sample = self._sample("jump")
         self.assertIsNone(sample["sceneError"], sample["sceneError"])
         self.assertEqual(sample["rig"], "third-party")
-        before, air, held = sample["before"], sample["air"], sample["held"]
+        before, initial, air, held = sample["before"], sample["initial"], sample["air"], sample["held"]
         self.assertLess(air["rootY"], before["rootY"] - 55,
                         "the character must visibly leave the ground")
         self.assertAlmostEqual(held["rootY"], before["rootY"], delta=2.0,
@@ -829,22 +833,25 @@ const {chromium} = require(process.argv[1]);
         for foot in ("ankleR", "ankleL"):
             with self.subTest(foot=foot):
                 self.assertLess(
-                    math.hypot(held[foot]["x"] - before[foot]["x"],
-                               held[foot]["y"] - before[foot]["y"]),
+                    math.hypot(held[foot]["x"] - initial[foot]["x"],
+                               held[foot]["y"] - initial[foot]["y"]),
                     5.0,
                     "the character must land back on both original foot contacts",
                 )
         for side in ("R", "L"):
             with self.subTest(knee=side):
                 self.assertLess(
-                    air[f"kneeRel{side}Y"], before[f"kneeRel{side}Y"] - 8.0,
+                    air[f"kneeRel{side}Y"], initial[f"kneeRel{side}Y"] - 8.0,
                     f"both airborne knees must tuck; side={side}",
                 )
         for foot in ("ankleR", "ankleL"):
             self.assertLess(
-                air[foot]["y"], before[foot]["y"] - 55,
+                air[foot]["y"], initial[foot]["y"] - 55,
                 f"both feet must visibly rise during the jump; side={foot}",
             )
+        self.assertAlmostEqual(air["hipL"]["x"], air["hipR"]["x"], delta=1.0,
+                               msg="jump legs must share a side-profile plane")
+        self.assertGreater(abs(air["hipL"]["y"] - air["hipR"]["y"]), 10.0)
         # Both knees flex toward the same travel direction; opposing signs made
         # the legs split apart and the shoes overlap in the rendered jump.
         jump_pose = sample["jumpPose"]
