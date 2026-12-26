@@ -290,10 +290,10 @@ class TemplateContractTests(unittest.TestCase):
     def test_feet_have_their_own_pivot(self):
         self.assertIn("footR", self.html)
         self.assertIn('const foot = el("g", {transform: "rotate(0 0 0)"});', self.html)
-        self.assertIn("jointSet(joints.footL, -6);", self.html)
-        self.assertIn("footR: -2", self.html)
-        self.assertIn("footL: -22", self.html)
-        self.assertIn("footL: -6", self.html)
+        self.assertIn("function solveLegPose(side, target, pelvisAngle = 0)", self.html)
+        self.assertIn("pose.foot", self.html)
+        self.assertIn("sway.appendChild(wrap);", self.html)
+        self.assertIn("const STANCE_FEET", self.html)
 
     def test_shoulders_are_anchored_at_the_torso_edges(self):
         self.assertIn("const armR = limb(30, -164, 88, 76, 17);", self.html)
