@@ -227,7 +227,7 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("actor.profileMode = true;", walk)
         self.assertIn("actor.dynamicMotion = true", walk)
         self.assertIn("PROFILE_STANCE_FEET", self.html)
-        self.assertIn('bonesByName.get("thigh.L").offset = profileMode ? [-8, 0] : [-22, 0];', self.html)
+        self.assertIn('bonesByName.get("thigh.L").offset = profileMode ? [-12, 0] : [-22, 0];', self.html)
         self.assertIn("const preferred = num(options.kneeDirection, 1) * num(options.kneeBias, 28);", self.html)
 
     def test_shrug_uses_folded_forearms_and_full_body_motion(self):
@@ -881,6 +881,10 @@ const {chromium} = require(process.argv[1]);
                         "right shin must fold back behind the knee")
         self.assertLess(jump_pose["ankleL"]["x"], jump_pose["kneeL"]["x"] - 25,
                         "left shin must fold back behind the knee")
+        self.assertGreater(abs(jump_pose["ankleR"]["x"] - jump_pose["ankleL"]["x"]), 12,
+                           "near and far tucked feet should remain individually readable")
+        self.assertGreater(abs(jump_pose["ankleR"]["y"] - jump_pose["ankleL"]["y"]), 12,
+                           "near and far legs should not collapse into the same line")
         self.assertGreater(jump_pose["toeR"]["x"] - jump_pose["ankleR"]["x"], 20)
         self.assertGreater(jump_pose["toeL"]["x"] - jump_pose["ankleL"]["x"], 20)
         self.assertLess(jump_pose["handR"]["y"], jump_pose["headCenter"]["y"] - 20)
