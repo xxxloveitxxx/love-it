@@ -335,7 +335,7 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("applyGlobalLegPhysics(actor, step, at, span, rootStart);", dispatch)
         self.assertIn("const profile = LEG_PHYSICS_PROFILES[action] || {direction: \"face\", strength: 0.22};", self.html)
         self.assertIn("function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0, options = {})", self.html)
-        self.assertIn("const baseKneeOffset = side === \"R\" ? 10 : -10;", self.html)
+        self.assertIn("const baseKneeOffset = profileMode ? 0 : (side === \"R\" ? 10 : -10);", self.html)
         self.assertIn("const loadKneeShift = Math.max(-6, Math.min(6, pelvisX * 0.55));", self.html)
         self.assertIn("const kneeOffset = baseKneeOffset + loadKneeShift;", self.html)
         self.assertIn("thighScale:", self.html)
