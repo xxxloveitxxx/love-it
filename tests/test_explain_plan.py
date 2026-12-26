@@ -938,6 +938,10 @@ class CriticalSceneSupplementTests(unittest.TestCase):
                         "actions": [{"at": 4.1, "target": "decade", "action": "pulse",
                                      "evidence": "decade"}],
                     },
+                    "steps": [
+                        {"at": 3.2, "text": "people", "icon": "person"},
+                        {"at": 4.1, "text": "first hours", "icon": "clock"},
+                    ],
                 },
             },
             {
