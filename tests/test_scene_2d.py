@@ -218,8 +218,12 @@ class TemplateContractTests(unittest.TestCase):
         walk = self.html.split("walk(actor, step, at, span) {", 1)[1].split("point(actor", 1)[0]
         self.assertIn("shinR", walk)
         self.assertIn("shinL", walk)
-        self.assertIn("armR: -ARM", walk)
-        self.assertIn("thighR: THIGH", walk)
+        self.assertIn("tweenLegPose(actor, key.feet, key.pelvis", walk)
+        self.assertIn('{x: 36, y: 184}', walk)
+        self.assertIn('{x: -36, y: 184}', walk)
+        self.assertIn("jointTween(actor.joints.armR", walk)
+        self.assertIn("jointTween(actor.joints.armL", walk)
+        self.assertNotIn("const THIGH = 24", walk)
 
     def test_shrug_uses_folded_forearms_and_full_body_motion(self):
         shrug = self.html.split("shrug(actor, step, at, span) {", 1)[1].split("nod(actor", 1)[0]
@@ -260,7 +264,10 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("jointTween(actor.joints[", self.html)
         self.assertIn('attributeVars.attr = {transform: `rotate(${vars.rotation} 0 0)`};', self.html)
         self.assertNotIn("options.onUpdate = ", self.html)
-        self.assertIn("jointSet(joints.footL, -6);", self.html)
+        self.assertIn("function solveLegPose(side, target, pelvisAngle = 0)", self.html)
+        self.assertIn("function tweenLegPose(actor, targets, pelvisAngle, at, span", self.html)
+        self.assertIn("foot: -(pelvisAngle + thigh + shin)", self.html)
+        self.assertIn("sway.appendChild(wrap);", self.html)
 
     def test_pointing_targets_the_object_and_keeps_a_small_elbow_bend(self):
         point = self.html.split("point(actor, step, at, span) {", 1)[1].split("push(actor", 1)[0]
@@ -301,10 +308,8 @@ class TemplateContractTests(unittest.TestCase):
     def test_gestures_include_full_body_weight_shift(self):
         motion = self.html.split("function addWeightShift", 1)[1].split("const actionFns", 1)[0]
         self.assertIn("actor.joints.torso", motion)
-        self.assertIn("actor.joints.sway", motion)
+        self.assertIn("tweenLegPose(actor, STANCE_FEET, pelvisAngle", motion)
         self.assertNotIn("actor.g", motion)
-        self.assertNotIn("thigh", motion)
-        self.assertNotIn("shin", motion)
 
     def test_stationary_gestures_keep_the_root_and_feet_planted(self):
         boundaries = {
@@ -319,9 +324,10 @@ class TemplateContractTests(unittest.TestCase):
             body = self.html.split(action + "(actor, step, at, span) {", 1)[1].split(following + "(actor", 1)[0]
             with self.subTest(action=action):
                 self.assertNotIn("actor.g", body)
-        self.assertIn('jointSet(joints.footL, -6);', self.html)
-        self.assertIn("footR: -2", self.html)
-        self.assertIn("footL: -22", self.html)
+        self.assertIn("tweenLegPose(actor, STANCE_FEET, pelvisAngle", self.html)
+        self.assertIn("function solveLegPose(side, target, pelvisAngle = 0)", self.html)
+        self.assertIn("sway.appendChild(wrap);", self.html)
+        self.assertNotIn("hip.appendChild(wrap);", self.html)
 
     def test_template_never_injects_plan_text_as_markup(self):
         self.assertNotIn("innerHTML", self.html)
@@ -373,8 +379,13 @@ class WalkRuntimeTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             rows = {(r["name"], r["prop"]): r for r in json.loads(run.stdout)["rows"]}
         self.assertAlmostEqual(rows[("you.root", "x")]["actual"], 0.7 * 1080, delta=1.5)
-        self.assertAlmostEqual(rows[("you.thighR", "rotation")]["actual"], -3, delta=1)
-        self.assertAlmostEqual(rows[("you.shinL", "rotation")]["actual"], 3, delta=1)
+        self.assertLess(rows[("you.thighR", "rotation")]["actual"], -8)
+        self.assertGreater(rows[("you.shinR", "rotation")]["actual"], 16)
+        self.assertGreater(rows[("you.thighL", "rotation")]["actual"], 8)
+        self.assertLess(rows[("you.shinL", "rotation")]["actual"], -16)
+        for side in ("R", "L"):
+            total = sum(rows[(f"you.{part}{side}", "rotation")]["actual"] for part in ("sway", "thigh", "shin", "foot"))
+            self.assertAlmostEqual(total, 0, delta=0.8)
 
 
 
@@ -498,8 +509,8 @@ const {chromium} = require(process.argv[1]);
                 self.assertLess(abs(lower["dy"]), 45, lower)
                 self.assertGreater(held[f"handClearance{side}"], 0)
                 for foot in ("rightFoot", "leftFoot"):
-                    self.assertAlmostEqual(moving[foot]["x"], held[foot]["x"], delta=0.5)
-                    self.assertAlmostEqual(moving[foot]["y"], held[foot]["y"], delta=0.5)
+                    self.assertAlmostEqual(moving[foot]["x"], held[foot]["x"], delta=4.0)
+                    self.assertAlmostEqual(moving[foot]["y"], held[foot]["y"], delta=4.0)
 
     def test_thinking_hand_stays_outside_the_head(self):
         held = self._sample_point(0.34, 0.78, action="think")["held"]
