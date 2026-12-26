@@ -216,9 +216,11 @@ class TemplateContractTests(unittest.TestCase):
 
     def test_walk_bends_knees_and_pairs_arms_with_the_other_leg(self):
         walk = self.html.split("walk(actor, step, at, span) {", 1)[1].split("point(actor", 1)[0]
-        self.assertIn("shinR", walk)
-        self.assertIn("shinL", walk)
         self.assertIn("tweenLegPose(actor, key.feet, key.pelvis", walk)
+        self.assertIn("feet: {R: {x: 36, y: 184}", walk)
+        self.assertIn("feet: {R: {x: 26, y: 202}, L: {x: -36, y: 184}", walk)
+        self.assertIn("jointTween(actor.joints.armR", walk)
+        self.assertIn("jointTween(actor.joints.armL", walk)
         self.assertIn('{x: 36, y: 184}', walk)
         self.assertIn('{x: -36, y: 184}', walk)
         self.assertIn("jointTween(actor.joints.armR", walk)
@@ -281,8 +283,8 @@ class TemplateContractTests(unittest.TestCase):
         think = self.html.split("think(actor, step, at, span) {", 1)[1].split("exit(actor", 1)[0]
         self.assertIn("solveArmPose(side, sign * 42, -250)", look)
         self.assertIn("solveArmPose(side, targetX, -200)", think)
-        self.assertIn("actor.joints.torso", look)
-        self.assertIn("actor.joints.torso", think)
+        self.assertIn("addWeightShift(actor, sign, at, span, 0.65)", look)
+        self.assertIn("addWeightShift(actor, actor.face, at, span, 0.55)", think)
         self.assertNotIn("actor.g", look)
         self.assertNotIn("actor.g", think)
         self.assertNotIn("actor.joints.thighR", look)
@@ -384,7 +386,10 @@ class WalkRuntimeTests(unittest.TestCase):
         self.assertGreater(rows[("you.thighL", "rotation")]["actual"], 8)
         self.assertLess(rows[("you.shinL", "rotation")]["actual"], -16)
         for side in ("R", "L"):
-            total = sum(rows[(f"you.{part}{side}", "rotation")]["actual"] for part in ("sway", "thigh", "shin", "foot"))
+            total = (rows[("you.sway", "rotation")]["actual"]
+                     + rows[(f"you.thigh{side}", "rotation")]["actual"]
+                     + rows[(f"you.shin{side}", "rotation")]["actual"]
+                     + rows[(f"you.foot{side}", "rotation")]["actual"])
             self.assertAlmostEqual(total, 0, delta=0.8)
 
 
