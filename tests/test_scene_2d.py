@@ -689,7 +689,9 @@ const {chromium} = require(process.argv[1]);
       rig: actor.rig,
       engineVersion: window.StickFigureEngine.versionString(),
       boneCount: actor.renderer.skeleton.bones.length,
+      before: sample(0.25),
       initial: sample(0.32),
+      air: sample(0.65),
       held: sample(2.0),
       sceneError: window.__scene2d.sceneError,
     };
@@ -747,6 +749,26 @@ const {chromium} = require(process.argv[1]);
                            held[foot]["y"] - initial[foot]["y"]),
                 4.5,
             )
+
+    def test_third_party_jump_tucks_legs_and_lands_on_both_feet(self):
+        sample = self._sample("jump")
+        self.assertIsNone(sample["sceneError"], sample["sceneError"])
+        self.assertEqual(sample["rig"], "third-party")
+        before, air, held = sample["before"], sample["air"], sample["held"]
+        self.assertLess(air["rootY"], before["rootY"] - 55,
+                        "the character must visibly leave the ground")
+        self.assertAlmostEqual(held["rootY"], before["rootY"], delta=2.0,
+                               msg="the jump must return to the starting floor height")
+        for foot in ("ankleR", "ankleL"):
+            with self.subTest(foot=foot):
+                self.assertLess(
+                    math.hypot(held[foot]["x"] - before[foot]["x"],
+                               held[foot]["y"] - before[foot]["y"]),
+                    5.0,
+                    "the character must land back on both original foot contacts",
+                )
+        self.assertNotAlmostEqual(air["kneeRelRY"], before["kneeRelRY"], delta=8.0,
+                                  msg="the airborne knee must tuck instead of remaining rigid")
 
     def test_third_party_walk_moves_the_actor_and_articulates_both_legs(self):
         spec = {
