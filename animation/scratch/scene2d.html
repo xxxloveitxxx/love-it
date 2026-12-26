@@ -673,8 +673,8 @@
     L: {x: -22, y: 193},
   };
   const PROFILE_STANCE_FEET = {
-    R: {x: 12, y: 193},
-    L: {x: -12, y: 193},
+    R: {x: 12, y: 206},
+    L: {x: -12, y: 206},
   };
 
   function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0, options = {}) {
@@ -1001,7 +1001,7 @@
       let halfSteps = Math.max(4, Math.ceil(distanceAbs / (actor.scale * 72)));
       if (halfSteps % 2) halfSteps += 1;
       const halfStepDistance = distanceAbs / halfSteps;
-      const stanceY = GROUND - 13 * actor.scale;
+      const stanceY = GROUND;
       const initialFeet = {
         R: {x: startX + facing * 12 * actor.scale, y: stanceY},
         L: {x: startX - facing * 12 * actor.scale, y: stanceY},
