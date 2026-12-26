@@ -808,6 +808,60 @@ class ExplainerFallbackTests(unittest.TestCase):
         )
 
 
+class CriticalSceneSupplementTests(unittest.TestCase):
+    def test_llm_plan_gets_missing_complex_to_attainable_scene(self):
+        words = sample_words()
+        raw = [
+            {"start": 1.0, "end": 4.0, "scene": {
+                "type": "flow", "title": "The spoken sequence", "kicker": "THE IDEA",
+                "steps": [
+                    {"at": 1.0, "text": "TED Talk", "icon": "star"},
+                    {"at": 2.0, "text": "guitar", "icon": "star"},
+                ],
+            }},
+            {"start": 8.0, "end": 11.0, "scene": {
+                "type": "flow", "title": "Learning guitar", "kicker": "THE EXAMPLE",
+                "steps": [
+                    {"at": 8.1, "text": "guy", "icon": "person"},
+                    {"at": 9.0, "text": "guitar", "icon": "star"},
+                ],
+            }},
+            {"start": 24.0, "end": 28.0, "scene": {
+                "type": "flow", "title": "A website in 20 hours", "kicker": "THE RESULT",
+                "steps": [
+                    {"at": 24.1, "text": "website", "icon": "star"},
+                    {"at": 26.0, "text": "20 hours", "icon": "clock"},
+                ],
+            }},
+        ]
+        accepted = ep.sanitize(raw, words)
+        self.assertEqual(len(accepted), 3)
+        supplemented, labels = ep.supplement_critical_visual_claims(accepted, raw, words)
+        self.assertEqual(labels, ["MINDSET SHIFT"])
+        self.assertEqual(len(supplemented), 4)
+        mindset = next(item for item in supplemented if item["scene"]["kicker"] == "MINDSET SHIFT")
+        self.assertIn("complex", mindset["scene"]["title"].lower())
+        self.assertIn("attainable", mindset["scene"]["title"].lower())
+        self.assertLess(mindset["end"], 25.9)
+
+    def test_does_not_duplicate_an_existing_mindset_scene(self):
+        words = sample_words()
+        raw = [{
+            "start": 16.5, "end": 23.5, "scene": {
+                "type": "flow", "title": "Complex tasks feel attainable",
+                "kicker": "MINDSET SHIFT",
+                "steps": [
+                    {"at": 17.0, "text": "complex tasks", "icon": "brain"},
+                    {"at": 21.0, "text": "more attainable", "icon": "bolt"},
+                ],
+            },
+        }]
+        accepted = ep.sanitize(raw, words)
+        supplemented, labels = ep.supplement_critical_visual_claims(accepted, raw, words)
+        self.assertEqual(labels, [])
+        self.assertEqual(len(supplemented), len(accepted))
+
+
 class SemanticActionTests(unittest.TestCase):
     def test_specialized_actions_anchor_to_the_spoken_verb(self):
         cases = {
