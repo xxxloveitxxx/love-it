@@ -1476,6 +1476,220 @@ function makeWebsiteBuildScene(width: number, height: number, duration: number):
 }
 
 
+
+
+
+function makeComplexityToAttainableScene(
+  width: number, height: number, duration: number,
+): ConceptSceneBundle {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color("#111b28");
+  scene.fog = new THREE.FogExp2("#111b28", 0.025);
+  const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 100);
+  camera.position.set(0.25, 5.9, 14.2);
+  camera.lookAt(0, 1.15, 0);
+  addLighting(scene, true);
+
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(30, 30),
+    new THREE.MeshStandardMaterial({color: "#172735", roughness: 0.92}),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.2;
+  scene.add(floor);
+
+  // Opening state: a tightly interlocked knot of crossing components.
+  // It represents the feeling of one overwhelming task, not a literal object.
+  const tangle = new THREE.Group();
+  tangle.position.set(0, 1.45, 0);
+  const tangleColors = ["#d17b62", "#7ca4b4", "#d6b56f", "#879c82"];
+  const loops: any[] = [];
+  for (let i = 0; i < 5; i += 1) {
+    const color = tangleColors[i % tangleColors.length];
+    const loop = new THREE.Mesh(
+      new THREE.TorusGeometry(0.92 + (i % 2) * 0.13, 0.095, 12, 56),
+      new THREE.MeshStandardMaterial({
+        color, metalness: 0.36, roughness: 0.38,
+        emissive: color, emissiveIntensity: 0.16,
+      }),
+    );
+    loop.rotation.set(0.45 + i * 0.41, i * 0.63, i * 0.31);
+    tangle.add(loop);
+    loops.push(loop);
+  }
+  const core = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.53, 1),
+    new THREE.MeshStandardMaterial({
+      color: "#c38f70", metalness: 0.42, roughness: 0.33,
+      emissive: "#7c473b", emissiveIntensity: 0.26,
+    }),
+  );
+  tangle.add(core);
+
+  const fragments: any[] = [];
+  for (let i = 0; i < 18; i += 1) {
+    const piece = new THREE.Mesh(
+      i % 3 === 0
+        ? new THREE.BoxGeometry(0.21, 0.21, 0.21)
+        : new THREE.SphereGeometry(0.12, 12, 10),
+      new THREE.MeshStandardMaterial({
+        color: tangleColors[i % tangleColors.length],
+        metalness: 0.18, roughness: 0.48,
+      }),
+    );
+    const angle = i * 2.399;
+    const radius = 0.36 + (i % 4) * 0.15;
+    piece.position.set(
+      Math.cos(angle) * radius,
+      Math.sin(angle * 1.7) * 0.85,
+      Math.sin(angle) * radius,
+    );
+    tangle.add(piece);
+    fragments.push(piece);
+  }
+  scene.add(tangle);
+
+  // The tangled form resolves into three distinct, connected work modules.
+  // They share one plane and equal visual weight; there is no generic staircase.
+  const finalPositions = [
+    new THREE.Vector3(-1.35, 0.72, 0.05),
+    new THREE.Vector3(0, 0.72, -0.28),
+    new THREE.Vector3(1.35, 0.72, 0.05),
+  ];
+  const modules: any[] = [];
+  const moduleColors = ["#65aaa9", "#d5ab69", "#8ba5c0"];
+  for (let i = 0; i < 3; i += 1) {
+    const group = new THREE.Group();
+    const color = moduleColors[i];
+    const material = new THREE.MeshStandardMaterial({
+      color, metalness: 0.28, roughness: 0.4,
+      emissive: color, emissiveIntensity: 0.08,
+    });
+    const housing = new THREE.Mesh(
+      new THREE.BoxGeometry(1.08, 0.74, 0.82),
+      new THREE.MeshStandardMaterial({color: "#273e4c", metalness: 0.24, roughness: 0.46}),
+    );
+    group.add(housing);
+
+    if (i === 0) {
+      const hub = new THREE.Mesh(new THREE.SphereGeometry(0.29, 24, 18), material);
+      group.add(hub);
+      for (let j = 0; j < 4; j += 1) {
+        const node = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), material);
+        const angle = j * Math.PI / 2;
+        node.position.set(Math.cos(angle) * 0.43, Math.sin(angle) * 0.22, 0.36);
+        group.add(node);
+      }
+    } else if (i === 1) {
+      const gear = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.09, 10, 32), material);
+      gear.position.z = 0.43;
+      group.add(gear);
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.16, 16), material);
+      pin.rotation.x = Math.PI / 2;
+      pin.position.z = 0.44;
+      group.add(pin);
+    } else {
+      for (let j = 0; j < 3; j += 1) {
+        const block = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.32, 0.18), material,
+        );
+        block.position.set(-0.32 + j * 0.32, 0.05 + (j % 2) * 0.17, 0.39);
+        group.add(block);
+      }
+    }
+
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.8, 36),
+      new THREE.MeshBasicMaterial({color: "#000000", transparent: true, opacity: 0.24, depthWrite: false}),
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.set(finalPositions[i].x, 0.015, finalPositions[i].z);
+    scene.add(shadow);
+    group.position.set(0, 1.45, 0);
+    group.scale.setScalar(0.01);
+    scene.add(group);
+    modules.push({group, shadow, final: finalPositions[i]});
+  }
+
+  const connectionCurves = [
+    new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-1.35, 0.95, 0.05),
+      new THREE.Vector3(-0.7, 1.18, 0),
+      new THREE.Vector3(0, 0.95, -0.28),
+    ]),
+    new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.95, -0.28),
+      new THREE.Vector3(0.7, 1.18, 0),
+      new THREE.Vector3(1.35, 0.95, 0.05),
+    ]),
+  ];
+  const connectors = connectionCurves.map((curve) => {
+    const mesh = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, 40, 0.032, 8, false),
+      new THREE.MeshStandardMaterial({
+        color: "#d9bd80", emissive: "#b38950", emissiveIntensity: 0.4,
+        transparent: true, opacity: 0, depthWrite: false,
+      }),
+    );
+    scene.add(mesh);
+    return mesh;
+  });
+
+  const target = new THREE.Mesh(
+    new THREE.TorusGeometry(0.42, 0.055, 10, 48),
+    new THREE.MeshStandardMaterial({
+      color: "#ebcd8c", emissive: "#c58e46", emissiveIntensity: 0.35,
+    }),
+  );
+  target.position.set(0, 2.72, 0);
+  scene.add(target);
+
+  return {
+    scene,
+    camera,
+    update: (time: number) => {
+      const progress = smooth(clamp01(time / Math.max(1, duration)));
+      const separation = smooth((progress - 0.24) / 0.58);
+      tangle.scale.setScalar(Math.max(0.001, 1 - separation * 0.94));
+      tangle.rotation.set(0.12 + time * 0.34, time * 0.52, 0.08 + time * 0.18);
+      loops.forEach((loop, index) => {
+        loop.rotation.x = 0.45 + index * 0.41 + Math.sin(time * 1.6 + index) * 0.18;
+        loop.rotation.y = index * 0.63 + time * (0.8 + index * 0.07);
+      });
+      fragments.forEach((piece, index) => {
+        const angle = index * 2.399 + time * (0.34 + (index % 3) * 0.1);
+        const radius = 0.36 + (index % 4) * 0.15 + separation * (0.35 + (index % 2) * 0.16);
+        piece.position.set(
+          Math.cos(angle) * radius,
+          Math.sin(angle * 1.7) * (0.85 - separation * 0.52),
+          Math.sin(angle) * radius,
+        );
+      });
+
+      modules.forEach(({group, shadow, final}, index) => {
+        const delay = index * 0.13;
+        const reveal = smooth((progress - 0.28 - delay) / 0.38);
+        const travel = smooth((progress - 0.32 - delay) / 0.52);
+        group.visible = reveal > 0.01;
+        shadow.visible = reveal > 0.01;
+        group.position.copy(new THREE.Vector3(0, 1.45, 0).lerp(final, travel));
+        group.scale.setScalar(Math.max(0.01, reveal));
+        group.rotation.y = (index - 1) * 0.09 + Math.sin(time * 0.55 + index) * 0.035;
+        group.rotation.z = Math.sin(time * 0.45 + index) * 0.025;
+      });
+      connectors.forEach((mesh, index) => {
+        (mesh.material as any).opacity = smooth((progress - 0.56 - index * 0.1) / 0.28) * 0.8;
+      });
+      target.rotation.z = time * 0.25;
+      target.scale.setScalar(0.72 + 0.28 * separation);
+      camera.position.x = Math.sin(time * 0.11) * 0.16;
+      camera.position.z = 14.2 - separation * 0.4;
+      camera.lookAt(0, 1.25, 0);
+    },
+  };
+}
+
+
 const GEO_TERMS = new Set([
   "airport", "border", "canal", "city", "coast", "country", "harbor",
   "island", "map", "mountain", "ocean", "port", "river", "route",
@@ -1510,6 +1724,7 @@ export function makeConceptScene(
     titleTokens.has("site");
   const hasTimeComparison = kinds.filter((kind: string) => kind === "clock").length >= 2 &&
     (sceneData.visual_scene?.connections || []).some((link: any) => link.relation === "compares");
+  const hasComplexityShift = titleTokens.has("complex") && titleTokens.has("attainable");
 
   // Select a composed action scene before falling back to object-by-object
   // rendering. A person label beside a guitar is context, not a request to show
@@ -1520,6 +1735,9 @@ export function makeConceptScene(
   if (kinds.includes("guitar") || titleTokens.has("guitar") ||
       titleTokens.has("ukulele") || titleTokens.has("banjo") || titleTokens.has("fretboard")) {
     return makeGuitarPractice(width, height, sceneDuration);
+  }
+  if (hasComplexityShift) {
+    return makeComplexityToAttainableScene(width, height, sceneDuration);
   }
   if (hasTimeComparison || (kinds.filter((kind: string) => kind === "clock").length >= 2 &&
       (titleTokens.has("decade") || titleTokens.has("hours")))) {
