@@ -118,7 +118,7 @@
     const g = el("g");
     const scaler = el("g", {transform: `scale(${scale})`});
     g.appendChild(scaler);
-    const hip = el("g", {transform: "translate(0,-218)"});
+    const hip = el("g", {transform: "translate(0,-206)"});
     const sway = el("g", {transform: "rotate(0 0 0)"});
     const torso = el("g", {transform: "rotate(0 0 0)"});
     sway.appendChild(torso);
@@ -374,8 +374,10 @@
   }
 
   const STANCE_FEET = {
-    R: {x: 22, y: 205},
-    L: {x: -22, y: 205},
+    // Lower the hip anchor and local targets together: shoe positions stay
+    // fixed while the shorter hip-to-foot distance gives the knees room to flex.
+    R: {x: 22, y: 193},
+    L: {x: -22, y: 193},
   };
 
   function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0) {
@@ -471,13 +473,13 @@
       const REST = {R: STANCE_FEET.R, L: STANCE_FEET.L};
       const keys = [
         {
-          feet: {R: {x: 30, y: 197}, L: REST.L},
+          feet: {R: {x: 30, y: 185}, L: REST.L},
           pelvis: -1.2, pelvisX: -5, pelvisY: 2,
           armR: direction > 0 ? -14 : -8,
           armL: direction > 0 ? 8 : 14, torso: 1,
         },
         {
-          feet: {R: REST.R, L: {x: -30, y: 197}},
+          feet: {R: REST.R, L: {x: -30, y: 185}},
           pelvis: 1.2, pelvisX: 5, pelvisY: 2,
           armR: direction > 0 ? -8 : -14,
           armL: direction > 0 ? 14 : 8, torso: 3,
