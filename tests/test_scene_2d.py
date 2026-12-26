@@ -477,7 +477,7 @@ const {chromium} = require(process.argv[1]);
     };
     const kneeFor = (node) => {
       const point = svg.createSVGPoint();
-      point.x = 0; point.y = 106;
+      point.x = 0; point.y = 0;
       const world = point.matrixTransform(node.getCTM());
       const local = world.matrixTransform(actor.joints.sway.getCTM().inverse());
       return {x: local.x, y: local.y};
@@ -507,10 +507,10 @@ const {chromium} = require(process.argv[1]);
         pelvisY: actor.joints.sway.__jointState.y,
         thighR: actor.joints.thighR.__jointState.rotation,
         thighL: actor.joints.thighL.__jointState.rotation,
-        thighScaleR: actor.joints.thighR.__jointState.sy,
-        thighScaleL: actor.joints.thighL.__jointState.sy,
-        shinScaleR: actor.joints.shinR.__jointState.sy,
-        shinScaleL: actor.joints.shinL.__jointState.sy,
+        thighScaleR: actor.joints.thighBoneR.__jointState.sy,
+        thighScaleL: actor.joints.thighBoneL.__jointState.sy,
+        shinScaleR: actor.joints.shinBoneR.__jointState.sy,
+        shinScaleL: actor.joints.shinBoneL.__jointState.sy,
         armR: angleFor(actor.joints.armR),
         foreR: angleFor(actor.joints.foreR),
         armL: angleFor(actor.joints.armL),
@@ -521,8 +521,8 @@ const {chromium} = require(process.argv[1]);
         lowerL: vectorFor(actor.joints.foreL),
         rightFoot: originFor(actor.joints.footR),
         leftFoot: originFor(actor.joints.footL),
-        kneeR: kneeFor(actor.joints.thighR),
-        kneeL: kneeFor(actor.joints.thighL),
+        kneeR: kneeFor(actor.joints.kneeWrapR),
+        kneeL: kneeFor(actor.joints.kneeWrapL),
         handClearanceR: handClearance(actor, "R"),
         handClearanceL: handClearance(actor, "L"),
       };
