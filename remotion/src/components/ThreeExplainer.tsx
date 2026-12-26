@@ -2,6 +2,7 @@ import React, {useLayoutEffect, useRef} from "react";
 import {cancelRender, continueRender, delayRender, useCurrentFrame, useVideoConfig} from "remotion";
 import * as THREE from "three";
 import {makeConceptScene} from "./ConceptThreeScenes";
+import {makeStickmanScene} from "./StickmanExplainer";
 
 type SceneMode = "map3d" | "noir3d";
 type SceneProps = {
@@ -323,9 +324,12 @@ export const ThreeExplainer: React.FC<SceneProps> = ({mode, scene, treatment = "
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.05;
       renderer.setClearColor(mode === "map3d" ? "#073442" : "#080f1d", 1);
-      const conceptBundle = (mode === "map3d" || scene.visual_scene)
-        ? makeConceptScene(width, height, scene, treatment, spanDuration)
+      const stickmanBundle = scene.visual_scene
+        ? makeStickmanScene(width, height, scene, spanDuration)
         : null;
+      const conceptBundle = stickmanBundle || ((mode === "map3d" || scene.visual_scene)
+        ? makeConceptScene(width, height, scene, treatment, spanDuration)
+        : null);
       bundleRef.current = mode === "map3d"
         ? conceptBundle || makeMapScene(width, height, treatment)
         : conceptBundle || makeNoirScene(width, height);
