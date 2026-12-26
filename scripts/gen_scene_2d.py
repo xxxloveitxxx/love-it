@@ -420,6 +420,7 @@ def plan_beat(beat: dict, context: str = "", previous: list[dict] | None = None)
 def scene_spec(beat: dict, plan: dict, bg: str, accent: str) -> dict:
     return {
         "duration": round(float(beat["end"]) - float(beat["start"]), 3),
+        "actorRig": "third-party",
         "accent": accent,
         "ink": "#f4ead8",
         "headline": plan.get("headline", ""),
