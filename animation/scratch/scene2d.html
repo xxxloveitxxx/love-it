@@ -18,6 +18,7 @@
   @font-face { font-family:Inter; font-weight:800; src:url(fonts/inter-700-normal.woff2) format("woff2"); }
 </style>
 <script src="vendor/gsap.min.js"></script>
+<script src="vendor/stickfigure-engine.iife.js"></script>
 </head>
 <body>
 <div id="root" data-composition-id="main" data-duration="__DURATION__" data-fps="30" data-width="1080" data-height="1920">
@@ -113,7 +114,155 @@
     nodes.forEach((node) => jointTween(node, {...vars}, at));
   }
 
+
+  // Third-party skeletal rig adapter. This uses the upstream StickFigure
+  // Animation Engine's Skeleton + SVGRenderer while keeping this scene's
+  // action planner and global procedural foot IK as the source of motion.
+  const THIRD_PARTY_STICKMAN_SKELETON = {
+    name: "love-it-procedural-stickman",
+    version: 1,
+    units: "px",
+    height: 486,
+    bones: [
+      {name: "root", parent: null, length: 0, rest: 0, width: 0, kind: "root"},
+      {name: "pelvis", parent: "root", length: 0, rest: 0, width: 0},
+      {name: "spine", parent: "pelvis", length: 120, rest: -90, width: 27},
+      {name: "chest", parent: "spine", length: 44, rest: 0, width: 25},
+      {name: "neck", parent: "chest", length: 20, rest: 0, width: 15},
+      {name: "head", parent: "neck", length: 38, rest: 0, width: 8, radius: 42},
+      {name: "upperArm.L", parent: "chest", length: 88, rest: 180, offset: [0, -30], width: 17, depth: "far"},
+      {name: "foreArm.L", parent: "upperArm.L", length: 76, rest: 0, width: 15, depth: "far"},
+      {name: "hand.L", parent: "foreArm.L", length: 12, rest: 0, width: 11, depth: "far"},
+      {name: "upperArm.R", parent: "chest", length: 88, rest: 180, offset: [0, 30], width: 17, depth: "near"},
+      {name: "foreArm.R", parent: "upperArm.R", length: 76, rest: 0, width: 15, depth: "near"},
+      {name: "hand.R", parent: "foreArm.R", length: 12, rest: 0, width: 11, depth: "near"},
+      {name: "thigh.L", parent: "root", length: 106, rest: 90, offset: [0, -22], width: 20, depth: "far"},
+      {name: "shin.L", parent: "thigh.L", length: 100, rest: 0, width: 18, depth: "far"},
+      {name: "foot.L", parent: "shin.L", length: 30, rest: 90, width: 13, depth: "far"},
+      {name: "thigh.R", parent: "root", length: 106, rest: 90, offset: [0, 22], width: 20, depth: "near"},
+      {name: "shin.R", parent: "thigh.R", length: 100, rest: 0, width: 18, depth: "near"},
+      {name: "foot.R", parent: "shin.R", length: 30, rest: -90, width: 13, depth: "near"},
+    ],
+    drawOrder: [
+      "thigh.L", "shin.L", "foot.L", "upperArm.L", "foreArm.L", "hand.L",
+      "pelvis", "spine", "chest", "neck", "head",
+      "thigh.R", "shin.R", "foot.R", "upperArm.R", "foreArm.R", "hand.R",
+    ],
+  };
+
+  function renderThirdPartyActor(actor) {
+    const get = (name) => actor.joints[name].__jointState || {rotation: 0, x: 0, y: 0, sy: 1};
+    for (const side of ["R", "L"]) {
+      const upper = Number(get(`kneeWrap${side}`).y);
+      const lower = Number(get(`footWrap${side}`).y);
+      actor.renderer.skeleton.byName.get(`thigh.${side}`).length = upper > 1 ? upper : 106;
+      actor.renderer.skeleton.byName.get(`shin.${side}`).length = lower > 1 ? lower : 100;
+    }
+    const sway = get("sway");
+    const torso = get("torso");
+    const pose = {
+      root: {x: sway.x, y: sway.y, rot: sway.rotation},
+      rotations: {
+        pelvis: 0,
+        spine: torso.rotation,
+        chest: 0,
+        neck: 0,
+        head: get("head").rotation,
+        "upperArm.L": get("armL").rotation,
+        "foreArm.L": get("foreL").rotation,
+        "hand.L": 0,
+        "upperArm.R": get("armR").rotation,
+        "foreArm.R": get("foreR").rotation,
+        "hand.R": 0,
+        "thigh.L": get("thighL").rotation,
+        "shin.L": get("shinL").rotation,
+        "foot.L": get("footL").rotation,
+        "thigh.R": get("thighR").rotation,
+        "shin.R": get("shinR").rotation,
+        "foot.R": get("footR").rotation,
+      },
+    };
+    actor.pose = pose;
+    actor.renderer.draw(pose, {
+      width: W, height: H, x: 0, y: -206 * actor.scale,
+      scale: actor.scale, facing: actor.face,
+    });
+    const resolved = actor.renderer.skeleton.resolve(pose);
+    const head = resolved.bones.head;
+    actor.faceGroup.setAttribute(
+      "transform",
+      `translate(${head.end.x} ${head.end.y}) rotate(${head.angle + 90})`,
+    );
+  }
+
+  function makeThirdPartyActor(cfg) {
+    const engine = window.StickFigureEngine;
+    if (!engine || !engine.Skeleton || !engine.SVGRenderer) {
+      throw new Error("Third-party StickFigure Animation Engine did not load");
+    }
+    const scale = num(cfg.scale, 1.42);
+    const g = el("g");
+    const viewport = el("svg", {x: 0, y: 0, width: W, height: H, viewBox: `0 0 ${W} ${H}`});
+    g.appendChild(viewport);
+    scene.appendChild(g);
+
+    const skeleton = new engine.Skeleton(THIRD_PARTY_STICKMAN_SKELETON);
+    const renderer = new engine.SVGRenderer(viewport, {
+      skeleton,
+      style: {stroke: INK, farStroke: MUTED, headFill: INK, width: 0},
+    });
+    const faceGroup = el("g");
+    faceGroup.appendChild(el("ellipse", {cx: -14, cy: -8, rx: 4.8, ry: 6.2, fill: "#16222f"}));
+    faceGroup.appendChild(el("ellipse", {cx: 14, cy: -8, rx: 4.8, ry: 6.2, fill: "#16222f"}));
+    faceGroup.appendChild(el("path", {
+      d: "M -11 13 Q 0 21 11 13", fill: "none", stroke: "#16222f",
+      "stroke-width": 4, "stroke-linecap": "round",
+    }));
+    renderer.group.appendChild(faceGroup);
+
+    const joints = {};
+    const jointNames = [
+      "sway", "torso", "head", "armR", "foreR", "armL", "foreL",
+      "thighR", "shinR", "footR", "thighBoneR", "kneeWrapR", "shinBoneR", "footWrapR",
+      "thighL", "shinL", "footL", "thighBoneL", "kneeWrapL", "shinBoneL", "footWrapL",
+    ];
+    const actor = {
+      id: cfg.id || "you", g, scaler: null, sway: null, joints,
+      x: px(cfg.x), y: GROUND, scale, face: cfg.flip ? -1 : 1,
+      rig: "third-party", renderer, faceGroup, pose: null,
+    };
+    for (const name of jointNames) {
+      joints[name] = {
+        __proxyName: name,
+        setAttribute() { renderThirdPartyActor(actor); },
+      };
+    }
+    actor.sway = joints.sway;
+    gsap.set(g, {x: actor.x, y: GROUND});
+    jointSet(joints.sway, 0);
+    jointSet(joints.torso, 2);
+    jointSet(joints.head, 0);
+    jointSet(joints.armR, -9);
+    jointSet(joints.armL, 9);
+    jointSet(joints.foreR, 12);
+    jointSet(joints.foreL, -12);
+    for (const side of ["R", "L"]) {
+      const pose = solveLegPose(side, STANCE_FEET[side], 0);
+      jointSet(joints[`thigh${side}`], pose.thigh);
+      jointSet(joints[`thighBone${side}`], 0, 0, 0, pose.thighScale);
+      jointSet(joints[`kneeWrap${side}`], 0, 0, pose.thighLength);
+      jointSet(joints[`shin${side}`], pose.shin);
+      jointSet(joints[`shinBone${side}`], 0, 0, 0, pose.shinScale);
+      jointSet(joints[`footWrap${side}`], 0, 0, pose.shinLength);
+      jointSet(joints[`foot${side}`], pose.foot);
+    }
+    state.actors.push(actor);
+    return actor;
+  }
+
   function makeActor(cfg) {
+    const requestedRig = String(cfg.rig || SPEC.actorRig || "native").toLowerCase();
+    if (requestedRig === "third-party") return makeThirdPartyActor(cfg);
     const scale = num(cfg.scale, 1.42);
     const g = el("g");
     const scaler = el("g", {transform: `scale(${scale})`});
