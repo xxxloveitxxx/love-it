@@ -853,19 +853,21 @@ class CriticalSceneSupplementTests(unittest.TestCase):
         self.assertEqual(action["action"], "play")
         self.assertIn("play", action["evidence"].lower())
         self.assertIn("guitar", action["evidence"].lower())
+        self.assertEqual(len(ep.sanitize([guitar_scene], words)), 1)
 
     def test_missing_guitar_and_mindset_beats_are_supplemented_together(self):
         words = sample_words()
         raw = [{
-            "start": 0.5, "end": 4.5, "scene": {
-                "type": "flow", "title": "20 hours", "kicker": "THE CLAIM",
+            "start": 24.0, "end": 28.5, "scene": {
+                "type": "flow", "title": "Two days, fully focused", "kicker": "THE ROUTINE",
                 "steps": [
-                    {"at": 1.0, "text": "anything", "icon": "star"},
-                    {"at": 2.0, "text": "20 hours", "icon": "clock"},
+                    {"at": 24.4, "text": "two days", "icon": "calendar"},
+                    {"at": 27.6, "text": "focused", "icon": "clock"},
                 ],
             },
         }]
         accepted = ep.sanitize(raw, words)
+        self.assertEqual(len(accepted), 1)
         supplemented, labels = ep.supplement_critical_visual_claims(accepted, raw, words)
         self.assertEqual(labels, ["MINDSET SHIFT", "GUITAR EXAMPLE"])
         self.assertEqual(len(supplemented), 3)
@@ -884,8 +886,8 @@ class CriticalSceneSupplementTests(unittest.TestCase):
         }]
         accepted = ep.sanitize(raw, words)
         supplemented, labels = ep.supplement_critical_visual_claims(accepted, raw, words)
-        self.assertEqual(labels, [])
-        self.assertEqual(len(supplemented), len(accepted))
+        self.assertEqual(labels, ["GUITAR EXAMPLE"])
+        self.assertEqual(len(supplemented), len(accepted) + 1)
 
 
 class SemanticActionTests(unittest.TestCase):
