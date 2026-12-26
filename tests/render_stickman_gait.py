@@ -17,6 +17,7 @@ TEMPLATE = ROOT / "animation" / "scratch" / "scene2d.html"
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", default="physics-walk.mp4")
+    parser.add_argument("--rig", choices=("native", "third-party"), default="native")
     args = parser.parse_args()
 
     out = Path(args.out).resolve()
@@ -24,6 +25,7 @@ def main() -> int:
     duration = 4.5
     spec = {
         "duration": duration,
+        "actorRig": args.rig,
         "headline": "WALK CYCLE",
         "ink": "#f4ead8",
         "accent": "#f3c56b",
