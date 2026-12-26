@@ -18,23 +18,28 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", default="physics-walk.mp4")
     parser.add_argument("--rig", choices=("native", "third-party"), default="native")
+    parser.add_argument("--action", choices=("walk", "jump"), default="walk")
     args = parser.parse_args()
 
     out = Path(args.out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     duration = 4.5
+    title = "WALK CYCLE" if args.action == "walk" else "PROCEDURAL JUMP"
+    action = {"t": 0.25, "actor": "you", "action": args.action}
+    if args.action == "walk":
+        action["x"] = 0.70
     spec = {
         "duration": duration,
         "actorRig": args.rig,
-        "headline": "WALK CYCLE",
+        "headline": title,
         "ink": "#f4ead8",
         "accent": "#f3c56b",
         "muted": "#9fb0c4",
         "plan": {
-            "headline": "WALK CYCLE",
+            "headline": title,
             "actors": [{"id": "you", "x": 0.30, "scale": 1.42}],
             "props": [{"id": "door", "type": "door", "x": 0.78}],
-            "steps": [{"t": 0.25, "actor": "you", "action": "walk", "x": 0.70}],
+            "steps": [action],
             "labels": [],
         },
     }
