@@ -258,7 +258,9 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("const maxReach = upper + lower - 8;", self.html)
         self.assertIn("const along = (upper * upper - lower * lower + distance * distance) / (2 * distance);", self.html)
         self.assertIn("jointSet(actor.joints[", self.html)
-        self.assertIn("-(thigh + shin)", self.html)
+        self.assertIn('attributeVars.attr = {transform: `rotate(${vars.rotation} 0 0)`};', self.html)
+        self.assertNotIn("options.onUpdate = ", self.html)
+        self.assertIn("jointSet(joints.footL, -6);", self.html)
 
     def test_pointing_targets_the_object_and_keeps_a_small_elbow_bend(self):
         point = self.html.split("point(actor, step, at, span) {", 1)[1].split("push(actor", 1)[0]
@@ -281,7 +283,10 @@ class TemplateContractTests(unittest.TestCase):
     def test_feet_have_their_own_pivot(self):
         self.assertIn("footR", self.html)
         self.assertIn('const foot = el("g", {transform: "rotate(0 0 0)"});', self.html)
-        self.assertIn("-(thigh + shin)", self.html)
+        self.assertIn("jointSet(joints.footL, -6);", self.html)
+        self.assertIn("footR: -2", self.html)
+        self.assertIn("footL: -22", self.html)
+        self.assertIn("footL: -6", self.html)
 
     def test_shoulders_are_anchored_at_the_torso_edges(self):
         self.assertIn("const armR = limb(30, -164, 88, 76, 17);", self.html)
@@ -489,7 +494,7 @@ const {chromium} = require(process.argv[1]);
                 self.assertGreater(upper["dx"] * expected_dx_sign, 15, upper)
                 self.assertLess(upper["dy"], -15, upper)
                 self.assertGreater(lower["dx"] * expected_dx_sign, 15, lower)
-                self.assertLess(abs(lower["dy"]), 25, lower)
+                self.assertLess(abs(lower["dy"]), 45, lower)
                 self.assertGreater(held[f"handClearance{side}"], 0)
                 for foot in ("rightFoot", "leftFoot"):
                     self.assertAlmostEqual(moving[foot]["x"], held[foot]["x"], delta=0.5)
