@@ -253,7 +253,7 @@ function makePracticeScene(width: number, height: number, duration: number): Sti
 
       const pose = standingPose(rootX, time);
       const crouch = 1 - smooth((phase - 0.04) / 0.34);
-      pose.lean = 0.18 + crouch * 0.20 + place * 0.04;
+      pose.lean = 0.18 + crouch * 0.20 + travel * 0.04;
       pose.headTilt = -0.08 - crouch * 0.10;
       pose.leftKnee = [-0.28, 0.53 - crouch * 0.13];
       pose.rightKnee = [0.24, 0.53 - crouch * 0.13];
