@@ -808,5 +808,33 @@ class ExplainerFallbackTests(unittest.TestCase):
         )
 
 
+class SemanticActionTests(unittest.TestCase):
+    def test_specialized_actions_anchor_to_the_spoken_verb(self):
+        cases = {
+            "play": ["The", "guy", "learned", "to", "play", "guitar"],
+            "build": ["I", "can", "build", "a", "website"],
+            "type": ["I", "am", "typing", "a", "page"],
+            "strum": ["he", "is", "strumming", "the", "guitar"],
+            "fall": ["the", "object", "fell", "down"],
+        }
+        expected = {"play": 4, "build": 2, "type": 2, "strum": 2, "fall": 2}
+        for action, tokens in cases.items():
+            with self.subTest(action=action):
+                words = [
+                    {"w": token, "s": float(index), "e": float(index) + 0.4}
+                    for index, token in enumerate(tokens)
+                ]
+                self.assertEqual(
+                    ep.action_word_index(words, action, 0, len(words) - 1),
+                    expected[action],
+                )
+
+    def test_storyboard_prompt_requires_subject_specific_interaction(self):
+        text = ep.prompt(sample_words(), "0.0:learned 1.0:play 2.0:guitar")
+        self.assertIn("not the generic action 'activate'", text)
+        self.assertIn("For instruments use play/practice/strum", text)
+        self.assertIn("For software or a website use type/build/assemble/create", text)
+
+
 if __name__ == "__main__":
     unittest.main()
