@@ -422,6 +422,10 @@ const {chromium} = require(process.argv[1]);
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
+  page.on("pageerror", (error) => console.error("PAGEERROR:", error.stack || error));
+  page.on("console", (message) => {
+    if (message.type() === "error") console.error("PAGECONSOLE:", message.text());
+  });
   await page.goto("file://" + path.resolve(process.argv[2]));
   let sceneReady = false;
   for (let attempt = 0; attempt < 60 && !sceneReady; attempt++) {
@@ -538,6 +542,10 @@ const {chromium} = require(process.argv[1]);
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
+  page.on("pageerror", (error) => console.error("PAGEERROR:", error.stack || error));
+  page.on("console", (message) => {
+    if (message.type() === "error") console.error("PAGECONSOLE:", message.text());
+  });
   await page.goto("file://" + path.resolve(process.argv[2]));
   let sceneReady = false;
   for (let attempt = 0; attempt < 60 && !sceneReady; attempt++) {
@@ -731,6 +739,10 @@ const {chromium} = require(process.argv[1]);
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
+  page.on("pageerror", (error) => console.error("PAGEERROR:", error.stack || error));
+  page.on("console", (message) => {
+    if (message.type() === "error") console.error("PAGECONSOLE:", message.text());
+  });
   await page.goto("file://" + path.resolve(process.argv[2]));
   let sceneReady = false;
   for (let attempt = 0; attempt < 60 && !sceneReady; attempt++) {
@@ -985,6 +997,10 @@ const {chromium} = require(process.argv[1]);
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
+  page.on("pageerror", (error) => console.error("PAGEERROR:", error.stack || error));
+  page.on("console", (message) => {
+    if (message.type() === "error") console.error("PAGECONSOLE:", message.text());
+  });
   await page.goto("file://" + path.resolve(process.argv[2]));
   let sceneReady = false;
   for (let attempt = 0; attempt < 60 && !sceneReady; attempt++) {
