@@ -799,16 +799,20 @@
     jump(actor, step, at, span) {
       const height = clamp(num(step.height, 112), 64, 170);
       const direction = actor.face >= 0 ? 1 : -1;
-      const crouch = {R: {x: 22, y: 181}, L: {x: -22, y: 181}};
-      const airborne = {R: {x: 27, y: 169}, L: {x: -27, y: 169}};
+      const crouch = {R: {x: 22, y: 178}, L: {x: -22, y: 178}};
+      // Pull both feet upward and slightly apart so the knees visibly fold
+      // under the pelvis instead of reading as a straight vertical jump.
+      const airborne = {R: {x: 34, y: 140}, L: {x: -34, y: 140}};
 
       // Compress before take-off, then use the same procedural IK solver
       // to tuck the legs while the actor root travels through the air.
       tweenLegPose(actor, crouch, -direction * 0.8, at, span * 0.13, "power2.in",
         {pelvisX: direction * 2, pelvisY: 5});
       jointTween(actor.joints.torso, {rotation: -direction * 3, duration: span * 0.13, ease: "power2.in"}, at);
-      armTo(actor, "R", -62, 58, at + span * 0.08, span * 0.28, "power2.out");
-      armTo(actor, "L", 62, -58, at + span * 0.08, span * 0.28, "power2.out");
+      const raisedR = solveArmPose("R", 44, -280);
+      const raisedL = solveArmPose("L", -44, -280);
+      armTo(actor, "R", raisedR.shoulder, raisedR.elbow, at + span * 0.08, span * 0.28, "power2.out");
+      armTo(actor, "L", raisedL.shoulder, raisedL.elbow, at + span * 0.08, span * 0.28, "power2.out");
 
       tl.to(actor.g, {y: GROUND - height, duration: span * 0.34, ease: "power2.out"}, at + span * 0.12);
       tweenLegPose(actor, airborne, direction * 1.2, at + span * 0.13, span * 0.34, "power2.out",
