@@ -404,7 +404,10 @@
     const lowerDrop = Math.sqrt(Math.max(1, lower * lower - safeLowerDx * safeLowerDx));
     const kneeYFromUpper = upperRise;
     const kneeYFromLower = dy - lowerDrop;
-    const kneeY = Math.max(1, Math.min(dy - 1, (kneeYFromUpper + kneeYFromLower) / 2));
+    const neutralKneeY = (kneeYFromUpper + kneeYFromLower) / 2;
+    const sideSign = side === "R" ? 1 : -1;
+    const loadKneeFlex = Math.max(0, pelvisX * sideSign) * 0.72;
+    const kneeY = Math.max(1, Math.min(dy - 1, neutralKneeY - loadKneeFlex));
     const upperLength = Math.hypot(kneeOffset, kneeY);
     const lowerLength = Math.hypot(lowerDx, dy - kneeY);
     const thigh = Math.atan2(-kneeOffset, kneeY) * 180 / Math.PI;
