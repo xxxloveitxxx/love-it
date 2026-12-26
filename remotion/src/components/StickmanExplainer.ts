@@ -191,19 +191,18 @@ function makeBaseScene(width: number, height: number) {
   key.position.set(-4, 8, 8);
   scene.add(key);
   const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(18, 18),
+    new THREE.BoxGeometry(18, 0.07, 0.45),
     new THREE.MeshStandardMaterial({color: "#202a32", roughness: 0.95}),
   );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -0.08;
+  floor.position.set(0, -0.045, -0.25);
   scene.add(floor);
   const viewHeight = 8.1;
   const viewWidth = viewHeight * width / Math.max(1, height);
   const camera = new THREE.OrthographicCamera(
     -viewWidth / 2, viewWidth / 2, viewHeight / 2, -viewHeight / 2, 0.1, 50,
   );
-  camera.position.set(0, 2.0, 14);
-  camera.lookAt(0, 2.0, 0);
+  camera.position.set(0, 2.45, 14);
+  camera.lookAt(0, 2.45, 0);
   return {scene, camera};
 }
 
@@ -222,7 +221,7 @@ function makePracticeScene(width: number, height: number, duration: number): Sti
   return {
     scene, camera,
     update: (time: number) => {
-      const cycleFloat = Math.max(0, time) * 0.72;
+      const cycleFloat = clamp01(time / Math.max(1, duration)) * 3;
       const completed = Math.min(placed.length, Math.floor(cycleFloat));
       const phase = cycleFloat - Math.floor(cycleFloat);
       placed.forEach((block, index) => { block.visible = index < completed; });
@@ -332,7 +331,7 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
       pose.lean = 0.045 + Math.sin(time * 2.1) * 0.035;
       pose.headTilt = 0.10;
       pose.leftElbow = [0.26, 1.94];
-      pose.leftHand = [0.54 + progress * 0.12, 2.18 + progress * 0.18];
+      pose.leftHand = [0.70 + progress * 0.08, 2.12 + progress * 0.16];
       pose.rightElbow = [0.36, 1.70];
       pose.rightHand = [0.39, 1.34 + strum * 0.15];
       pose.leftKnee = [-0.20, 0.54 + Math.max(0, Math.sin(time * 4)) * 0.05];
@@ -346,16 +345,11 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
 function makeComplexityScene(width: number, height: number, duration: number): StickmanSceneBundle {
   const {scene, camera} = makeBaseScene(width, height);
   const rig = makeRig(scene);
-  const size = 0.9;
-  const start = [[-0.44, 0.54], [0.46, 0.54], [-0.44, 1.44], [0.46, 1.44]];
-  const end = [[-0.43, 0.30], [0.17, 0.62], [0.77, 0.94], [1.37, 1.26]];
+  const size = 0.62;
+  // Four pieces begin as one compact obstacle, then become separate climbable steps.
+  const start = [[-0.28, 0.31], [0.34, 0.31], [-0.28, 0.93], [0.34, 0.93]];
+  const end = [[-0.45, 0.31], [0.25, 0.76], [0.95, 1.21], [1.65, 1.66]];
   const blocks = start.map((p, i) => makeCube(scene, size, p[0], p[1], i % 2 ? "#9aa5ad" : "#7f8e99"));
-  const topSteps = new THREE.Mesh(
-    new THREE.BoxGeometry(2.55, 0.08, 0.52),
-    new THREE.MeshStandardMaterial({color: "#3f4b54", roughness: 0.95}),
-  );
-  topSteps.position.set(0.42, 0.02, -0.3);
-  scene.add(topSteps);
   return {
     scene, camera,
     update: (time: number) => {
@@ -380,8 +374,8 @@ function makeComplexityScene(width: number, height: number, duration: number): S
         applyPose(rig, pose);
       } else {
         const climb = smooth((progress - 0.42) / 0.58);
-        const x = lerp(-1.22, 0.85, climb);
-        const baseY = climb * 0.42;
+        const x = lerp(-1.22, 1.18, climb);
+        const baseY = climb * 1.85;
         const pose = walkingPose(x, time, baseY);
         pose.lean = 0.10;
         pose.leftHand = [-0.30, 2.0 + Math.sin(time * 4.8) * 0.12];
