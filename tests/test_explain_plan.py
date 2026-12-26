@@ -844,6 +844,32 @@ class CriticalSceneSupplementTests(unittest.TestCase):
         self.assertIn("attainable", mindset["scene"]["title"].lower())
         self.assertLess(mindset["end"], 24.0)
 
+    def test_guitar_example_is_added_only_when_a_spoken_play_verb_exists(self):
+        words = sample_words()
+        guitar_scene = ep.guitar_play_supplement(words)
+        self.assertIsNotNone(guitar_scene)
+        self.assertEqual(guitar_scene["scene"]["visual_scene"]["objects"][0]["kind"], "guitar")
+        action = guitar_scene["scene"]["visual_scene"]["actions"][0]
+        self.assertEqual(action["action"], "play")
+        self.assertIn("play", action["evidence"].lower())
+        self.assertIn("guitar", action["evidence"].lower())
+
+    def test_missing_guitar_and_mindset_beats_are_supplemented_together(self):
+        words = sample_words()
+        raw = [{
+            "start": 0.5, "end": 4.5, "scene": {
+                "type": "flow", "title": "20 hours", "kicker": "THE CLAIM",
+                "steps": [
+                    {"at": 1.0, "text": "anything", "icon": "star"},
+                    {"at": 2.0, "text": "20 hours", "icon": "clock"},
+                ],
+            },
+        }]
+        accepted = ep.sanitize(raw, words)
+        supplemented, labels = ep.supplement_critical_visual_claims(accepted, raw, words)
+        self.assertEqual(labels, ["MINDSET SHIFT", "GUITAR EXAMPLE"])
+        self.assertEqual(len(supplemented), 3)
+
     def test_does_not_duplicate_an_existing_mindset_scene(self):
         words = sample_words()
         raw = [{
