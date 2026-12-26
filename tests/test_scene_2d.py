@@ -223,8 +223,10 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("const lift = Math.sin(Math.PI * phase) * 42 * actor.scale;", walk)
         self.assertIn('mode: "twoBone"', walk)
         self.assertIn("swingKneeBias: 42, stanceKneeBias: 18", walk)
-        self.assertIn("jointSet(actor.joints.armR, -9 + swing * 34)", walk)
-        self.assertIn("jointSet(actor.joints.armL, 9 - swing * 34)", walk)
+        self.assertIn("jointSet(actor.joints.armR, -18 - swing * 14)", walk)
+        self.assertIn("jointSet(actor.joints.armL, 18 - swing * 14)", walk)
+        self.assertIn("jointSet(actor.joints.foreR, 12 + swing * 4)", walk)
+        self.assertIn("jointSet(actor.joints.foreL, -12 - swing * 4)", walk)
         self.assertIn("actor.dynamicMotion = true", walk)
         self.assertIn("function applyLegPoseFrame(actor, targets", self.html)
         self.assertIn("const preferred = num(options.kneeDirection, 1) * num(options.kneeBias, 28);", self.html)
@@ -443,9 +445,9 @@ const {chromium} = require(process.argv[1]);
       };
     };
     return {
-      firstSwingStart: sample(0.35),
+      firstSwingStart: sample(0.40),
       firstSwingEnd: sample(0.47),
-      secondSwingStart: sample(0.53),
+      secondSwingStart: sample(0.60),
       secondSwingEnd: sample(0.67),
       settled: sample(2.0),
     };
@@ -472,8 +474,12 @@ const {chromium} = require(process.argv[1]);
         self.assertLess(math.hypot(second_end["ankleR"]["x"] - second_start["ankleR"]["x"],
                                    second_end["ankleR"]["y"] - second_start["ankleR"]["y"]), 4.0,
                         "right stance foot must remain planted during the left swing")
-        self.assertGreater(abs(first_start["armR"] - second_start["armR"]), 20)
-        self.assertGreater(abs(first_start["armL"] - second_start["armL"]), 20)
+        self.assertLess(first_start["armR"], -2)
+        self.assertGreater(first_start["armL"], 2)
+        self.assertLess(second_start["armR"], -2)
+        self.assertGreater(second_start["armL"], 2)
+        self.assertGreater(abs(first_start["armR"] - second_start["armR"]), 24)
+        self.assertGreater(abs(first_start["armL"] - second_start["armL"]), 24)
         self.assertGreater(abs(first_start["kneeR"] - second_start["kneeR"]), 8)
 
 
