@@ -894,6 +894,103 @@ class CriticalSceneSupplementTests(unittest.TestCase):
         self.assertEqual(len(supplemented), len(accepted) + 1)
 
 
+    def test_rebuilds_missing_delay_guitar_and_mindset_actions_from_timed_speech(self):
+        words = []
+
+        def add_phrase(phrase, start, step):
+            for index, token in enumerate(phrase.split()):
+                at = start + index * step
+                words.append({"w": token, "s": round(at, 3), "e": round(at + step * 0.88, 3)})
+
+        add_phrase("you can get competent at nearly anything in 20 hours", 0.5, 0.22)
+        add_phrase("the problem is most people spend a decade delaying the first 20 hours", 3.0, 0.22)
+        add_phrase("the guy talked about how he learned how to play the guitar in 20 hours", 9.2, 0.25)
+        add_phrase("I learned to play the guitar", 15.3, 0.22)
+        add_phrase("but all of a sudden complex tasks or seemingly complex tasks felt much more attainable", 16.8, 0.66)
+
+        raw = [
+            {
+                "start": 0.5, "end": 7.0,
+                "scene": {
+                    "type": "model", "title": "Competent in 20 hours", "kicker": "THE CLAIM",
+                    "visual_scene": {
+                        "objects": [
+                            {"id": "guy", "kind": "person", "label": "guy", "side": "left", "at": 0.7},
+                            {"id": "clock", "kind": "clock", "label": "20 hours", "side": "right", "at": 1.4},
+                        ],
+                        "connections": [],
+                        "actions": [{"at": 1.4, "target": "clock", "action": "pulse",
+                                     "evidence": "20 hours"}],
+                    },
+                },
+            },
+            {
+                "start": 2.7, "end": 7.4,
+                "scene": {
+                    "type": "model", "title": "Decade of delay", "kicker": "THE PROBLEM",
+                    "visual_scene": {
+                        "objects": [
+                            {"id": "person", "kind": "person", "label": "people", "side": "left", "at": 3.2},
+                            {"id": "decade", "kind": "clock", "label": "decade", "side": "right", "at": 4.1},
+                        ],
+                        "connections": [],
+                        "actions": [{"at": 4.1, "target": "decade", "action": "pulse",
+                                     "evidence": "decade"}],
+                    },
+                },
+            },
+            {
+                "start": 12.0, "end": 24.0,
+                "scene": {
+                    "type": "model", "title": "Complex tasks become attainable",
+                    "kicker": "THE TRANSFORMATION",
+                    "visual_scene": {
+                        "objects": [
+                            {"id": "guitar", "kind": "guitar", "label": "guitar", "side": "left", "at": 12.0},
+                            {"id": "website", "kind": "laptop", "label": "website", "side": "right", "at": 22.0},
+                        ],
+                        "connections": [],
+                        "actions": [{"at": 20.0, "target": "website", "action": "activate",
+                                     "evidence": "attainable website"}],
+                    },
+                },
+            },
+        ]
+        accepted = ep.sanitize(raw, words)
+        self.assertTrue(accepted)
+        rebuilt, labels = ep.supplement_critical_visual_claims(accepted, raw, words)
+
+        self.assertEqual(labels, ["DECADE DELAY", "GUITAR EXAMPLE", "MINDSET SHIFT"])
+        self.assertEqual(len(rebuilt), 4)
+        titles = [item["scene"]["title"].lower() for item in rebuilt]
+        self.assertTrue(any("competent" in title for title in titles))
+        self.assertIn("a decade of delay", titles)
+        self.assertIn("play the guitar", titles)
+        mindset = next(item for item in rebuilt if "attainable" in item["scene"]["title"].lower())
+        complex_at = next(word["s"] for word in words if word["w"].lower() == "complex")
+        attainable_at = next(word["e"] for word in words if word["w"].lower().rstrip(".") == "attainable")
+        self.assertLessEqual(mindset["start"], complex_at + 0.8)
+        self.assertGreaterEqual(mindset["end"], attainable_at - 0.2)
+        self.assertTrue(all(right["start"] >= left["end"] + 0.39
+                            for left, right in zip(rebuilt, rebuilt[1:])))
+
+    def test_guitar_action_includes_a_later_repeated_play_through(self):
+        words = []
+
+        def add_phrase(phrase, start, step=0.25):
+            for index, token in enumerate(phrase.split()):
+                at = start + index * step
+                words.append({"w": token, "s": round(at, 3), "e": round(at + step * 0.85, 3)})
+
+        add_phrase("the guy learned to play the guitar in 20 hours", 5.0)
+        add_phrase("then I learned to play the guitar again", 10.0)
+        scene = ep.guitar_play_supplement(words)
+        self.assertIsNotNone(scene)
+        second_guitar_end = next(word["e"] for word in reversed(words)
+                                 if word["w"].lower().rstrip(".,!?") == "guitar")
+        self.assertGreaterEqual(scene["end"], second_guitar_end)
+
+
 class IndependentActionSplitTests(unittest.TestCase):
     def test_splits_distant_guitar_and_website_actions_into_separate_scenes(self):
         words = []
