@@ -199,7 +199,7 @@
       shinWrap.appendChild(joint);
       root.appendChild(shinWrap);
       wrap.appendChild(root);
-      hip.appendChild(wrap);
+      sway.appendChild(wrap);
       return {root, joint, foot};
     };
     const legR = leg(22, 1);
@@ -222,12 +222,12 @@
     jointSet(joints.armL, 9);
     jointSet(joints.foreR, 12);
     jointSet(joints.foreL, -12);
-    jointSet(joints.thighR, -3);
-    jointSet(joints.thighL, 3);
-    jointSet(joints.shinR, 3);
-    jointSet(joints.shinL, 3);
-    jointSet(joints.footR, 0);
-    jointSet(joints.footL, -6);
+    for (const side of ["R", "L"]) {
+      const pose = solveLegPose(side, STANCE_FEET[side], 0);
+      jointSet(joints[`thigh${side}`], pose.thigh);
+      jointSet(joints[`shin${side}`], pose.shin);
+      jointSet(joints[`foot${side}`], pose.foot);
+    }
     state.actors.push(actor);
     state.joints.push(torso, head, joints.armR, joints.armL, joints.thighR, joints.thighL);
     return actor;
@@ -370,17 +370,78 @@
     return candidates[0];
   }
 
+  const STANCE_FEET = {
+    R: {x: 26, y: 202},
+    L: {x: -26, y: 202},
+  };
+
+  function solveLegPose(side, target, pelvisAngle = 0) {
+    const pelvis = -pelvisAngle * Math.PI / 180;
+    const targetX = Math.cos(pelvis) * target.x - Math.sin(pelvis) * target.y;
+    const targetY = Math.sin(pelvis) * target.x + Math.cos(pelvis) * target.y;
+    const hipX = side === "R" ? 22 : -22;
+    let dx = targetX - hipX;
+    let dy = targetY;
+    const upper = 106, lower = 100;
+    let distance = Math.hypot(dx, dy);
+    if (distance < 1e-6) {
+      dx = side === "R" ? 1 : -1;
+      dy = 0;
+      distance = 1;
+    }
+    const minReach = Math.abs(upper - lower) + 1;
+    const maxReach = upper + lower - 1;
+    const clamped = Math.max(minReach, Math.min(maxReach, distance));
+    if (Math.abs(clamped - distance) > 1e-6) {
+      const ratio = clamped / distance;
+      dx *= ratio;
+      dy *= ratio;
+      distance = clamped;
+    }
+    const along = (upper * upper - lower * lower + distance * distance) / (2 * distance);
+    const height = Math.sqrt(Math.max(0, upper * upper - along * along));
+    const ux = dx / distance, uy = dy / distance;
+    const candidates = [];
+    for (const bend of [-1, 1]) {
+      const kneeX = along * ux - bend * uy * height;
+      const kneeY = along * uy + bend * ux * height;
+      const thigh = Math.atan2(-kneeX, kneeY) * 180 / Math.PI;
+      const lowerAngle = Math.atan2(-(dx - kneeX), dy - kneeY) * 180 / Math.PI;
+      const shin = ((lowerAngle - thigh + 180) % 360 + 360) % 360 - 180;
+      const outward = kneeX * (side === "R" ? 1 : -1);
+      candidates.push({
+        score: outward,
+        thigh,
+        shin,
+        foot: -(pelvisAngle + thigh + shin),
+      });
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    return candidates[0];
+  }
+
+  function tweenLegPose(actor, targets, pelvisAngle, at, span, ease = "sine.inOut") {
+    jointTween(actor.joints.sway, {rotation: pelvisAngle, duration: span, ease}, at);
+    for (const side of ["R", "L"]) {
+      const pose = solveLegPose(side, targets[side], pelvisAngle);
+      jointTween(actor.joints[`thigh${side}`], {rotation: pose.thigh, duration: span, ease}, at);
+      jointTween(actor.joints[`shin${side}`], {rotation: pose.shin, duration: span, ease}, at);
+      jointTween(actor.joints[`foot${side}`], {rotation: pose.foot, duration: span, ease}, at);
+    }
+  }
+
   function addWeightShift(actor, direction, at, span, strength = 1) {
     const sign = direction >= 0 ? 1 : -1;
-    const lean = 5.5 * strength;
-    jointTween(actor.joints.torso, {rotation: sign * lean, duration: span * 0.34, ease: "power2.out"}, at);
-    jointTween(actor.joints.torso, {rotation: sign * lean * 0.52, duration: span * 0.30, ease: "sine.out"}, at + span * 0.34);
-    jointTween(actor.joints.sway, {rotation: -sign * 1.2 * strength, duration: span * 0.34, ease: "sine.out"}, at);
-    jointTween(actor.joints.sway, {rotation: 0, duration: span * 0.26, ease: "sine.inOut"}, at + span * 0.55);
+    const pelvisAngle = sign * 2.2 * strength;
+    tweenLegPose(actor, STANCE_FEET, pelvisAngle, at, span * 0.34, "power2.out");
+    jointTween(actor.joints.torso, {
+      rotation: sign * 3.6 * strength, duration: span * 0.34, ease: "power2.out",
+    }, at);
   }
 
   const actionFns = {
     stand(actor, step, at, span) {
+      tweenLegPose(actor, STANCE_FEET, 0, at, span, "sine.inOut");
       jointTween(actor.joints.torso, {rotation: 2, duration: span, ease: "sine.inOut"}, at);
       jointTween(actor.joints.head, {rotation: 0, duration: span, ease: "sine.inOut"}, at);
       armTo(actor, "R", ARM_REST.R.shoulder, ARM_REST.R.elbow, at, span, "sine.inOut");
@@ -393,38 +454,33 @@
         actionFns.stand(actor, step, at, span);
         return;
       }
-      const speed = 430;                                   // px/s at scale 1
+      const speed = 430;
       const time = clamp(dist / speed, 0.45, Math.min(span * 1.1, 2.8));
       const halves = Math.max(2, Math.round(time / 0.32));
       const half = time / halves;
-      const THIGH = 24, KNEE = 28, ARM = 16;
-      // one key per half step: contact, then the other leg passes with the knee
-      // bent. A leg swings back with a positive angle, so the opposite arm takes
-      // the negative one — that pairing is the walk
+      const REST = {R: STANCE_FEET.R, L: STANCE_FEET.L};
       const keys = [
-        {thighR: 0, shinR: 2, footR: -2, thighL: -6, shinL: KNEE, footL: -22, armR: 0, armL: 0, lift: -6},
-        {thighR: THIGH, shinR: 12, footR: -(THIGH + 12), thighL: -THIGH, shinL: 6, footL: THIGH - 6, armR: -ARM, armL: ARM, lift: 0},
-        {thighR: -6, shinR: KNEE, footR: 6 - KNEE, thighL: 0, shinL: 2, footL: -2, armR: 0, armL: 0, lift: -6},
-        {thighR: -THIGH, shinR: 6, footR: THIGH - 6, thighL: THIGH, shinL: 12, footL: -(THIGH + 12), armR: ARM, armL: -ARM, lift: 0},
+        {feet: REST, pelvis: 0, armR: 0, armL: 0, torso: 2},
+        {feet: {R: {x: 36, y: 184}, L: {x: -26, y: 202}}, pelvis: 1.8, armR: 8, armL: -8, torso: 1},
+        {feet: {R: {x: 26, y: 202}, L: {x: -36, y: 184}}, pelvis: -1.8, armR: -8, armL: 8, torso: 3},
+        {feet: REST, pelvis: 0, armR: 0, armL: 0, torso: 2},
       ];
       tl.to(actor.g, {x: target, duration: time, ease: "none"}, at);
       actor.x = target;
-      jointTween(actor.joints.torso, {rotation: 4, duration: Math.min(0.3, time * 0.35), ease: "sine.out"}, at);
       for (let i = 1; i <= halves; i += 1) {
         const key = keys[i % keys.length];
         const start = at + (i - 1) * half;
-        for (const [name, value] of Object.entries(key)) {
-          if (name !== "lift") jointTween(actor.joints[name], {rotation: value, duration: half, ease: "sine.inOut"}, start);
-        }
-        tl.to(actor.g, {y: GROUND + key.lift, duration: half, ease: "sine.inOut"}, start);
+        tweenLegPose(actor, key.feet, key.pelvis, start, half, "sine.inOut");
+        jointTween(actor.joints.torso, {rotation: key.torso, duration: half, ease: "sine.inOut"}, start);
+        jointTween(actor.joints.armR, {rotation: key.armR, duration: half, ease: "sine.inOut"}, start);
+        jointTween(actor.joints.armL, {rotation: key.armL, duration: half, ease: "sine.inOut"}, start);
       }
       const settle = at + time;
       const settleTime = clamp(span * 0.15, 0.12, 0.28);
-      const rest = {torso: 2, thighR: -3, thighL: 3, shinR: 3, shinL: 3, footR: 0, footL: -6, armR: -7, armL: 7};
-      for (const [name, value] of Object.entries(rest)) {
-        jointTween(actor.joints[name], {rotation: value, duration: settleTime, ease: "sine.out"}, settle);
-      }
-      tl.to(actor.g, {y: GROUND, duration: settleTime, ease: "sine.out"}, settle);
+      tweenLegPose(actor, STANCE_FEET, 0, settle, settleTime, "sine.out");
+      jointTween(actor.joints.torso, {rotation: 2, duration: settleTime, ease: "sine.out"}, settle);
+      jointTween(actor.joints.armR, {rotation: -7, duration: settleTime, ease: "sine.out"}, settle);
+      jointTween(actor.joints.armL, {rotation: 7, duration: settleTime, ease: "sine.out"}, settle);
     },
     point(actor, step, at, span) {
       let target = step.x != null ? px(step.x) : (state.props[0] ? state.props[0].x : actor.x + actor.face * 220);
@@ -491,18 +547,19 @@
     },
     nod(actor, step, at, span) {
       jointTween(actor.joints.head, {rotation: 11, duration: span / 2, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
-      jointTween(actor.joints.torso, {rotation: 3, duration: span * 0.3, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
+      addWeightShift(actor, actor.face, at, span, 0.35);
       armTo(actor, "R", -14, 16, at, span * 0.6, "sine.inOut");
       armTo(actor, "L", 14, -16, at, span * 0.6, "sine.inOut");
     },
     shake(actor, step, at, span) {
       jointTween(actor.joints.head, {rotation: 10, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
-      jointTween(actor.joints.torso, {rotation: 3, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
+      addWeightShift(actor, actor.face, at, span, 0.25);
       jointTween(actor.joints.armR, {rotation: -17, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
       jointTween(actor.joints.armL, {rotation: 17, duration: span / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
     },
     slump(actor, step, at, span) {
-      jointTween(actor.joints.torso, {rotation: 9, duration: span, ease: "power2.inOut"}, at);
+      addWeightShift(actor, actor.face, at, span, 0.8);
+      jointTween(actor.joints.torso, {rotation: 6, duration: span, ease: "power2.inOut"}, at);
       jointTween(actor.joints.head, {rotation: 11, duration: span}, at);
       armTo(actor, "R", -5, 26, at, span);
       armTo(actor, "L", 5, -26, at, span);
@@ -518,7 +575,7 @@
       const dir = step.flip != null ? (step.flip ? -1 : 1) : (actor.face === 1 ? -1 : 1);
       actor.face = dir;
       jointTween(actor.joints.head, {rotation: dir * 16, duration: span, ease: "power2.inOut"}, at);
-      jointTween(actor.joints.torso, {rotation: dir * 6, duration: span, ease: "power2.inOut"}, at);
+      addWeightShift(actor, dir, at, span, 0.7);
       armTo(actor, "R", -9 - dir * 8, 16, at, span);
       armTo(actor, "L", 9 - dir * 8, -16, at, span);
     },
@@ -545,8 +602,7 @@
       armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span * 0.8, "sine.inOut");
       jointTween(actor.joints.head, {rotation: sign * 18, duration: span * 0.32, ease: "power2.out"}, at);
       jointTween(actor.joints.head, {rotation: sign * 14, duration: span * 0.28, ease: "sine.out"}, at + span * 0.32);
-      jointTween(actor.joints.torso, {rotation: sign * 5, duration: span * 0.38, ease: "power2.out"}, at);
-      jointTween(actor.joints.torso, {rotation: sign * 3, duration: span * 0.28, ease: "sine.out"}, at + span * 0.38);
+      addWeightShift(actor, sign, at, span, 0.65);
     },
     think(actor, step, at, span) {
       const side = actor.face >= 0 ? "R" : "L";
@@ -556,8 +612,7 @@
       armTo(actor, side, pose.shoulder, pose.elbow, at, span, "power2.out");
       armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span * 0.8, "sine.inOut");
       jointTween(actor.joints.head, {rotation: -8, duration: span * 0.34, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
-      jointTween(actor.joints.torso, {rotation: 4, duration: span * 0.36, ease: "power2.out"}, at);
-      jointTween(actor.joints.torso, {rotation: 2, duration: span * 0.30, ease: "sine.out"}, at + span * 0.36);
+      addWeightShift(actor, actor.face, at, span, 0.55);
     },
     exit(actor, step, at, span) {
       const target = px(step.x ?? 1.05);
