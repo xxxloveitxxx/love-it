@@ -162,10 +162,10 @@
     // does not force a front-facing skeleton to cross its legs.
     const profileMode = Boolean(actor.profileMode);
     const bonesByName = actor.renderer.skeleton.byName;
-    bonesByName.get("thigh.L").offset = profileMode ? [0, -7] : [-22, 0];
-    bonesByName.get("thigh.R").offset = profileMode ? [0, 7] : [22, 0];
-    bonesByName.get("upperArm.L").offset = profileMode ? [0, -7] : [0, -30];
-    bonesByName.get("upperArm.R").offset = profileMode ? [0, 7] : [0, 30];
+    bonesByName.get("thigh.L").offset = profileMode ? [-16, 0] : [-22, 0];
+    bonesByName.get("thigh.R").offset = profileMode ? [16, 0] : [22, 0];
+    bonesByName.get("upperArm.L").offset = profileMode ? [0, -20] : [0, -30];
+    bonesByName.get("upperArm.R").offset = profileMode ? [0, 20] : [0, 30];
     const sway = get("sway");
     const torso = get("torso");
     // SVGRenderer applies root.x/y in its group transform, while
@@ -552,7 +552,7 @@
 
   function solveArmPose(side, requestedX, requestedY, profileMode = false) {
     const shoulder = {
-      x: profileMode ? (side === "R" ? 7 : -7) : (side === "R" ? 30 : -30),
+      x: profileMode ? (side === "R" ? 20 : -20) : (side === "R" ? 30 : -30),
       y: -164,
     };
     const upper = 88, lower = 76;
@@ -597,8 +597,8 @@
     L: {x: -22, y: 193},
   };
   const PROFILE_STANCE_FEET = {
-    R: {x: 6, y: 193},
-    L: {x: -6, y: 193},
+    R: {x: 16, y: 193},
+    L: {x: -16, y: 193},
   };
 
   function solveLegPose(side, target, pelvisAngle = 0, pelvisX = 0, pelvisY = 0, options = {}) {
@@ -610,8 +610,8 @@
     const targetX = Math.cos(pelvis) * shiftedX - Math.sin(pelvis) * shiftedY;
     const targetY = Math.sin(pelvis) * shiftedX + Math.cos(pelvis) * shiftedY;
     const profileMode = Boolean(options.profileMode);
-    const hipX = profileMode ? 0 : (side === "R" ? 22 : -22);
-    const hipY = profileMode ? (side === "R" ? 7 : -7) : 0;
+    const hipX = profileMode ? (side === "R" ? 16 : -16) : (side === "R" ? 22 : -22);
+    const hipY = 0;
     const lengthScale = clamp(num(options.lengthScale, 1), 0.72, 1.09);
     const upperBase = 106 * lengthScale, lowerBase = 100 * lengthScale;
 
@@ -875,8 +875,8 @@
       const halfStepDistance = distanceAbs / halfSteps;
       const stanceY = GROUND - 13 * actor.scale;
       const initialFeet = {
-        R: {x: startX + facing * 6 * actor.scale, y: stanceY},
-        L: {x: startX - facing * 6 * actor.scale, y: stanceY},
+        R: {x: startX + facing * 16 * actor.scale, y: stanceY},
+        L: {x: startX - facing * 16 * actor.scale, y: stanceY},
       };
 
       actor.dynamicMotion = true;
@@ -956,8 +956,8 @@
 
       // Side-profile shoulders are close to the spine. Raise hands above the
       // head with a long reach, not a short outward elbow fold.
-      const raisedR = solveArmPose("R", 9, -290, true);
-      const raisedL = solveArmPose("L", -9, -290, true);
+      const raisedR = solveArmPose("R", 20, -310, true);
+      const raisedL = solveArmPose("L", -20, -310, true);
       armTo(actor, "R", raisedR.shoulder, raisedR.elbow, at + span * 0.12, span * 0.27, "power2.out");
       armTo(actor, "L", raisedL.shoulder, raisedL.elbow, at + span * 0.12, span * 0.27, "power2.out");
       armTo(actor, "R", ARM_REST.R.shoulder, ARM_REST.R.elbow, at + span * 0.74, span * 0.18, "sine.out");
@@ -1014,8 +1014,8 @@
         gsap.set(actor.g, {y: rootY});
         actor.y = rootY;
         const targets = {
-          R: {x: 6, y: footLocalY},
-          L: {x: -6, y: footLocalY},
+          R: {x: 16, y: footLocalY},
+          L: {x: -16, y: footLocalY},
         };
         applyLegPoseFrame(actor, targets, direction * 1.25, 0, pelvisY, {
           mode: "twoBone", profileMode: true,
