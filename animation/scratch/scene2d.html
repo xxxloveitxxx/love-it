@@ -669,6 +669,7 @@
     idle:      {mode: "stance", strength: 0},
     walk:      {mode: "gait"},
     exit:      {mode: "gait"},
+    jump:      {mode: "air"},
     point:     {direction: "target", strength: 0.9, torsoBalance: true},
     push:      {direction: "target", strength: 1.0, durationScale: 1, ease: "power2.inOut"},
     pull:      {direction: "oppositeTarget", strength: 0.95, durationScale: 1, ease: "power2.inOut"},
@@ -704,7 +705,7 @@
     const profile = LEG_PHYSICS_PROFILES[action] || {direction: "face", strength: 0.22};
     // Locomotion has a phase-based footfall schedule, but it uses this exact
     // same IK solver through tweenLegPose rather than a separate limb rig.
-    if (profile.mode === "gait") return;
+    if (profile.mode === "gait" || profile.mode === "air") return;
 
     const direction = legLoadDirection(actor, step, profile, rootStart);
     const strength = clamp(num(profile.strength, 0.22), 0, 1);
@@ -794,6 +795,33 @@
       jointTween(actor.joints.torso, {rotation: 2, duration: settleTime, ease: "sine.out"}, settle);
       jointTween(actor.joints.armR, {rotation: -7, duration: settleTime, ease: "sine.out"}, settle);
       jointTween(actor.joints.armL, {rotation: 7, duration: settleTime, ease: "sine.out"}, settle);
+    },
+    jump(actor, step, at, span) {
+      const height = clamp(num(step.height, 112), 64, 170);
+      const direction = actor.face >= 0 ? 1 : -1;
+      const crouch = {R: {x: 22, y: 181}, L: {x: -22, y: 181}};
+      const airborne = {R: {x: 27, y: 169}, L: {x: -27, y: 169}};
+
+      // Compress before take-off, then use the same procedural IK solver
+      // to tuck the legs while the actor root travels through the air.
+      tweenLegPose(actor, crouch, -direction * 0.8, at, span * 0.13, "power2.in",
+        {pelvisX: direction * 2, pelvisY: 5});
+      jointTween(actor.joints.torso, {rotation: -direction * 3, duration: span * 0.13, ease: "power2.in"}, at);
+      armTo(actor, "R", -62, 58, at + span * 0.08, span * 0.28, "power2.out");
+      armTo(actor, "L", 62, -58, at + span * 0.08, span * 0.28, "power2.out");
+
+      tl.to(actor.g, {y: GROUND - height, duration: span * 0.34, ease: "power2.out"}, at + span * 0.12);
+      tweenLegPose(actor, airborne, direction * 1.2, at + span * 0.13, span * 0.34, "power2.out",
+        {pelvisX: direction * 3, pelvisY: 0});
+      jointTween(actor.joints.torso, {rotation: direction * 2, duration: span * 0.28, ease: "sine.inOut"}, at + span * 0.16);
+
+      tl.to(actor.g, {y: GROUND, duration: span * 0.34, ease: "power2.in"}, at + span * 0.46);
+      tweenLegPose(actor, STANCE_FEET, 0, at + span * 0.48, span * 0.23, "power2.in",
+        {pelvisX: 0, pelvisY: 1});
+      jointTween(actor.joints.torso, {rotation: 1, duration: span * 0.22, ease: "back.out(1.4)"}, at + span * 0.5);
+      armTo(actor, "R", ARM_REST.R.shoulder, ARM_REST.R.elbow, at + span * 0.56, span * 0.22, "sine.out");
+      armTo(actor, "L", ARM_REST.L.shoulder, ARM_REST.L.elbow, at + span * 0.56, span * 0.22, "sine.out");
+      actor.y = GROUND;
     },
     point(actor, step, at, span) {
       let target = step.x != null ? px(step.x) : (state.props[0] ? state.props[0].x : actor.x + actor.face * 220);
