@@ -430,7 +430,10 @@
   function tweenLegPose(actor, targets, pelvisAngle, at, span, ease = "sine.inOut", options = {}) {
     const pelvisX = Number(options.pelvisX) || 0;
     const pelvisY = Number(options.pelvisY) || 0;
-    const kneeDirection = Number(options.kneeDirection) || 0;
+    const requestedKneeDirection = Number(options.kneeDirection) || 0;
+    // A translated pelvis shifts the load onto one side: bend both knees
+    // along that load direction instead of splaying both knees outward.
+    const kneeDirection = requestedKneeDirection || (Math.abs(pelvisX) > 2 ? Math.sign(pelvisX) : 0);
     jointTween(actor.joints.sway, {
       rotation: pelvisAngle, x: pelvisX, y: pelvisY, duration: span, ease,
     }, at);
