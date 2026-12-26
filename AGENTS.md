@@ -199,3 +199,12 @@ python3 -m unittest discover -s tests -p 'test_*.py' -v
 The e2e workflow renders both 3D smoke scenes and processes the Alex Hormozi
 fixture in automatic mode. Inspect the returned MP4 and contact sheets before
 calling a visual profile production-ready.
+
+## Shot-by-shot visual review
+
+The Remotion e2e workflow now runs `scripts/shot_audit.py` after rendering.
+It samples each timeline segment at 20%, 50% and 80% of its duration and writes
+`qa/shot-audit/shot-audit.jpg` plus a JSON manifest with exact timestamps.
+This is review evidence inspired by ReelMimic's independent per-shot QA loop;
+it is not an automatic quality approval. Inspect the contact sheet and the
+actual MP4 before calling an animation production-ready.
