@@ -972,6 +972,20 @@ class CriticalSceneSupplementTests(unittest.TestCase):
         self.assertTrue(any("competent" in title for title in titles))
         self.assertIn("a decade of delay", titles)
         self.assertIn("play the guitar", titles)
+        guitar_scene = next(
+            item for item in rebuilt
+            if item["scene"]["title"] == "Play the guitar"
+        )
+        guitar_visual = guitar_scene["scene"]["visual_scene"]
+        guitar_action = guitar_visual["actions"][0]
+        guitar_time = next(
+            float(word["s"]) for word in words
+            if word["w"].lower().rstrip(".,;:!?") == "play"
+            and float(guitar_scene["start"]) <= float(word["s"]) <= float(guitar_scene["end"])
+        )
+        self.assertEqual(guitar_action["action"], "play")
+        self.assertLessEqual(guitar_scene["start"], guitar_time)
+        self.assertGreaterEqual(guitar_scene["end"], guitar_time + 0.8)
         mindset = next(item for item in rebuilt if "attainable" in item["scene"]["title"].lower())
         complex_at = next(word["s"] for word in words if word["w"].lower() == "complex")
         attainable_at = next(word["e"] for word in words if word["w"].lower().rstrip(".") == "attainable")
