@@ -257,7 +257,7 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("function solveArmPose(side, requestedX, requestedY)", self.html)
         self.assertIn("const maxReach = upper + lower - 8;", self.html)
         self.assertIn("const along = (upper * upper - lower * lower + distance * distance) / (2 * distance);", self.html)
-        self.assertIn("jointSet(actor.joints[", self.html)
+        self.assertIn("jointTween(actor.joints[", self.html)
         self.assertIn('attributeVars.attr = {transform: `rotate(${vars.rotation} 0 0)`};', self.html)
         self.assertNotIn("options.onUpdate = ", self.html)
         self.assertIn("jointSet(joints.footL, -6);", self.html)
