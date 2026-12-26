@@ -1903,10 +1903,6 @@ def supplement_critical_visual_claims(
                     return True
         return False
 
-    guitar = guitar_play_supplement(words)
-    if guitar and not has_guitar_play(kept):
-        candidates.append(("GUITAR EXAMPLE", guitar))
-
     # Replace a model-authored complexity metaphor when its graphic starts after
     # the actual spoken shift or is bundled with unrelated example objects.
     mindset = None
@@ -1924,6 +1920,10 @@ def supplement_critical_visual_claims(
     )
     if mindset and not has_timed_mindset:
         candidates.append(("MINDSET SHIFT", mindset))
+
+    guitar = guitar_play_supplement(words)
+    if guitar and not has_guitar_play(kept):
+        candidates.append(("GUITAR EXAMPLE", guitar))
 
     if not candidates:
         return kept, []
