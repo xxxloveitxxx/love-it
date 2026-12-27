@@ -380,8 +380,11 @@ class TemplateContractTests(unittest.TestCase):
     def test_lifted_props_follow_the_solved_hand_position(self):
         self.assertIn("function armToHand(actor, side, localX, localY", self.html)
         self.assertIn("function propToHand(actor, prop, localX, localY", self.html)
-        self.assertIn("const x = actor.x + localX * actor.scale", self.html)
-        self.assertIn("const y = actor.y + localY * actor.scale - num(prop.centerOffsetY, 0)", self.html)
+        self.assertIn("const x = rootX + (pelvisX + localX) * actor.scale", self.html)
+        self.assertIn("const y = rootY + (pelvisY - 206 + localY) * actor.scale - num(prop.centerOffsetY, 0)", self.html)
+        self.assertIn("function tweenGroundedPickup(", self.html)
+        self.assertIn("const depth = 270", self.html)
+        self.assertIn("const rootY = GROUND + crouchDepth", self.html)
         self.assertIn("armToHand(actor, side, localX, localY", self.html)
         self.assertIn("propToHand(actor, targetProp, handX, handY", self.html)
         self.assertIn("const centerOffsetY = (type === \"dumbbell\" || type === \"barbell\")", self.html)
@@ -1105,6 +1108,96 @@ const {chromium} = require(process.argv[1]);
             )
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             return json.loads(run.stdout)
+
+    def test_pickup_and_lift_keep_dumbbell_on_the_solved_hand(self):
+        spec = {
+            "duration": 4.5,
+            "actorRig": "third-party",
+            "headline": "PICK UP THE WEIGHT",
+            "plan": {
+                "headline": "PICK UP THE WEIGHT",
+                "actors": [{"id": "you", "x": 0.78}],
+                "props": [{"id": "weight", "type": "dumbbell", "x": 0.82}],
+                "steps": [
+                    {"t": 0.4, "actor": "you", "action": "pick_up", "target": "weight"},
+                    {"t": 2.6, "actor": "you", "action": "lift", "target": "weight"},
+                ],
+                "labels": [],
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "work"
+            anim.prepare(TEMPLATE, spec, 4.5, work)
+            script = r"""
+const path = require("path");
+const {chromium} = require(process.argv[1]);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
+  page.on("pageerror", (error) => console.error("PAGEERROR:", error.stack || error));
+  page.on("console", (message) => {
+    if (message.type() === "error") console.error("PAGECONSOLE:", message.text());
+  });
+  await page.goto("file://" + path.resolve(process.argv[2]));
+  let ready = false;
+  for (let attempt = 0; attempt < 80 && !ready; attempt++) {
+    ready = await page.evaluate(() => Boolean(window.__sceneReady));
+    if (!ready) await page.waitForTimeout(50);
+  }
+  if (!ready) throw new Error("pickup scene did not initialize");
+  const result = await page.evaluate(() => {
+    const actor = window.__scene2d.actors[0];
+    const prop = window.__scene2d.props.find((item) => item.id === "weight");
+    const tl = window.__timelines.main;
+    const svg = document.getElementById("stage");
+    const sample = (time) => {
+      tl.progress(0, true);
+      tl.time(time);
+      const resolved = actor.renderer.skeleton.resolve(actor.pose);
+      const sway = actor.joints.sway.__jointState;
+      const rootX = Number(gsap.getProperty(actor.g, "x"));
+      const rootY = Number(gsap.getProperty(actor.g, "y"));
+      const scale = actor.scale;
+      const toStage = (point) => ({
+        x: rootX + sway.x * scale + point.x * scale,
+        y: rootY + (sway.y - 206) * scale + point.y * scale,
+      });
+      const gripPoint = svg.createSVGPoint();
+      gripPoint.x = 0;
+      gripPoint.y = -44;
+      const grip = gripPoint.matrixTransform(prop.g.getCTM());
+      const hand = toStage(resolved.bones["hand.R"].start);
+      return {
+        rootY,
+        hand,
+        grip: {x: grip.x, y: grip.y},
+        distance: Math.hypot(hand.x - grip.x, hand.y - grip.y),
+      };
+    };
+    return {
+      crouched: sample(0.85),
+      carried: sample(2.0),
+      lifted: sample(3.7),
+    };
+  });
+  await browser.close();
+  process.stdout.write(JSON.stringify(result));
+})().catch((error) => { console.error(error); process.exit(1); });
+"""
+            playwright = ROOT / "animation" / "kit" / "node_modules" / "playwright"
+            run = subprocess.run(
+                [NODE, "-e", script, str(playwright), str(work / "index.html")],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            result = json.loads(run.stdout)
+            self.assertGreater(result["crouched"]["rootY"], 1460,
+                               "pickup must lower the body to floor level while keeping the feet planted")
+            self.assertLess(result["carried"]["distance"], 15.0,
+                            f"dumbbell must stay gripped after pickup: {result['carried']}")
+            self.assertLess(result["lifted"]["distance"], 15.0,
+                            f"dumbbell must follow the hand through the lift: {result['lifted']}")
+            self.assertAlmostEqual(result["lifted"]["rootY"], 1250, delta=3.0)
 
     def test_third_party_skeleton_is_driven_by_global_ik(self):
         sample = self._sample("point")

@@ -976,8 +976,8 @@
     run:       {mode: "gait"},
     push_away:{direction: "target", strength: 1.0, durationScale: 1, ease: "power2.inOut"},
     reach:     {direction: "target", strength: 0.55, torsoBalance: true},
-    pick_up:   {direction: "target", strength: 0.95, durationScale: 0.8},
-    lift:      {direction: "target", strength: 0.9, durationScale: 0.9},
+    pick_up:   {mode: "authored"},
+    lift:      {mode: "authored"},
     carry:     {direction: "face", strength: 0.7, torsoBalance: true},
     drop:      {direction: "oppositeFace", strength: 0.65},
     climb:     {mode: "gait"},
@@ -1010,7 +1010,7 @@
     const profile = LEG_PHYSICS_PROFILES[action] || {direction: "face", strength: 0.22};
     // Locomotion has a phase-based footfall schedule, but it uses this exact
     // same IK solver through tweenLegPose rather than a separate limb rig.
-    if (profile.mode === "gait" || profile.mode === "air") return;
+    if (profile.mode === "gait" || profile.mode === "air" || profile.mode === "authored") return;
 
     const direction = legLoadDirection(actor, step, profile, rootStart);
     const strength = clamp(num(profile.strength, 0.22), 0, 1);
@@ -1055,12 +1055,83 @@
     return pose;
   }
 
-  function propToHand(actor, prop, localX, localY, at, span, ease = "power2.out") {
-    const x = actor.x + localX * actor.scale;
-    const y = actor.y + localY * actor.scale - num(prop.centerOffsetY, 0);
+  function propToHand(actor, prop, localX, localY, at, span, ease = "power2.out", planned = {}) {
+    const sway = jointState(actor.joints.sway);
+    const rawRootX = planned.rootX ?? gsap.getProperty(actor.g, "x");
+    const rawRootY = planned.rootY ?? gsap.getProperty(actor.g, "y");
+    const rootX = Number.isFinite(Number(rawRootX)) ? Number(rawRootX) : actor.x;
+    const rootY = Number.isFinite(Number(rawRootY)) ? Number(rawRootY) : actor.y;
+    const pelvisX = Number.isFinite(Number(planned.pelvisX)) ? Number(planned.pelvisX) : Number(sway.x || 0);
+    const pelvisY = Number.isFinite(Number(planned.pelvisY)) ? Number(planned.pelvisY) : Number(sway.y || 0);
+    // Hand targets are hip-root-local. The renderer places that root at
+    // (actor root + pelvis - 206px), so props must use the same transform.
+    const x = rootX + (pelvisX + localX) * actor.scale;
+    const y = rootY + (pelvisY - 206 + localY) * actor.scale - num(prop.centerOffsetY, 0);
     tl.to(prop.g, {x, y, duration: span, ease}, at);
     prop.x = x;
+    prop.y = y;
+    prop.attached = true;
     return {x, y};
+  }
+
+  function tweenGroundedPickup(actor, prop, side, contactX, contactY, holdX, holdY, at, span) {
+    const driver = {progress: 0};
+    const depth = 270;
+    const stanceFeet = actor.profileMode ? PROFILE_STANCE_FEET : STANCE_FEET;
+
+    const update = () => {
+      const progress = clamp(driver.progress, 0, 1);
+      const down = smooth(progress / 0.34);
+      const rise = smooth((progress - 0.60) / 0.40);
+      const crouchDepth = depth * down * (1 - rise);
+      const rootY = GROUND + crouchDepth;
+      gsap.set(actor.g, {y: rootY});
+      actor.y = rootY;
+      actor.plannedRootY = rootY;
+
+      // Keep each ankle's world contact fixed while lowering the actor root.
+      const footOffset = (GROUND - rootY) / actor.scale;
+      const targets = {
+        R: {x: stanceFeet.R.x, y: stanceFeet.R.y + footOffset},
+        L: {x: stanceFeet.L.x, y: stanceFeet.L.y + footOffset},
+      };
+      applyLegPoseFrame(actor, targets, 0, 0, 0, {
+        mode: "twoBone",
+        profileMode: Boolean(actor.profileMode),
+        kneeDirectionBySide: {R: 1, L: 1},
+        kneeBias: 48,
+      });
+      jointSet(actor.joints.torso, 6 * (crouchDepth / depth));
+      jointSet(actor.joints.head, -4 * (crouchDepth / depth));
+
+      // Keep the prop's grip point attached to the hand throughout the
+      // crouch-to-stand transfer, rather than moving it to a guessed offset.
+      if (progress >= 0.34) {
+        const transfer = smooth((progress - 0.34) / 0.66);
+        const localX = contactX + (holdX - contactX) * transfer;
+        const localY = contactY + (holdY - contactY) * transfer;
+        const sway = jointState(actor.joints.sway);
+        const rootX = Number(gsap.getProperty(actor.g, "x"));
+        const x = rootX + (Number(sway.x || 0) + localX) * actor.scale;
+        const y = rootY + (Number(sway.y || 0) - 206 + localY) * actor.scale -
+          num(prop.centerOffsetY, 0);
+        gsap.set(prop.g, {x, y});
+        prop.x = x;
+        prop.y = y;
+        prop.attached = true;
+      }
+      if (progress >= 1) {
+        actor.y = GROUND;
+        actor.plannedRootY = GROUND;
+      }
+    };
+
+    tl.to(driver, {
+      progress: 1,
+      duration: Math.max(0.3, span * 0.94),
+      ease: "none",
+      onUpdate: update,
+    }, at);
   }
 
   const actionFns = {
@@ -1381,18 +1452,21 @@
         actionFns.reach(actor, step, at, span);
         return;
       }
-      const localX = (targetProp.x - actor.x) / actor.scale;
-      const localY = num(targetProp.centerOffsetY, -44) / actor.scale;
-      const side = localX >= 0 ? "R" : "L";
-      armToHand(actor, side, localX, localY, at, span * 0.42, "power2.inOut");
-      const other = side === "R" ? "L" : "R";
-      armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span * 0.45);
+      const sway = jointState(actor.joints.sway);
+      const rootX = Number(gsap.getProperty(actor.g, "x"));
+      const rootY = Number(gsap.getProperty(actor.g, "y"));
+      const side = targetProp.x >= rootX ? "R" : "L";
       const holdX = side === "R" ? 48 : -48;
-      const holdY = -168;
-      armToHand(actor, side, holdX, holdY, at + span * 0.48, span * 0.48, "power2.out");
-      propToHand(actor, targetProp, holdX, holdY, at + span * 0.48, span * 0.45);
-      jointTween(actor.joints.torso, {rotation: side === "R" ? -6 : 6, duration: span * 0.42, yoyo: true, repeat: 1, ease: "power2.inOut"}, at);
-      jointTween(actor.joints.head, {rotation: side === "R" ? 8 : -8, duration: span * 0.38, yoyo: true, repeat: 1}, at);
+      const holdY = -150;
+      const contactX = (targetProp.x - rootX) / actor.scale - Number(sway.x || 0);
+      const gripY = Number(targetProp.y ?? GROUND) + num(targetProp.centerOffsetY, -44);
+      const contactY = 206 - Number(sway.y || 0) + (gripY - (rootY + 270)) / actor.scale;
+
+      armToHand(actor, side, contactX, contactY, at + span * 0.22, span * 0.24, "power2.inOut");
+      armToHand(actor, side, holdX, holdY, at + span * 0.56, span * 0.34, "power2.out");
+      const other = side === "R" ? "L" : "R";
+      armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span * 0.72);
+      tweenGroundedPickup(actor, targetProp, side, contactX, contactY, holdX, holdY, at, span);
     },
     lift(actor, step, at, span) {
       const targetProp = state.props.find((p) => p.id === step.target);
@@ -1429,11 +1503,16 @@
           tl.to(driver, {
             progress: 1, duration: moveSpan, ease: "none",
             onUpdate: () => {
+              const sway = jointState(actor.joints.sway);
               const rootX = Number(gsap.getProperty(actor.g, "x"));
               const rootY = Number(gsap.getProperty(actor.g, "y"));
-              const x = rootX + handX * actor.scale;
-              const y = rootY + handY * actor.scale - num(targetProp.centerOffsetY, 0);
+              const x = rootX + (Number(sway.x || 0) + handX) * actor.scale;
+              const y = rootY + (Number(sway.y || 0) - 206 + handY) * actor.scale -
+                num(targetProp.centerOffsetY, 0);
               gsap.set(targetProp.g, {x, y});
+              targetProp.x = x;
+              targetProp.y = y;
+              targetProp.attached = true;
             },
           }, moveAt);
           targetProp.x = px(step.x) + handX * actor.scale;
