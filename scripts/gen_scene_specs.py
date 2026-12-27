@@ -32,9 +32,9 @@ def env(name: str, default: str) -> str:
     return default if v is None or v == "" else v
 
 
-URL = env("EXPLAIN_LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai").rstrip("/")
-MODEL = env("EXPLAIN_LLM_MODEL", "gemini-3.5-flash-lite")
-KEY = env("EXPLAIN_LLM_KEY", env("GEMINI_API_KEY", ""))
+URL = env("EXPLAIN_LLM_BASE_URL", "https://integrate.api.nvidia.com/v1").rstrip("/")
+MODEL = env("EXPLAIN_LLM_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b")
+KEY = env("EXPLAIN_LLM_KEY", env("NVIDIA_API_KEY", ""))
 TIMEOUT = float(env("EXPLAIN_LLM_TIMEOUT", "55"))
 RETRIES = max(0, min(3, int(env("EXPLAIN_LLM_RETRIES", "1"))))
 LLM_ENABLED = env("GEN_SCENES_LLM", env("EXPLAIN_LLM", "1")) != "0"
