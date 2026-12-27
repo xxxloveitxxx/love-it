@@ -514,7 +514,9 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
     ids = {actor["id"] for actor in actors}
 
     props, prop_ids, prop_types = [], set(), set()
-    for index, prop in enumerate((raw.get("props") or [])[:2]):
+    # Keep a few model candidates until transcript grounding selects the two
+    # relevant props; truncating here can discard the actual object of an action.
+    for index, prop in enumerate((raw.get("props") or [])[:6]):
         if not isinstance(prop, dict):
             continue
         kind = str(prop.get("type") or "").lower()
@@ -569,17 +571,20 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
     dialogue_theme = bool(re.search(r"\b(friends?|saying|said|asked|told|telling)\b", lower_text))
     preferred_type = "door" if door_theme else ("phone" if explicit_phone else ("bubble" if dialogue_theme else None))
     generic_prop_types = {"door", "phone", "bubble", "arrow"}
-    if props and preferred_type and props[0]["type"] in generic_prop_types:
-        props = props[:1]
-        props[0]["type"] = preferred_type
+    if props and preferred_type:
+        preferred_prop = next((prop for prop in props if prop["type"] == preferred_type), None)
+        if preferred_prop is None:
+            preferred_prop = next((prop for prop in props if prop["type"] in generic_prop_types), None)
+        if preferred_prop is not None:
+            preferred_prop["type"] = preferred_type
     elif props and props[0]["type"] == "phone" and not explicit_phone:
-        props = props[:1]
         props[0]["type"] = "bubble"
         preferred_type = "bubble"
-    if props and props[0]["type"] == "bubble":
-        existing_text = props[0].get("text", "")
-        if not existing_text or not _verbatim(beat_text, existing_text) or preferred_type == "bubble":
-            props[0]["text"] = _bubble_excerpt(beat_text)
+    for bubble_prop in props:
+        if bubble_prop["type"] == "bubble":
+            existing_text = bubble_prop.get("text", "")
+            if not existing_text or not _verbatim(beat_text, existing_text) or preferred_type == "bubble":
+                bubble_prop["text"] = _bubble_excerpt(beat_text)
     if props:
         active_prop = props[0]
         active_id = active_prop["id"]
