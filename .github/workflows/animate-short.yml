@@ -11,6 +11,11 @@ on:
         description: "Direct, publicly accessible video URL with audio"
         required: true
         type: string
+      captions:
+        description: "Show captions on the video"
+        required: false
+        type: boolean
+        default: true  
       subject:
         description: "Subject to focus on; the source transcript must discuss it"
         required: true
