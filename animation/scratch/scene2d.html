@@ -1464,10 +1464,15 @@
       armTo(actor, "L", actor.face > 0 ? -88 : 88, actor.face > 0 ? 30 : -30, at + span * 0.12, span * 0.65);
     },
     push(actor, step, at, span) {
-      const target = step.x != null ? px(step.x) : (state.props[0] ? state.props[0].x : actor.x + actor.face * 180);
+      const targetProp = state.props.find((p) => p.id === step.target);
+      const target = step.x != null ? px(step.x) : (targetProp ? targetProp.x : (state.props[0] ? state.props[0].x : actor.x + actor.face * 180));
       const sign = target >= actor.x ? 1 : -1;
       const shoulder = sign > 0 ? -104 : 104;
       const elbow = sign > 0 ? 27 : -27;
+      if (targetProp) {
+        tl.to(targetProp.g, {x: targetProp.x + sign * 130, duration: span * 0.72, ease: "power2.inOut"}, at + span * 0.22);
+        targetProp.x += sign * 130;
+      }
       jointTween(actor.joints.torso, {rotation: sign * 12, duration: span, ease: "power2.inOut"}, at);
       jointTween(actor.joints.head, {rotation: sign * 5, duration: span * 0.6}, at);
       armTo(actor, "R", shoulder, elbow, at, span);
@@ -1477,8 +1482,13 @@
       actor.y = GROUND - 6;
     },
     pull(actor, step, at, span) {
-      const target = step.x != null ? px(step.x) : (state.props[0] ? state.props[0].x : actor.x + actor.face * 180);
+      const targetProp = state.props.find((p) => p.id === step.target);
+      const target = step.x != null ? px(step.x) : (targetProp ? targetProp.x : (state.props[0] ? state.props[0].x : actor.x + actor.face * 180));
       const sign = target >= actor.x ? 1 : -1;
+      if (targetProp) {
+        tl.to(targetProp.g, {x: targetProp.x - sign * 100, duration: span * 0.62, ease: "power2.inOut"}, at + span * 0.28);
+        targetProp.x -= sign * 100;
+      }
       const shoulder = sign > 0 ? -96 : 96;
       const elbow = sign > 0 ? 34 : -34;
       // Finish the reach before the second phase folds both elbows inward.
