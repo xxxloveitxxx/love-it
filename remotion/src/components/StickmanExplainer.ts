@@ -77,6 +77,33 @@ function makeRig(scene: any) {
   };
 }
 
+function solveTwoBone(
+  start: any, requestedEnd: any, upperLength: number, lowerLength: number, preferredJoint: any,
+): {joint: any; end: any} {
+  const delta = requestedEnd.clone().sub(start);
+  let distance = Math.max(0.0001, Math.hypot(delta.x, delta.y));
+  const minReach = Math.abs(upperLength - lowerLength) + 0.001;
+  const maxReach = upperLength + lowerLength - 0.004;
+  const clampedDistance = Math.max(minReach, Math.min(maxReach, distance));
+  const direction = delta.multiplyScalar(1 / distance);
+  const end = start.clone().add(direction.clone().multiplyScalar(clampedDistance));
+  distance = clampedDistance;
+
+  const along = (
+    upperLength * upperLength - lowerLength * lowerLength + distance * distance
+  ) / (2 * distance);
+  const height = Math.sqrt(Math.max(0, upperLength * upperLength - along * along));
+  const perpendicular = new THREE.Vector3(-direction.y, direction.x, 0);
+  const center = start.clone().add(direction.multiplyScalar(along));
+  const first = center.clone().add(perpendicular.clone().multiplyScalar(height));
+  const second = center.clone().sub(perpendicular.clone().multiplyScalar(height));
+
+  // Keep the authored bend direction while enforcing constant bone lengths.
+  const firstError = first.distanceToSquared(preferredJoint);
+  const secondError = second.distanceToSquared(preferredJoint);
+  return {joint: firstError <= secondError ? first : second, end};
+}
+
 function applyPose(rig: any, pose: Pose) {
   const root = pose.x;
   const baseY = pose.y;
@@ -87,45 +114,63 @@ function applyPose(rig: any, pose: Pose) {
   const rightShoulder = point(shoulderCenter.x + 0.19, shoulderCenter.y);
   const leftHip = point(root - 0.105, baseY + 0.98);
   const rightHip = point(root + 0.105, baseY + 0.98);
-  const leftElbow = point(root + pose.leftElbow[0], baseY + pose.leftElbow[1]);
-  const leftHand = point(root + pose.leftHand[0], baseY + pose.leftHand[1]);
-  const rightElbow = point(root + pose.rightElbow[0], baseY + pose.rightElbow[1]);
-  const rightHand = point(root + pose.rightHand[0], baseY + pose.rightHand[1]);
-  const leftKnee = point(root + pose.leftKnee[0], baseY + pose.leftKnee[1]);
-  const leftFoot = point(root + pose.leftFoot[0], baseY + pose.leftFoot[1]);
-  const rightKnee = point(root + pose.rightKnee[0], baseY + pose.rightKnee[1]);
-  const rightFoot = point(root + pose.rightFoot[0], baseY + pose.rightFoot[1]);
-  const headBase = point(headCenter.x, headCenter.y - 0.245);
+  const preferredLeftElbow = point(root + pose.leftElbow[0], baseY + pose.leftElbow[1]);
+  const preferredRightElbow = point(root + pose.rightElbow[0], baseY + pose.rightElbow[1]);
+  const preferredLeftKnee = point(root + pose.leftKnee[0], baseY + pose.leftKnee[1]);
+  const preferredRightKnee = point(root + pose.rightKnee[0], baseY + pose.rightKnee[1]);
+
+  // All limb segments use fixed lengths. The authored end-effector targets
+  // remain the intent, while the elbow/knee is solved to avoid stretch or lockout.
+  const leftArm = solveTwoBone(
+    leftShoulder,
+    point(root + pose.leftHand[0], baseY + pose.leftHand[1]),
+    0.52, 0.47, preferredLeftElbow,
+  );
+  const rightArm = solveTwoBone(
+    rightShoulder,
+    point(root + pose.rightHand[0], baseY + pose.rightHand[1]),
+    0.52, 0.47, preferredRightElbow,
+  );
+  const leftLeg = solveTwoBone(
+    leftHip,
+    point(root + pose.leftFoot[0], baseY + pose.leftFoot[1]),
+    0.49, 0.45, preferredLeftKnee,
+  );
+  const rightLeg = solveTwoBone(
+    rightHip,
+    point(root + pose.rightFoot[0], baseY + pose.rightFoot[1]),
+    0.49, 0.45, preferredRightKnee,
+  );
 
   placeBone(rig.torso, hipCenter, shoulderCenter, 0.075);
+  const headBase = point(headCenter.x, headCenter.y - 0.245);
   placeBone(rig.neck, shoulderCenter, headBase, 0.055);
-  placeBone(rig.leftUpperArm, leftShoulder, leftElbow, 0.052);
-  placeBone(rig.leftForearm, leftElbow, leftHand, 0.045);
-  placeBone(rig.rightUpperArm, rightShoulder, rightElbow, 0.052);
-  placeBone(rig.rightForearm, rightElbow, rightHand, 0.045);
-  placeBone(rig.leftUpperLeg, leftHip, leftKnee, 0.065);
-  placeBone(rig.leftLowerLeg, leftKnee, leftFoot, 0.055);
-  placeBone(rig.rightUpperLeg, rightHip, rightKnee, 0.065);
-  placeBone(rig.rightLowerLeg, rightKnee, rightFoot, 0.055);
-  placeBone(rig.leftFoot, leftFoot, point(leftFoot.x + 0.22, leftFoot.y - 0.025), 0.055);
-  placeBone(rig.rightFoot, rightFoot, point(rightFoot.x + 0.22, rightFoot.y - 0.025), 0.055);
+  placeBone(rig.leftUpperArm, leftShoulder, leftArm.joint, 0.052);
+  placeBone(rig.leftForearm, leftArm.joint, leftArm.end, 0.045);
+  placeBone(rig.rightUpperArm, rightShoulder, rightArm.joint, 0.052);
+  placeBone(rig.rightForearm, rightArm.joint, rightArm.end, 0.045);
+  placeBone(rig.leftUpperLeg, leftHip, leftLeg.joint, 0.065);
+  placeBone(rig.leftLowerLeg, leftLeg.joint, leftLeg.end, 0.055);
+  placeBone(rig.rightUpperLeg, rightHip, rightLeg.joint, 0.065);
+  placeBone(rig.rightLowerLeg, rightLeg.joint, rightLeg.end, 0.055);
+  placeBone(rig.leftFoot, leftLeg.end, point(leftLeg.end.x + 0.22, leftLeg.end.y - 0.025), 0.055);
+  placeBone(rig.rightFoot, rightLeg.end, point(rightLeg.end.x + 0.22, rightLeg.end.y - 0.025), 0.055);
 
   moveJoint(rig.head, headCenter);
   rig.head.rotation.z = pose.headTilt;
   moveJoint(rig.leftShoulder, leftShoulder);
   moveJoint(rig.rightShoulder, rightShoulder);
-  moveJoint(rig.leftElbow, leftElbow);
-  moveJoint(rig.rightElbow, rightElbow);
-  moveJoint(rig.leftHand, leftHand);
-  moveJoint(rig.rightHand, rightHand);
+  moveJoint(rig.leftElbow, leftArm.joint);
+  moveJoint(rig.rightElbow, rightArm.joint);
+  moveJoint(rig.leftHand, leftArm.end);
+  moveJoint(rig.rightHand, rightArm.end);
   moveJoint(rig.leftHip, leftHip);
   moveJoint(rig.rightHip, rightHip);
-  moveJoint(rig.leftKnee, leftKnee);
-  moveJoint(rig.rightKnee, rightKnee);
-  moveJoint(rig.leftAnkle, leftFoot);
-  moveJoint(rig.rightAnkle, rightFoot);
+  moveJoint(rig.leftKnee, leftLeg.joint);
+  moveJoint(rig.rightKnee, rightLeg.joint);
+  moveJoint(rig.leftAnkle, leftLeg.end);
+  moveJoint(rig.rightAnkle, rightLeg.end);
 }
-
 function standingPose(x: number, time = 0): Pose {
   const sway = Math.sin(time * 1.7) * 0.035;
   return {
