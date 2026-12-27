@@ -1288,7 +1288,7 @@ const {chromium} = require(process.argv[1]);
                 initial, held = samples["initial"], samples["held"]
                 self.assertGreater(abs(held["x"] - initial["x"]), 15)
                 self.assertGreater(abs(held["pelvisX"]), 5)
-                foot_origin = samples["contact"] if action == "push" else initial
+                foot_origin = samples["contact"]
                 for foot in ("rightFoot", "leftFoot"):
                     self.assertAlmostEqual(foot_origin[foot]["x"], held[foot]["x"], delta=4.0)
                     self.assertAlmostEqual(foot_origin[foot]["y"], held[foot]["y"], delta=4.0)
@@ -2019,7 +2019,7 @@ const {chromium} = require(process.argv[1]);
                 initial, held = sample["initial"], sample["held"]
                 self.assertEqual(sample["rig"], "third-party")
                 self.assertGreater(abs(held["rootX"] - initial["rootX"]), 15)
-                foot_origin = sample["contact"] if action == "push" else initial
+                foot_origin = sample["contact"]
                 for foot in ("ankleR", "ankleL"):
                     self.assertLess(
                         math.hypot(held[foot]["x"] - foot_origin[foot]["x"],
