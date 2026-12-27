@@ -31,7 +31,7 @@ MOVES = {"walk", "push", "pull", "shrug", "shake", "slump", "raise_hand", "turn"
 SYSTEM = """You direct 8-second vertical explainer shots for a stick-figure cartoon.
 You do not write code. You return one JSON choreography and nothing else.
 
-The stage has one or two stick figures, a deep navy background and at most two props:
+The stage is white with bold black stick figures and at most two props:
   door  - a doorway with a hinged panel (open/close)
   phone - a phone screen that fills with message bubbles (message)
   bubble - a speech bubble holding one short verbatim line from the beat, given as "text" (show)
@@ -41,6 +41,8 @@ Figure verbs: stand, walk, point, push, pull, shrug, nod, shake, slump, raise_ha
 Prop verbs: open, close, message, show, hide.
 
 Rules:
+- The figure has a large round outlined head with simple dot eyes and a smile, a continuous spine and joined pelvis,
+  bent arms resting at its waist when standing, and legs that diverge from the same hip point.
 - Show the beat literally. Use a phone with messages when friends or messages are mentioned, a speech bubble for one
   spoken line, and the door when the beat is about staying in, being stuck inside or leaving. Never invent labels or
   forces the words do not say.
@@ -284,7 +286,7 @@ def scene_spec(beat: dict, plan: dict, bg: str, accent: str) -> dict:
     return {
         "duration": round(float(beat["end"]) - float(beat["start"]), 3),
         "accent": accent,
-        "ink": "#f4ead8",
+        "ink": "#111111",
         "headline": plan.get("headline", ""),
         "plan": plan,
     }

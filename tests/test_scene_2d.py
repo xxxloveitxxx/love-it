@@ -144,22 +144,27 @@ class TemplateContractTests(unittest.TestCase):
 
     def test_actor_is_drawn_as_a_proportional_stick_figure(self):
         actor = self.html.split("function makeActor(cfg)", 1)[1].split("function makeDoor(cfg)", 1)[0]
-        self.assertIn('r: 32, fill: "none", stroke: INK, "stroke-width": 7', actor)
-        self.assertIn('"stroke-width": 10, "stroke-linecap": "round"', actor)
-        self.assertIn("limb(8, -142, 78, 70, 10)", actor)
-        self.assertIn("limb(-8, -142, 78, 70, 10)", actor)
+        self.assertIn('r: 70, fill: "#ffffff", stroke: INK, "stroke-width": 14', actor)
+        self.assertIn('stroke-width": 18, "stroke-linecap": "round"', actor)
+        self.assertIn("limb(8, -150, 100, 96, 16)", actor)
+        self.assertIn("limb(-8, -150, 100, 96, 16)", actor)
         self.assertIn("const legR = leg(0, 1)", actor)
         self.assertIn("const legL = leg(0, -1)", actor)
         self.assertIn('translate(${x},-8)', actor)
-        self.assertIn("y2: 106, stroke: INK, \"stroke-width\": 8", actor)
+        self.assertIn("y2: 106, stroke: INK, \"stroke-width\": 14", actor)
+        self.assertIn('x2: mirror * 30, y2: 106, stroke: INK, "stroke-width": 18', actor)
         self.assertNotIn("y1: -142, x2: 24", actor)
         self.assertNotIn("x2: 20, y2: 0", actor)
-        self.assertIn("gsap.set(joints.armR, {rotation: -32})", actor)
-        self.assertIn("gsap.set(joints.armL, {rotation: 32})", actor)
-        self.assertIn("M -9 -25 Q 0 -18 9 -25", actor)
+        self.assertIn("gsap.set(joints.armR, {rotation: -60})", actor)
+        self.assertIn("gsap.set(joints.armL, {rotation: 60})", actor)
+        self.assertIn("gsap.set(joints.foreR, {rotation: 100})", actor)
+        self.assertIn("gsap.set(joints.foreL, {rotation: -100})", actor)
+        self.assertIn("M -25 -52 Q 0 -32 25 -52", actor)
         self.assertIn('cx: 0, cy: -5, rx: 54, ry: 9', actor)
+        self.assertIn('background:#ffffff', self.html)
+        self.assertIn('fill="#eeeeee"', self.html)
         self.assertNotIn('"stroke-width": 21', actor)
-        self.assertNotIn("cy: lower, r:", actor)
+        self.assertIn("cy: lower, r: 11, fill: INK", actor)
 
     def test_shrug_has_anticipation_and_a_smooth_full_body_settle(self):
         shrug = self.html.split("    shrug(actor, step, at, span)", 1)[1].split("    nod(actor", 1)[0]

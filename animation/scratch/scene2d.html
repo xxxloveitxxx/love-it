@@ -5,8 +5,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data: file:; img-src 'self' data:; connect-src 'none'">
 <title>2D explainer scene</title>
 <style>
-  html, body { margin:0; width:1080px; height:1920px; overflow:hidden; background:#0b1420; }
-  #root { position:relative; width:1080px; height:1920px; overflow:hidden; background:#0b1420; }
+  html, body { margin:0; width:1080px; height:1920px; overflow:hidden; background:#ffffff; }
+  #root { position:relative; width:1080px; height:1920px; overflow:hidden; background:#ffffff; }
   #stage { position:absolute; inset:0; width:1080px; height:1920px; display:block; }
   text { font-family: Inter, "Helvetica Neue", Arial, sans-serif; }
   .joint { transform-origin: 0px 0px; }
@@ -20,11 +20,6 @@
 <div id="root" data-composition-id="main" data-duration="__DURATION__" data-fps="30" data-width="1080" data-height="1920">
   <svg id="stage" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg" aria-label="2D explainer scene">
     <defs>
-      <radialGradient id="glow" cx="50%" cy="58%" r="62%">
-        <stop offset="0%" stop-color="#20384f"/>
-        <stop offset="55%" stop-color="#122234"/>
-        <stop offset="100%" stop-color="#0b1420"/>
-      </radialGradient>
       <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="#f6eeda"/>
         <stop offset="100%" stop-color="#d9cdb4"/>
@@ -41,8 +36,8 @@
         <path d="M 0 0 L 10 5 L 0 10 z" fill="#f3c56b"/>
       </marker>
     </defs>
-    <rect x="0" y="0" width="1080" height="1920" fill="url(#glow)"/>
-    <ellipse id="pool" cx="540" cy="1272" rx="380" ry="58" fill="#050a10" opacity="0.55"/>
+    <rect x="0" y="0" width="1080" height="1920" fill="#ffffff"/>
+    <ellipse id="pool" cx="540" cy="1272" rx="380" ry="58" fill="#eeeeee"/>
     <g id="scene"></g>
     <g id="overlay"></g>
   </svg>
@@ -53,7 +48,7 @@
   const W = 1080, H = 1920, DUR = Number(SPEC.duration) || 4, dur = DUR;
   const gsap = window.gsap;
   const NS = "http://www.w3.org/2000/svg";
-  const INK = SPEC.ink || "#f4ead8";
+  const INK = SPEC.ink || "#111111";
   const ACCENT = SPEC.accent || "#f3c56b";
   const MUTED = SPEC.muted || "#9fb0c4";
   const GROUND = 1250;
@@ -81,19 +76,19 @@
   function makeActor(cfg) {
     const scale = num(cfg.scale, 1.42);
     const g = el("g");
-    g.appendChild(el("ellipse", {cx: 0, cy: -5, rx: 54, ry: 9, fill: "#050a10", opacity: 0.58}));
+    g.appendChild(el("ellipse", {cx: 0, cy: -5, rx: 54, ry: 9, fill: "#e5e5e5"}));
     const scaler = el("g", {transform: `scale(${scale})`});
     g.appendChild(scaler);
     const hip = el("g", {transform: "translate(0,-215)"});
     const torso = el("g", {class: "joint"});
     hip.appendChild(torso);
-    torso.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: -150, stroke: INK, "stroke-width": 10, "stroke-linecap": "round"}));
-    const headWrap = el("g", {transform: "translate(0,-150)"});
+    torso.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: -165, stroke: INK, "stroke-width": 18, "stroke-linecap": "round"}));
+    const headWrap = el("g", {transform: "translate(0,-165)"});
     const head = el("g", {class: "joint"});
-    head.appendChild(el("circle", {cx: 0, cy: -33, r: 32, fill: "none", stroke: INK, "stroke-width": 7}));
-    head.appendChild(el("circle", {cx: -10, cy: -37, r: 3, fill: INK}));
-    head.appendChild(el("circle", {cx: 10, cy: -37, r: 3, fill: INK}));
-    head.appendChild(el("path", {d: "M -9 -25 Q 0 -18 9 -25", fill: "none", stroke: INK, "stroke-width": 2.5, "stroke-linecap": "round"}));
+    head.appendChild(el("circle", {cx: 0, cy: -70, r: 70, fill: "#ffffff", stroke: INK, "stroke-width": 14}));
+    head.appendChild(el("circle", {cx: -22, cy: -78, r: 6, fill: INK}));
+    head.appendChild(el("circle", {cx: 22, cy: -78, r: 6, fill: INK}));
+    head.appendChild(el("path", {d: "M -25 -52 Q 0 -32 25 -52", fill: "none", stroke: INK, "stroke-width": 5, "stroke-linecap": "round"}));
     headWrap.appendChild(head);
     torso.appendChild(headWrap);
 
@@ -104,23 +99,23 @@
       const foreWrap = el("g", {transform: `translate(0,${upper})`});
       const joint = el("g", {class: "joint"});
       joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: lower, stroke: INK, "stroke-width": width - 2, "stroke-linecap": "round"}));
-      joint.appendChild(el("line", {x1: -4, y1: lower, x2: 8, y2: lower + 5, stroke: INK, "stroke-width": width - 4, "stroke-linecap": "round"}));
+      joint.appendChild(el("circle", {cx: 0, cy: lower, r: 11, fill: INK}));
       foreWrap.appendChild(joint);
       root.appendChild(foreWrap);
       wrap.appendChild(root);
       torso.appendChild(wrap);
       return {root, joint};
     };
-    const armR = limb(8, -142, 78, 70, 10);
-    const armL = limb(-8, -142, 78, 70, 10);
+    const armR = limb(8, -150, 100, 96, 16);
+    const armL = limb(-8, -150, 100, 96, 16);
     const leg = (x, mirror) => {
       const wrap = el("g", {transform: `translate(${x},-8)`});
       const root = el("g", {class: "joint"});
-      root.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 108, stroke: INK, "stroke-width": 10, "stroke-linecap": "round"}));
+      root.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 108, stroke: INK, "stroke-width": 16, "stroke-linecap": "round"}));
       const shinWrap = el("g", {transform: "translate(0,108)"});
       const joint = el("g", {class: "joint"});
-      joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 106, stroke: INK, "stroke-width": 8, "stroke-linecap": "round"}));
-      joint.appendChild(el("line", {x1: 0, y1: 106, x2: mirror * 23, y2: 106, stroke: INK, "stroke-width": 8, "stroke-linecap": "round"}));
+      joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 106, stroke: INK, "stroke-width": 14, "stroke-linecap": "round"}));
+      joint.appendChild(el("line", {x1: 0, y1: 106, x2: mirror * 30, y2: 106, stroke: INK, "stroke-width": 18, "stroke-linecap": "round"}));
       shinWrap.appendChild(joint);
       root.appendChild(shinWrap);
       wrap.appendChild(root);
@@ -141,14 +136,14 @@
     gsap.set(g, {x: actor.x, y: GROUND});
     gsap.set(torso, {rotation: 2});
     gsap.set(head, {rotation: 0});
-    gsap.set(joints.armR, {rotation: -32});
-    gsap.set(joints.armL, {rotation: 32});
-    gsap.set(joints.foreR, {rotation: 18});
-    gsap.set(joints.foreL, {rotation: -18});
-    gsap.set(joints.thighR, {rotation: -3});
-    gsap.set(joints.thighL, {rotation: 3});
-    gsap.set(joints.shinR, {rotation: -2});
-    gsap.set(joints.shinL, {rotation: 2});
+    gsap.set(joints.armR, {rotation: -60});
+    gsap.set(joints.armL, {rotation: 60});
+    gsap.set(joints.foreR, {rotation: 100});
+    gsap.set(joints.foreL, {rotation: -100});
+    gsap.set(joints.thighR, {rotation: -10});
+    gsap.set(joints.thighL, {rotation: 10});
+    gsap.set(joints.shinR, {rotation: -4});
+    gsap.set(joints.shinL, {rotation: 4});
     state.actors.push(actor);
     state.joints.push(torso, head, joints.armR, joints.armL, joints.thighR, joints.thighL);
     return actor;
@@ -208,7 +203,7 @@
     const width = Math.max(240, Math.min(520, text.length * 19 + 70));
     g.appendChild(el("rect", {x: -width / 2, y: -66, width, height: 100, rx: 22, fill: INK}));
     g.appendChild(el("path", {d: "M -16 34 L 4 66 L 24 34 Z", fill: INK}));
-    const label = el("text", {x: 0, y: 2, "text-anchor": "middle", "font-size": 34, "font-weight": 600, fill: "#16222f"});
+    const label = el("text", {x: 0, y: 2, "text-anchor": "middle", "font-size": 34, "font-weight": 600, fill: "#ffffff"});
     label.textContent = text;
     g.appendChild(label);
     g.setAttribute("transform", `translate(${px(cfg.x || 0.5)},${num(cfg.y, 700)})`);
@@ -246,10 +241,10 @@
     stand(actor, step, at, span) {
       tl.to(actor.joints.torso, {rotation: 2, duration: span, ease: "sine.inOut"}, at);
       tl.to(actor.joints.head, {rotation: 0, duration: span, ease: "sine.inOut"}, at);
-      tl.to(actor.joints.armR, {rotation: -32, duration: span}, at);
-      tl.to(actor.joints.armL, {rotation: 32, duration: span}, at);
-      tl.to(actor.joints.foreR, {rotation: 18, duration: span}, at);
-      tl.to(actor.joints.foreL, {rotation: -18, duration: span}, at);
+      tl.to(actor.joints.armR, {rotation: -60, duration: span}, at);
+      tl.to(actor.joints.armL, {rotation: 60, duration: span}, at);
+      tl.to(actor.joints.foreR, {rotation: 100, duration: span}, at);
+      tl.to(actor.joints.foreL, {rotation: -100, duration: span}, at);
     },
     walk(actor, step, at, span) {
       const target = px(step.x ?? 0.5);
@@ -261,6 +256,8 @@
       tl.to(actor.joints.thighL, {rotation: 16, duration: time / 2, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
       tl.to(actor.joints.armR, {rotation: -16, duration: time / 2, yoyo: true, repeat: 1}, at);
       tl.to(actor.joints.armL, {rotation: 16, duration: time / 2, yoyo: true, repeat: 1}, at);
+      tl.to(actor.joints.foreR, {rotation: 0, duration: time / 2, yoyo: true, repeat: 1}, at);
+      tl.to(actor.joints.foreL, {rotation: 0, duration: time / 2, yoyo: true, repeat: 1}, at);
       tl.to(actor.g, {y: GROUND - 8, duration: time / 4, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
     },
     point(actor, step, at, span) {

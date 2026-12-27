@@ -15,7 +15,7 @@ sys.path.insert(0, str(HERE.parent / "kit"))
 import anim  # noqa: E402
 
 TEMPLATE = HERE / "scene2d.html"
-DEFAULTS = {"duration": 4.0, "plan": {}, "accent": "#f3c56b", "ink": "#f4ead8", "headline": ""}
+DEFAULTS = {"duration": 4.0, "plan": {}, "accent": "#f3c56b", "ink": "#111111", "headline": ""}
 
 
 def main() -> int:
