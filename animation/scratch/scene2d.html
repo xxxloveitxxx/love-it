@@ -1522,13 +1522,38 @@
           y: 206 + (footAnchors.L.y - rootY) / actor.scale,
         },
       };
-      applyLegPoseFrame(actor, targets, pelvisAngle, pelvisX, pelvisY, {
-        mode: "twoBone", profileMode: true,
-        kneeDirectionBySide: {R: direction, L: direction}, kneeBias: 44,
-      });
+      // Close the loop against the actual rendered ankle coordinates. This
+      // corrects small differences between the native SVG rig and the mirrored
+      // third-party skeleton without weakening the planted-foot acceptance gate.
+      let rightFoot = null, leftFoot = null;
+      for (let iteration = 0; iteration < 3; iteration++) {
+        applyLegPoseFrame(actor, targets, pelvisAngle, pelvisX, pelvisY, {
+          mode: "twoBone", profileMode: true,
+          kneeDirectionBySide: {R: direction, L: direction}, kneeBias: 44,
+        });
+        rightFoot = actorFootStage(actor, "R");
+        leftFoot = actorFootStage(actor, "L");
+        if (!rightFoot || !leftFoot) break;
+        const rightError = {
+          x: footAnchors.R.x - rightFoot.x,
+          y: footAnchors.R.y - rightFoot.y,
+        };
+        const leftError = {
+          x: footAnchors.L.x - leftFoot.x,
+          y: footAnchors.L.y - leftFoot.y,
+        };
+        const maxError = Math.max(
+          Math.hypot(rightError.x, rightError.y),
+          Math.hypot(leftError.x, leftError.y)
+        );
+        if (maxError < 0.5) break;
+        const facing = actorFacing(actor);
+        targets.R.x += rightError.x / (actor.scale * facing);
+        targets.R.y += rightError.y / actor.scale;
+        targets.L.x += leftError.x / (actor.scale * facing);
+        targets.L.y += leftError.y / actor.scale;
+      }
       if (telemetryEntry) {
-        const rightFoot = actorFootStage(actor, "R");
-        const leftFoot = actorFootStage(actor, "L");
         const drift = Math.max(
           rightFoot ? Math.hypot(rightFoot.x - footAnchors.R.x, rightFoot.y - footAnchors.R.y) : Infinity,
           leftFoot ? Math.hypot(leftFoot.x - footAnchors.L.x, leftFoot.y - footAnchors.L.y) : Infinity
