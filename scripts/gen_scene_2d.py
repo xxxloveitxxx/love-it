@@ -275,7 +275,9 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
         prop = selected[0]
         actor_x = float(actors[0].get("x", 0.3))
         prop_x = float(prop.get("x", 0.72))
-        if abs(prop_x - actor_x) < 0.22:
+        if prop["type"] in {"dumbbell", "barbell"}:
+            prop["x"] = 0.58 if actor_x < 0.5 else 0.42
+        elif abs(prop_x - actor_x) < 0.22:
             prop["x"] = 0.78 if actor_x < 0.5 else 0.22
     if len(selected) == 2:
         pair_x = {
@@ -412,16 +414,17 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
             if "door" in selected_types:
                 # The spoken situation is leaving home to pursue the workout:
                 # cross the doorway first, then approach and pick up the weight.
-                actor_event("walk", 0.25, "door", 0.40)
-                actor_event("exit", 1.55, "door", 0.58)
+                door_id = next(p["id"] for p in selected if p["type"] == "door")
+                actor_event("walk", 0.25, door_id, 0.40)
+                actor_event("exit", 1.55, door_id, 0.58)
                 # Exit fades the actor out; re-enter at the gym side before
                 # the weight interaction so the later action stays visible.
                 actor_event("enter", 2.05, x=0.62)
-                actor_event("walk", 2.35, weight, 0.70)
+                actor_event("walk", 2.35, weight, 0.78)
                 actor_event("pick_up", 2.95, weight)
                 actor_event("lift", 3.60, weight)
             else:
-                actor_event("walk", 0.30, x=0.40)
+                actor_event("walk", 0.30, x=0.50)
                 actor_event("pick_up", 1.15, weight)
                 actor_event("lift", 2.10, weight)
                 if "goal" in selected_types:

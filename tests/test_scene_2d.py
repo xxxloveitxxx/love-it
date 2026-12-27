@@ -181,14 +181,27 @@ class SemanticPropTests(unittest.TestCase):
         self.assertLess(actions.index("open"), actions.index("exit"))
         self.assertLess(actions.index("exit"), actions.index("enter"))
         self.assertLess(actions.index("enter"), actions.index("pick_up"))
+        door_id = by_type["door"]["id"]
+        weight_id = by_type["dumbbell"]["id"]
         step_by_action = {
             (step.get("action"), step.get("target")): step
             for step in plan["steps"]
         }
-        self.assertLess(step_by_action[("walk", "door")]["t"], step_by_action[("exit", "door")]["t"])
-        self.assertLess(step_by_action[("exit", "door")]["t"], step_by_action[("walk", "weight")]["t"])
-        self.assertLess(step_by_action[("walk", "weight")]["t"], step_by_action[("pick_up", "weight")]["t"])
-        self.assertLess(step_by_action[("pick_up", "weight")]["t"], step_by_action[("lift", "weight")]["t"])
+        self.assertLess(step_by_action[("walk", door_id)]["t"], step_by_action[("exit", door_id)]["t"])
+        self.assertLess(step_by_action[("exit", door_id)]["t"], step_by_action[("walk", weight_id)]["t"])
+        self.assertLess(step_by_action[("walk", weight_id)]["t"], step_by_action[("pick_up", weight_id)]["t"])
+        self.assertLess(step_by_action[("pick_up", weight_id)]["t"], step_by_action[("lift", weight_id)]["t"])
+
+
+    def test_single_workout_weight_is_reachable_after_the_approach(self):
+        plan = two.fallback_plan("you go to the gym and lift weights")
+        weight = next(prop for prop in plan["props"] if prop["type"] in {"dumbbell", "barbell"})
+        walk = next(step for step in plan["steps"] if step.get("actor") and step["action"] == "walk")
+        pickup = next(step for step in plan["steps"] if step.get("actor") and step["action"] == "pick_up")
+        self.assertAlmostEqual(weight["x"], 0.58)
+        self.assertAlmostEqual(walk["x"], 0.50)
+        self.assertLess(abs(weight["x"] - walk["x"]), 0.10)
+        self.assertLess(walk["t"], pickup["t"])
 
     def test_staying_in_dialogue_prioritizes_a_door_over_a_phone(self):
         plan = two.coerce_plan({

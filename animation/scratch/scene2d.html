@@ -1081,8 +1081,12 @@
 
     const update = () => {
       const progress = clamp(driver.progress, 0, 1);
-      const down = smooth(progress / 0.34);
-      const rise = smooth((progress - 0.60) / 0.40);
+      const smooth01 = (value) => {
+        const t = clamp(value, 0, 1);
+        return t * t * (3 - 2 * t);
+      };
+      const down = smooth01(progress / 0.34);
+      const rise = smooth01((progress - 0.60) / 0.40);
       const crouchDepth = depth * down * (1 - rise);
       const rootY = GROUND + crouchDepth;
       gsap.set(actor.g, {y: rootY});
@@ -1107,7 +1111,7 @@
       // Keep the prop's grip point attached to the hand throughout the
       // crouch-to-stand transfer, rather than moving it to a guessed offset.
       if (progress >= 0.34) {
-        const transfer = smooth((progress - 0.34) / 0.66);
+        const transfer = smooth01((progress - 0.34) / 0.66);
         const localX = contactX + (holdX - contactX) * transfer;
         const localY = contactY + (holdY - contactY) * transfer;
         const sway = jointState(actor.joints.sway);
