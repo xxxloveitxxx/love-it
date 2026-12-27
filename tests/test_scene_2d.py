@@ -93,7 +93,8 @@ class CoerceTests(unittest.TestCase):
         repeated = two.coerce_plan(raw, "what causes doubt?", previous)
         repeated_actions = [step["action"] for step in repeated["steps"] if step.get("actor")]
         self.assertIn("boulder", [prop["type"] for prop in repeated["props"]])
-        self.assertIn("push", repeated_actions)
+        self.assertIn("kneel", repeated_actions)
+        self.assertNotIn("push", repeated_actions)
         self.assertNotIn("shrug", repeated_actions)
         self.assertNotIn("think", repeated_actions)
 
@@ -136,7 +137,8 @@ class SemanticPropTests(unittest.TestCase):
                       {"t": 1.5, "actor": "you", "action": "shield", "target": "crowd"}],
         }, "people outside are increasing the doubt")
         self.assertIn("crowd", [prop["type"] for prop in plan["props"]])
-        self.assertIn("boulder", [prop["type"] for prop in plan["props"]])
+        self.assertNotIn("boulder", [prop["type"] for prop in plan["props"]])
+        self.assertTrue(any(step.get("action") in {"shield", "push_away"} for step in plan["steps"]))
         crowd_look = next(step for step in plan["steps"]
                           if step.get("actor") and step["action"] == "look")
         self.assertEqual(crowd_look["target"], "crowd")
@@ -169,7 +171,8 @@ class SemanticPropTests(unittest.TestCase):
         self.assertIn("boulder", [prop["type"] for prop in plan["props"]])
         self.assertNotIn("door", [prop["type"] for prop in plan["props"]])
         self.assertNotIn("exit", [step.get("action") for step in plan["steps"]])
-        self.assertIn("push", [step.get("action") for step in plan["steps"]])
+        self.assertIn("kneel", [step.get("action") for step in plan["steps"]])
+        self.assertNotIn("push", [step.get("action") for step in plan["steps"]])
 
     def test_staying_in_to_go_to_gym_shows_door_then_weight(self):
         plan = two.coerce_plan({
@@ -330,7 +333,8 @@ class FallbackTests(unittest.TestCase):
         walks = [step for step in plan["steps"] if step.get("actor") and step["action"] == "walk"]
         self.assertLessEqual(len(walks), 1)
         self.assertTrue(any(step.get("action") == "push" for step in plan["steps"]))
-        self.assertTrue(any(step.get("action") == "climb" for step in plan["steps"]))
+        self.assertTrue(any(step.get("action") == "point" for step in plan["steps"]))
+        self.assertFalse(any(step.get("action") == "climb" for step in plan["steps"]))
 
     def test_tradeoff_scene_has_one_approach_and_separate_scales_and_goal(self):
         plan = two.coerce_plan({
@@ -352,8 +356,11 @@ class FallbackTests(unittest.TestCase):
         self.assertGreater(abs(by_type["goal"]["x"] - by_type["scales"]["x"]), 0.25)
         walk_steps = [step for step in plan["steps"] if step.get("actor") and step["action"] == "walk"]
         self.assertEqual(len(walk_steps), 1)
-        self.assertTrue(any(step.get("action") == "carry" for step in plan["steps"]))
-        self.assertTrue(any(step.get("action") == "reach" for step in plan["steps"]))
+        self.assertTrue(any(step.get("action") == "reach" and step.get("target") == "scales"
+                            for step in plan["steps"]))
+        self.assertFalse(any(step.get("action") == "carry" and step.get("target") == "scales"
+                             for step in plan["steps"]))
+        self.assertTrue(any(step.get("action") == "point" for step in plan["steps"]))
 
     def test_generic_gestures_are_not_accepted_as_storyboards(self):
         plan = two.coerce_plan({
@@ -418,7 +425,7 @@ class TemplateContractTests(unittest.TestCase):
     def test_lifted_props_follow_the_solved_hand_position(self):
         self.assertIn("function armToHand(actor, side, localX, localY", self.html)
         self.assertIn("function propToHand(actor, prop, localX, localY", self.html)
-        self.assertIn("const x = rootX + (pelvisX + localX) * actor.scale", self.html)
+        self.assertIn("localX * actor.scale * actorFacing(actor)", self.html)
         self.assertIn("const y = rootY + (pelvisY - 206 + localY) * actor.scale - num(prop.centerOffsetY, 0)", self.html)
         self.assertIn("function tweenGroundedPickup(", self.html)
         self.assertIn("const depth = 270", self.html)
@@ -515,6 +522,14 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("proxyVars.onUpdate = () => {", self.html)
         self.assertIn("node.__jointState = state;", self.html)
         self.assertIn("function solveArmPose(side, requestedX, requestedY, profileMode = false)", self.html)
+        self.assertIn("function actorFacing(actor)", self.html)
+        self.assertIn('prop.type === "scales" && prop.balance', self.html)
+        self.assertIn('if (targetProp?.type === "scales")', self.html)
+        self.assertIn('kneel:     {mode: "authored"}', self.html)
+        self.assertIn('tspan.setAttribute("textLength", "920")', self.html)
+        push_body = self.html.split("    push(actor, step, at, span) {", 1)[1].split("    pull(actor", 1)[0]
+        self.assertIn("const target = targetProp ? targetProp.x :", push_body)
+        self.assertIn("const actorTravel = Math.min(86, travel * 0.55);", push_body)
         self.assertIn("const maxReach = upper + lower - 8;", self.html)
         self.assertIn("const along = (upper * upper - lower * lower + distance * distance) / (2 * distance);", self.html)
         self.assertIn("jointTween(actor.joints[", self.html)
@@ -570,7 +585,7 @@ class TemplateContractTests(unittest.TestCase):
 
     def test_global_leg_physics_profiles_cover_every_actor_action(self):
         profiles = self.html.split("const LEG_PHYSICS_PROFILES", 1)[1].split("function legLoadDirection", 1)[0]
-        for action in ("stand", "idle", "walk", "exit", "jump", "point", "push", "pull", "shrug",
+        for action in ("stand", "idle", "walk", "exit", "jump", "point", "push", "pull", "kneel", "shrug",
                        "nod", "shake", "slump", "raise_hand", "turn", "enter", "look", "think"):
             with self.subTest(action=action):
                 self.assertRegex(profiles, rf"\b{action}:")

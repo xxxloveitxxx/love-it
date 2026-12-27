@@ -221,7 +221,7 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
     if volume: need("volume", 145)
     if gift and not volume: need("gift", 100)
     if people and not (door and workout): need("crowd", 115)
-    if doubt: need("boulder", 130)
+    if doubt and not people: need("boulder", 130)
     if effort and not tradeoff and not workout: need("boulder", 120)
     if tradeoff: need("scales", 125)
     if door: need("door", 142 if workout else 105)
@@ -236,7 +236,7 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
     grounded_existing = {
         "dumbbell": workout, "barbell": workout,
         "volume": volume, "crowd": people,
-        "boulder": doubt or (effort and not tradeoff and not workout),
+        "boulder": (doubt and not people) or (effort and not tradeoff and not workout),
         "scales": tradeoff, "door": door,
         "goal": goal, "gift": gift, "phone": phone,
         "stairs": bool(re.search(r"\b(stairs?|climb(?:ing)?)\b", lower)),
@@ -277,8 +277,14 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
         prop_x = float(prop.get("x", 0.72))
         if prop["type"] in {"dumbbell", "barbell"}:
             prop["x"] = 0.58 if actor_x < 0.5 else 0.42
+        elif prop["type"] == "crowd":
+            prop["x"] = 0.38 if actor_x > 0.5 else 0.62
         elif abs(prop_x - actor_x) < 0.22:
             prop["x"] = 0.78 if actor_x < 0.5 else 0.22
+    if len(selected) == 1 and doubt and not people and not effort and selected[0]["type"] == "boulder":
+        selected[0]["x"] = min(0.88, max(0.12, float(actors[0].get("x", 0.3)) + 0.10))
+        selected[0]["y"] = 870
+        selected[0]["scale"] = 0.62
     if len(selected) == 2:
         pair_x = {
             frozenset({"dumbbell", "goal"}): {"dumbbell": 0.48, "goal": 0.82},
@@ -466,20 +472,56 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
     if "boulder" in selected_types:
         rock_id = next(p["id"] for p in selected if p["type"] == "boulder")
         prop_event("boulder", "show", 0.15)
-        actor_event("walk", 0.55, rock_id, 0.30)
-        actor_event("push", 1.45, rock_id, 0.62)
-        if "goal" in selected_types:
-            goal_id = next(p["id"] for p in selected if p["type"] == "goal")
-            actor_event("climb", 2.60, goal_id, 0.78)
+        if doubt and not people and not effort:
+            # Internal doubt is shown as a load overhead; the person buckles,
+            # rather than trying to push an external obstacle.
+            steps = [s for s in steps if not (
+                s.get("actor") and (
+                    s.get("action") in {"push", "pull", "push_away", "climb", "walk"}
+                    and s.get("target") in {None, rock_id}
+                )
+            )]
+            actor_event("look", 0.55, rock_id)
+            prop_event("boulder", "shake", 1.10)
+            actor_event("kneel", 1.35)
+        else:
+            steps = [s for s in steps if not (
+                s.get("actor") and s.get("action") in {"walk", "climb"}
+            )]
+            actor_event("walk", 0.55, rock_id, 0.30)
+            actor_event("push", 1.45, rock_id, 0.62)
+            if "goal" in selected_types:
+                goal_id = next(p["id"] for p in selected if p["type"] == "goal")
+                explicit_climb = bool(re.search(r"\b(climb(?:ing|ed)?|stairs?)\b", lower))
+                if explicit_climb:
+                    actor_event("climb", 2.60, goal_id, 0.78)
+                else:
+                    steps = [s for s in steps if not (
+                        s.get("actor") and s.get("action") == "climb"
+                        and s.get("target") == goal_id
+                    )]
+                    actor_event("point", 3.05, goal_id)
 
     if "scales" in selected_types:
         scale_id = next(p["id"] for p in selected if p["type"] == "scales")
         prop_event("scales", "show", 0.15)
+        # The scale remains planted while its balance beam rocks around the mast.
+        steps = [s for s in steps if not (
+            s.get("actor") and s.get("target") == scale_id
+            and s.get("action") in {"pick_up", "lift", "carry", "drop"}
+        )]
+        steps = [s for s in steps if not (
+            s.get("actor") and s.get("action") == "walk"
+        )]
         actor_event("walk", 0.55, scale_id, 0.40)
-        actor_event("carry", 1.55, scale_id, 0.62)
+        actor_event("reach", 1.55, scale_id)
+        prop_event("scales", "shake", 2.30)
         if "goal" in selected_types:
             goal_id = next(p["id"] for p in selected if p["type"] == "goal")
-            actor_event("reach", 3.05, goal_id)
+            steps = [s for s in steps if not (
+                s.get("actor") and s.get("target") == goal_id and s.get("action") == "reach"
+            )]
+            actor_event("point", 3.05, goal_id)
             actor_event("celebrate", 3.90, goal_id)
 
     if "bubble" in selected_types:
@@ -532,6 +574,11 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
             continue
         pid = str(prop.get("id") or kind)[:12]
         entry = {"id": pid, "type": kind, "x": _clamp(prop.get("x"), 0.12, 0.88, 0.74)}
+        if kind == "boulder":
+            if prop.get("y") is not None:
+                entry["y"] = _clamp(prop.get("y"), 620, 1250, 870)
+            if prop.get("scale") is not None:
+                entry["scale"] = _clamp(prop.get("scale"), 0.35, 1.25, 0.62)
         if kind == "bubble":
             text = str(prop.get("text") or "").strip()[:44]
             if not text or not _verbatim(beat_text, text):
