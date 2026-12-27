@@ -170,7 +170,7 @@
       startBounds, lastBounds: startBounds,
       startActorX: Number(rootStart.x) || 0, startActorY: Number(rootStart.y) || 0,
       lastActorX: Number(rootStart.x) || 0, lastActorY: Number(rootStart.y) || 0,
-      samples: 0, contactSamples: 0,
+      samples: 0, contactSamples: 0, maxFootDriftPx: 0,
     });
   }
 
@@ -1190,7 +1190,7 @@
     kneel:     {mode: "authored"},
     sit:       {mode: "authored"},
     overwhelm: {mode: "authored"},
-    pull:      {direction: "oppositeTarget", strength: 0.95, durationScale: 1, ease: "power2.inOut"},
+    pull:      {mode: "authored"},
     shrug:     {direction: "face", strength: 0.6},
     nod:       {direction: "face", strength: 0.35, torsoBalance: true},
     shake:     {direction: "face", strength: 0.25, torsoBalance: true},
@@ -1428,18 +1428,24 @@
 
     const edgeX = direction > 0 ? initialBounds.left : initialBounds.right;
     const desiredGap = 156 * actor.scale;
-    const approachRootX = clamp(edgeX - direction * desiredGap, 112, W - 112);
-    const approachDistance = Math.abs(approachRootX - startX);
-    let approachDuration = 0;
-    if (approachDistance > 14) {
-      approachDuration = clamp(approachDistance / 250, 0.7, Math.min(1.35, Math.max(0.7, span * 1.15)));
+    // Only approach when the target is genuinely outside the character's reach.
+    // Walking to an arbitrary preferred coordinate can otherwise send a
+    // character backward even when its hands can already reach the object.
+    const gapToContact = direction * (edgeX - startX);
+    const approachDistance = Math.max(0, gapToContact - desiredGap - 12);
+    const needsApproach = approachDistance > 0;
+    const approachRootX = needsApproach
+      ? clamp(startX + direction * approachDistance, 112, W - 112)
+      : startX;
+    const approachDuration = needsApproach
+      ? clamp(approachDistance / 250, 0.7, 3.2)
+      : 0;
+    if (needsApproach) {
       actionFns.walk(actor, {x: approachRootX / W}, at, approachDuration / 1.6);
-      // walk() faces the approach vector, which can be backwards when the
-      // actor is already inside the desired contact distance.
       actor.face = direction;
       actor.profileMode = true;
     }
-    const contactRootX = approachDistance > 14 ? approachRootX : startX;
+    const contactRootX = needsApproach ? approachRootX : startX;
     const response = InteractionPhysics.responseForBounds(initialBounds);
     const objectDirection = mode === "push" ? direction : -direction;
     const available = objectDirection > 0
@@ -1456,6 +1462,16 @@
     const rootEndX = contactRootX + actorDirection * actorTravel;
     const rootEndY = GROUND - 5;
     const footAnchors = {R: null, L: null};
+    const telemetryEntry = [...state.interactions].reverse().find((entry) =>
+      entry.actorId === actor.id && entry.targetId === targetProp.id &&
+      entry.action === String(step.action || "").toLowerCase() &&
+      Math.abs(entry.at - at) < 0.01
+    );
+    if (telemetryEntry) {
+      telemetryEntry.duration = Math.max(
+        telemetryEntry.duration, approachDuration + interactionDuration
+      );
+    }
 
     const updateInteraction = () => {
       const rootX = Number(gsap.getProperty(actor.g, "x"));
@@ -1464,6 +1480,8 @@
         footAnchors.R = actorFootStage(actor, "R");
         footAnchors.L = actorFootStage(actor, "L");
         if (!footAnchors.R || !footAnchors.L) return;
+        actor.interactionFootAnchors = {R: {...footAnchors.R}, L: {...footAnchors.L}};
+        if (telemetryEntry) telemetryEntry.footAnchors = actor.interactionFootAnchors;
       }
       const progress = clamp(
         Math.abs(rootX - contactRootX) / Math.max(1, actorTravel), 0, 1
@@ -1483,20 +1501,34 @@
       const pelvisX = actorDirection * 18 * progress;
       const pelvisY = 8 * progress;
       const pelvisAngle = actorDirection * 6.5 * progress;
+      // solveLegPose removes pelvis translation/rotation itself. Pass only
+      // root-local foot targets here; compensating for the pelvis twice caused
+      // measurable foot sliding during loaded interactions.
       const targets = {
         R: {
-          x: (footAnchors.R.x - rootX - pelvisX * actor.scale) / (actor.scale * actorFacing(actor)),
-          y: 206 - pelvisY + (footAnchors.R.y - rootY) / actor.scale,
+          x: (footAnchors.R.x - rootX) / (actor.scale * actorFacing(actor)),
+          y: 206 + (footAnchors.R.y - rootY) / actor.scale,
         },
         L: {
-          x: (footAnchors.L.x - rootX - pelvisX * actor.scale) / (actor.scale * actorFacing(actor)),
-          y: 206 - pelvisY + (footAnchors.L.y - rootY) / actor.scale,
+          x: (footAnchors.L.x - rootX) / (actor.scale * actorFacing(actor)),
+          y: 206 + (footAnchors.L.y - rootY) / actor.scale,
         },
       };
       applyLegPoseFrame(actor, targets, pelvisAngle, pelvisX, pelvisY, {
         mode: "twoBone", profileMode: true,
         kneeDirectionBySide: {R: direction, L: direction}, kneeBias: 44,
       });
+      if (telemetryEntry) {
+        const rightFoot = actorFootStage(actor, "R");
+        const leftFoot = actorFootStage(actor, "L");
+        const drift = Math.max(
+          rightFoot ? Math.hypot(rightFoot.x - footAnchors.R.x, rightFoot.y - footAnchors.R.y) : Infinity,
+          leftFoot ? Math.hypot(leftFoot.x - footAnchors.L.x, leftFoot.y - footAnchors.L.y) : Infinity
+        );
+        telemetryEntry.maxFootDriftPx = Math.max(
+          Number(telemetryEntry.maxFootDriftPx) || 0, drift
+        );
+      }
       Object.assign(jointState(actor.joints.torso), {rotation: actorDirection * (8 + 7 * progress)});
       Object.assign(jointState(actor.joints.head), {rotation: -actorDirection * 5 * progress});
       setArmAtStagePoint(actor, "R", rightTarget);
