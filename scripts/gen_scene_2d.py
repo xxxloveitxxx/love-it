@@ -21,50 +21,95 @@ sys.path.insert(0, str(HERE))
 import gen_scene_code as gc  # noqa: E402  (LLM config, _post, split helpers)
 
 ACTOR_ACTIONS = {
-    "stand", "walk", "point", "push", "pull", "shrug", "nod", "shake",
+    "stand", "walk", "run", "point", "push", "pull", "push_away", "shrug", "nod", "shake",
     "slump", "raise_hand", "turn", "idle", "enter", "exit", "look", "think", "jump",
+    "reach", "pick_up", "lift", "carry", "drop", "climb", "give", "receive",
+    "cover_ears", "shield", "celebrate", "kneel",
 }
-PROP_TYPES = {"door", "phone", "bubble", "arrow"}
-PROP_ACTIONS = {"open", "close", "message", "show", "hide"}
-MOVES = {"walk", "push", "pull", "shrug", "shake", "slump", "raise_hand", "turn", "enter", "exit", "point", "look", "think", "jump"}
+PROP_TYPES = {
+    "door", "phone", "bubble", "arrow", "dumbbell", "barbell", "goal",
+    "boulder", "crowd", "volume", "gift", "scales", "stairs",
+}
+PROP_ACTIONS = {"open", "close", "message", "show", "hide", "lift", "drop", "turn_down", "turn_up", "shake"}
+MOVES = {
+    "walk", "run", "push", "pull", "push_away", "shrug", "shake", "slump",
+    "raise_hand", "turn", "enter", "exit", "point", "look", "think", "jump",
+    "reach", "pick_up", "lift", "carry", "drop", "climb", "give", "receive",
+    "cover_ears", "shield", "celebrate", "kneel",
+}
+STORY_ACTIONS = {
+    "walk", "run", "push", "pull", "push_away", "jump", "reach", "pick_up",
+    "lift", "carry", "drop", "climb", "give", "receive", "cover_ears",
+    "shield", "celebrate", "kneel", "enter", "exit",
+}
 
-SYSTEM = """You direct 8-second vertical explainer shots for a stick-figure cartoon.
-You do not write code. You return one JSON choreography and nothing else.
+SYSTEM = """You are the physical-action storyboard director for a podcast-to-animation short.
+You do not write code. Return one JSON choreography and nothing else.
 
-The stage has one or two stick figures, a deep navy background and at most two props:
-  door  - a doorway with a hinged panel (open/close)
-  phone - a phone screen that fills with message bubbles (message)
-  bubble - a speech bubble holding one short verbatim line from the beat, given as "text" (show)
-  arrow  - a hand-drawn arrow between two points (show)
+The same recurring stick-figure character must physically ACT OUT the current spoken beat.
+Treat the transcript as the script, not as a topic label. A viewer with the sound muted must
+understand the beat from the character's body action and the objects they interact with.
 
-Figure verbs: stand, walk, point, push, pull, shrug, nod, shake, slump, raise_hand, turn, enter, exit, look, think, jump.
-Prop verbs: open, close, message, show, hide.
+Available character actions:
+  stand, walk, run, point, push, pull, push_away, shrug, nod, shake, slump,
+  raise_hand, turn, enter, exit, look, think, jump, reach, pick_up, lift,
+  carry, drop, climb, give, receive, cover_ears, shield, celebrate, kneel.
 
-Rules:
-- Show the beat literally. Use a phone only when the beat explicitly mentions a phone, text, SMS, DM or message. Friends speaking
-  should use a speech bubble, not a phone. Use the door when the beat is about staying in, getting out or leaving.
-  Do not repeat the same prop across beats unless the words still call for it. Never invent labels or forces.
-- One clear physical action per beat: setup, action, result. Two to five steps.
-- Do not use shrug as a generic finishing pose. Use it only for a beat explicitly about uncertainty, doubt or not knowing.
-  Never use shrug in consecutive shots, and avoid repeating it within the previous two shots.
-- Use think when the speaker is considering, questioning or expressing doubt; use look when the character notices,
-  examines or reacts to a visible prop. These actions move the head, torso and weight, not just the arms.
-- A point action must target a prop or a different position from the actor. Never point at the actor's own x coordinate.
-- Do not stack decorative gestures. Prefer one purposeful action with a readable start, movement and held result.
-- Avoid stand/idle as filler when a meaningful action can start immediately.
-- Use jump only when the beat explicitly describes jumping or leaping; it includes take-off, airborne leg tuck and landing.
-- Actors and props are placed on a 0-1 horizontal axis: x 0.15-0.45 is left, 0.55-0.85 is right.
-- Keep the figure and the prop on opposite sides until the figure walks to it. Never overlap a figure with a door.
+Available props:
+  door, phone, bubble, arrow, dumbbell, barbell, goal, boulder, crowd,
+  volume, gift, scales, stairs.
+Prop actions: open, close, message, show, hide, lift, drop, turn_down, turn_up, shake.
+
+Storyboarding rules:
+- Every beat needs a specific physical event, not a sequence of generic reactions.
+  Use at least one story action such as lifting, carrying, climbing, pushing, giving,
+  reaching, shielding, running, or interacting with a meaningful prop.
+- Abstract language still needs a concrete visual. Turn the spoken idea into a simple
+  physical metaphor the audience can read immediately, without inventing facts:
+    "hard thing / effort" -> move or lift a heavy object toward a visible goal;
+    "sacrifice / trade-off" -> balance or carry competing weights;
+    "doubt" -> the character physically hesitates, folds inward or struggles under pressure;
+    "people judging / outside opinions" -> a crowd visibly encroaches, points or surrounds;
+    "turn down the volume" -> the character reaches for and rotates a volume control down;
+    "gift" -> the character picks up and hands over a gift.
+  These are examples, not fixed templates. Choose the metaphor that best fits the exact words.
+- Workout, exercise, lifting, gym or training should use a dumbbell or barbell and a real lift,
+  carry, pick-up or deliberate decision to leave it. Do not depict workout as just thinking.
+- Use a goal when the line describes something being pursued, achieved or worked toward.
+  Use a crowd when the line refers to other people or outside pressure. Use volume for audio,
+  noise or turning people down. Use scales for explicit trade-offs/balance. Use a gift when
+  the line describes giving a gift. Use boulder/stairs when effort or an obstacle is central.
+- The hero action must change over time: establish the starting situation, perform the action,
+  and hold the result. Do not snap to the final pose at t=0.
+- Use 3-5 timed steps across the beat, including at least two actor steps. Avoid leaving most
+  of the beat as a static hold. At least one actor step must be a story action, not nod/look/think.
+- Prefer different action and prop combinations in adjacent beats. Do not reset a continuous
+  object or repeat the same gesture merely to fill time. Keep positions coherent with the prior beat.
+- Props should be positioned where the character can physically reach them. Actor and prop
+  coordinates use a 0-1 horizontal axis; 0.15-0.45 is left, 0.55-0.85 is right.
+  Keep clear space between the character and prop until the character approaches it.
+- Use one main character and, when needed, a crowd prop for background people. Do not create
+  a second lead character unless dialogue explicitly requires one.
+- A step that interacts with an object should include "target": the matching prop id.
+  Give, receive, pick_up, lift, carry, drop and reach should target the relevant prop.
+- Use phone only for phone/text/SMS/DM/messages. Use a door for leaving/entering/staying in.
+  Friends speaking is not automatically a phone scene.
+- Do not use shrug as a generic ending. Use it only for uncertainty explicitly in the line.
+  Never repeat shrug in adjacent beats.
+- A point action must target a prop or a different position from the actor.
 - headline: at most 5 words taken verbatim from the beat, uppercase, broken with \\n into at most 2 lines.
 - labels: usually empty. Only a word that appears verbatim in the beat, at most one.
 
 Return JSON:
-{"headline": "WHY ARE YOU\\nSTAYING IN?", "actors": [{"id": "you", "x": 0.34}],
- "props": [{"id": "door", "type": "door", "x": 0.78}],
- "steps": [{"t": 0.0, "actor": "you", "action": "walk", "x": 0.62},
-           {"t": 1.2, "prop": "door", "action": "close"},
-           {"t": 2.2, "actor": "you", "action": "think"}],
- "labels": []}"""
+{"headline":"TURN DOWN THE VOLUME","actors":[{"id":"you","x":0.30}],
+ "props":[{"id":"volume","type":"volume","x":0.76}],
+ "steps":[
+   {"t":0.2,"actor":"you","action":"walk","x":0.48},
+   {"t":1.1,"actor":"you","action":"reach","target":"volume"},
+   {"t":2.0,"actor":"you","action":"turn","target":"volume"},
+   {"t":2.8,"prop":"volume","action":"turn_down"}
+ ],
+ "labels":[]}"""
 
 
 def _json_object(text: str) -> dict | None:
@@ -190,6 +235,8 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
             entry = {"t": t, "actor": step["actor"], "action": action}
             if step.get("x") is not None:
                 entry["x"] = _clamp(step.get("x"), 0.05, 0.95, 0.5)
+            if step.get("target") in prop_ids:
+                entry["target"] = str(step["target"])
             if action == "jump" and step.get("height") is not None:
                 entry["height"] = _clamp(step.get("height"), 64, 170, 112)
             steps.append(entry)
@@ -392,6 +439,27 @@ def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
     return _advance_from_previous(plan, previous[-1]) if previous else plan
 
 
+def _has_story_action(plan: dict) -> bool:
+    """Reject valid-looking plans that only gesture instead of illustrating the words."""
+    actor_steps = [step for step in plan.get("steps", []) if step.get("actor")]
+    prop_steps = [step for step in plan.get("steps", []) if step.get("prop")]
+    has_actor_event = any(step.get("action") in STORY_ACTIONS for step in actor_steps)
+    has_interaction = any(step.get("action") in {"open", "close", "message", "lift", "drop",
+                                                  "turn_down", "turn_up", "shake"}
+                          for step in prop_steps)
+    semantic_props = any(prop.get("type") in {"dumbbell", "barbell", "goal", "boulder",
+                                               "crowd", "volume", "gift", "scales", "stairs"}
+                         for prop in plan.get("props", []))
+    # A meaningful physical actor verb is sufficient; a semantic prop is also
+    # sufficient when the actor approaches, looks at, points to or reaches it.
+    actor_interacts = any(step.get("action") in {"walk", "run", "point", "look", "reach",
+                                                  "pick_up", "lift", "carry", "give", "receive",
+                                                  "push", "pull", "push_away", "cover_ears",
+                                                  "shield", "climb", "turn"}
+                          for step in actor_steps)
+    return bool(has_actor_event or (semantic_props and actor_interacts) or has_interaction)
+
+
 def plan_beat(beat: dict, context: str = "", previous: list[dict] | None = None) -> tuple[dict, bool]:
     if not (gc.LLM_ENABLED and gc.KEY):
         return fallback_plan(beat["text"], previous), False
@@ -410,11 +478,36 @@ def plan_beat(beat: dict, context: str = "", previous: list[dict] | None = None)
             + "Return the JSON choreography for this beat only.")},
     ]
     try:
-        content, _ = gc._post(messages, 700)
+        content, _ = gc._post(messages, 1000)
     except Exception:
         return fallback_plan(beat["text"], previous), False
     plan = coerce_plan(_json_object(content or ""), beat["text"], previous)
-    return (plan, True) if plan else (fallback_plan(beat["text"], previous), False)
+    if plan and _has_story_action(plan):
+        return plan, True
+
+    # A syntactically valid storyboard can still be visually useless. Give
+    # Nemotron one explicit repair pass instead of quietly accepting generic
+    # nod/look/think gestures as a finished beat.
+    try:
+        repair_messages = messages + [
+            {"role": "assistant", "content": content or ""},
+            {"role": "user", "content": (
+                "REPAIR REQUIRED: the last plan did not contain a concrete story action. "
+                "It would leave the character standing and gesturing. Replace it with a "
+                "physical action that illustrates the nouns/verbs in this beat. Choose a "
+                "matching semantic prop when useful. Include 3-5 timed steps, at least two "
+                "actor steps, and at least one story action (walk/run/pick_up/lift/carry/"
+                "push/pull/climb/give/receive/cover_ears/shield/celebrate/jump). "
+                "Do not return nod/turn/look/think/shake alone. Return corrected JSON only."
+            )},
+        ]
+        repaired, _ = gc._post(repair_messages, 1200)
+        repaired_plan = coerce_plan(_json_object(repaired or ""), beat["text"], previous)
+        if repaired_plan and _has_story_action(repaired_plan):
+            return repaired_plan, True
+    except Exception:
+        pass
+    return fallback_plan(beat["text"], previous), False
 
 
 def scene_spec(beat: dict, plan: dict, bg: str, accent: str) -> dict:
