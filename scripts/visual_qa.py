@@ -167,7 +167,7 @@ def _post_for_model(messages: list[dict], model: str) -> tuple[str | None, str]:
         method="POST",
         headers={
             "Content-Type": "application/json",
-            "Accept": "text/event-stream, application/json",
+            "Accept": "text/event-stream",
             "Authorization": f"Bearer {nim.KEY}",
         },
     )
