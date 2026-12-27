@@ -28,10 +28,12 @@ on:
     paths:
       - "scripts/animate_short.py"
       - "scripts/gen_scene_2d.py"
+      - "scripts/stickman_studio_render.py"
       - "scripts/gen_scene_code.py"
       - "scripts/gen_scene_specs.py"
       - "scripts/pick_moment.py"
       - "animation/scratch/**"
+      - "animation/stickman-studio/**"
       - "tests/test_animate_short.py"
       - "tests/test_scene_2d.py"
       - "tests/test_pick_moment_boundaries.py"
@@ -62,6 +64,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
+      - name: Install Python rendering dependencies
+        run: python -m pip install --quiet pillow
 
       - uses: actions/setup-node@v4
         with:
