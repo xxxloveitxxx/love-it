@@ -144,22 +144,24 @@ def parse_review(content: str) -> dict:
 
 def _post_for_model(messages: list[dict], model: str) -> tuple[str | None, str]:
     """OpenAI-compatible NVIDIA NIM chat request with an explicit model ID."""
+    is_fallback = "omni" in model.lower()
     payload = {
         "model": model,
         "temperature": 0.2,
         "top_p": 0.9,
-        "max_tokens": 1200,
+        "max_tokens": 1024 if is_fallback else 1200,
         "stream": True,
         "messages": messages,
     }
-    if "omni" in model.lower():
-        # NVIDIA documents a 16,384-token default for Omni reasoning. Keep the
-        # visual judge focused: it needs a concise verdict and repair plan.
-        budget = int(os.environ.get("VISUAL_QA_REASONING_BUDGET", "512"))
-        payload["reasoning_budget"] = max(64, min(2048, budget))
-    else:
-        # Super-VL supports configurable reasoning through enable_thinking.
+    if is_fallback:
+        # NVIDIA's official Omni image-QA example uses instruct mode, not its
+        # default chain-of-thought mode. A visual verdict and compact repair
+        # plan do not need hidden reasoning.
+        payload["top_k"] = 1
         payload["chat_template_kwargs"] = {"enable_thinking": False}
+    else:
+        # Super-VL's hosted API exposes reasoning_effort directly.
+        payload["reasoning_effort"] = "none"
     body = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
         f"{nim.URL}/chat/completions",
@@ -171,7 +173,6 @@ def _post_for_model(messages: list[dict], model: str) -> tuple[str | None, str]:
             "Authorization": f"Bearer {nim.KEY}",
         },
     )
-    is_fallback = "omni" in model.lower()
     request_timeout = float(os.environ.get(
         "VISUAL_QA_FALLBACK_TIMEOUT" if is_fallback else "VISUAL_QA_PRIMARY_TIMEOUT",
         "240" if is_fallback else str(nim.TIMEOUT),
@@ -292,7 +293,7 @@ def review_render(
         {"role": "user", "content": [
             {"type": "text", "text": user_text},
             {"type": "image_url", "image_url": {
-                "url": f"data:image/jpeg;base64,{encoded}", "detail": "high",
+                "url": f"data:image/jpeg;base64,{encoded}",
             }},
         ]},
     ]
