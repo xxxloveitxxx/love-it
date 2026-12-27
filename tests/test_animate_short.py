@@ -562,6 +562,59 @@ class VisualQATests(unittest.TestCase):
         self.assertEqual(model, "backup-nemotron-omni")
         self.assertEqual(post.call_count, 2)
 
+    def test_visual_review_bounds_reasoning_for_nemotron_omni(self):
+        import io
+        from unittest import mock
+
+        response = io.BytesIO(json.dumps({
+            "choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]
+        }).encode())
+        with mock.patch.dict("os.environ", {"VISUAL_QA_REASONING_BUDGET": "384"}), \
+             mock.patch.object(visual_qa.urllib.request, "urlopen", return_value=response) as post:
+            visual_qa._post_for_model(
+                [{"role": "user", "content": "inspect"}],
+                "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+            )
+        payload = json.loads(post.call_args.args[0].data.decode())
+        self.assertEqual(payload["reasoning_budget"], 384)
+        self.assertEqual(payload["max_tokens"], 1200)
+
+    def test_choreography_falls_back_to_nemotron_omni_when_primary_is_unavailable(self):
+        from unittest import mock
+        import urllib.error
+
+        plan_json = json.dumps({
+            "headline": "PUSH THE BOULDER",
+            "actors": [{"id": "you", "x": 0.3}],
+            "props": [{"id": "rock", "type": "boulder", "x": 0.72}],
+            "steps": [
+                {"t": 0.2, "actor": "you", "action": "walk", "x": 0.55},
+                {"t": 1.2, "actor": "you", "action": "push", "target": "rock", "x": 0.65},
+                {"t": 2.6, "actor": "you", "action": "push", "target": "rock", "x": 0.82},
+            ],
+            "labels": [],
+        })
+        unavailable = urllib.error.HTTPError(
+            "https://example.invalid", 503, "Service Unavailable", {}, None
+        )
+        env = {
+            "GEN_SCENES_FALLBACK_MODEL": "backup-nemotron-omni",
+            "GEN_SCENES_MODEL_RETRIES": "1",
+            "GEN_SCENES_FALLBACK_RETRIES": "1",
+        }
+        beat = {"start": 0.0, "end": 4.0,
+                "text": "The person pushes a boulder forward."}
+        with mock.patch.dict("os.environ", env), \
+             mock.patch.object(gen_scene_2d.gc, "MODEL", "primary-nemotron-vl"), \
+             mock.patch.object(gen_scene_2d.gc, "_post", side_effect=unavailable), \
+             mock.patch.object(gen_scene_2d.gc, "_post_for_model",
+                               return_value=(plan_json, "stop")) as fallback:
+            plan, authored = gen_scene_2d.plan_beat(beat)
+        self.assertTrue(authored)
+        self.assertTrue(gen_scene_2d._has_story_action(plan))
+        fallback.assert_called_once()
+        self.assertEqual(fallback.call_args.args[2], "backup-nemotron-omni")
+
 
 
 if __name__ == "__main__":

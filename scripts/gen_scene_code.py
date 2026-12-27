@@ -482,22 +482,42 @@ def syntax_error(code: str) -> str | None:
         os.unlink(path)
 
 
-def _post(messages: list[dict], max_tokens: int) -> tuple[str | None, str]:
-    body = json.dumps({
-        "model": MODEL, "temperature": 0.5, "top_p": 0.95, "max_tokens": max_tokens,
-        "stream": False, "chat_template_kwargs": {"enable_thinking": False},
-        "messages": messages,
-    }).encode()
+def _post_for_model(
+    messages: list[dict], max_tokens: int, model: str, timeout: float | None = None,
+) -> tuple[str | None, str]:
+    """Call a named NVIDIA model with bounded reasoning for fast scene planning."""
+    model_name = str(model).strip()
+    body_data = {
+        "model": model_name, "temperature": 0.5, "top_p": 0.95,
+        "max_tokens": max_tokens, "stream": False, "messages": messages,
+    }
+    if "omni" in model_name.lower():
+        # The hosted Omni endpoint defaults to 16,384 reasoning tokens. That is
+        # excessive for a short choreography/QA response and can cause long
+        # no-output periods that hit the client's read timeout.
+        budget = int(os.environ.get("EXPLAIN_REASONING_BUDGET", "512"))
+        body_data["reasoning_budget"] = max(64, min(2048, budget))
+    else:
+        body_data["chat_template_kwargs"] = {"enable_thinking": False}
+    body = json.dumps(body_data).encode()
     req = urllib.request.Request(
         f"{URL}/chat/completions", data=body, method="POST",
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {KEY}"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Authorization": f"Bearer {KEY}",
+        })
+    with urllib.request.urlopen(req, timeout=timeout or TIMEOUT) as resp:
         payload = json.load(resp)
     choice = payload["choices"][0]
     content = choice["message"].get("content")
     if isinstance(content, list):
         content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
     return (content or None), str(choice.get("finish_reason") or "")
+
+
+def _post(messages: list[dict], max_tokens: int) -> tuple[str | None, str]:
+    return _post_for_model(messages, max_tokens, MODEL)
 
 
 ROOT = Path(__file__).resolve().parents[1]

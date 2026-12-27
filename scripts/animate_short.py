@@ -132,6 +132,41 @@ def run(args: argparse.Namespace) -> int:
     scenes.mkdir(parents=True, exist_ok=True)
     print(f"short: {duration:.1f}s, {len(beats)} beat(s), planner={planner}")
 
+    # Persist the complete authored storyboard before rendering/visual QA so a
+    # failed external review still leaves useful per-beat diagnostics in CI.
+    if getattr(args, "mode", "2d") == "2d":
+        planned_beats = []
+        for i, (beat, spec) in enumerate(zip(beats, specs)):
+            scene_plan = plans[i] if i < len(plans) else None
+            planned = {
+                "index": i, "start": beat["start"], "end": beat["end"],
+                "text": beat["text"],
+                "renderer": "2d" if scene_plan else "rules",
+                "spec": spec, "mp4": None,
+            }
+            if scene_plan:
+                planned["plan"] = scene_plan
+                planned["scene_spec"] = gen_scene_2d.scene_spec(
+                    beat, scene_plan, spec.get("bg") or "#0d1724",
+                    spec.get("accent") or "#f3c56b",
+                )
+            planned_beats.append(planned)
+        (work / "short_plan.json").write_text(
+            json.dumps({
+                "start": start, "end": end, "duration": duration,
+                "planner": planner,
+                "planning_status": "complete" if planner == "2d" else "incomplete",
+                "beats": planned_beats,
+            }, indent=2), encoding="utf-8"
+        )
+        if use_llm and planner != "2d":
+            authored = sum(1 for item in planned_beats if item["renderer"] == "2d")
+            raise SystemExit(
+                f"Refusing to render a partial Nemotron storyboard: "
+                f"{authored}/{len(planned_beats)} beats have AI-authored choreography. "
+                "Inspect anim_short/short_plan.json and choreography errors above."
+            )
+
     plan = []
     all_qa_records = []
     for i, (beat, spec) in enumerate(zip(beats, specs)):

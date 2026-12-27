@@ -144,20 +144,30 @@ def parse_review(content: str) -> dict:
 
 def _post_for_model(messages: list[dict], model: str) -> tuple[str | None, str]:
     """OpenAI-compatible NVIDIA NIM chat request with an explicit model ID."""
-    body = json.dumps({
+    payload = {
         "model": model,
         "temperature": 0.2,
         "top_p": 0.9,
-        "max_tokens": 1800,
+        "max_tokens": 1200,
         "stream": False,
         "messages": messages,
-    }).encode("utf-8")
+    }
+    if "omni" in model.lower():
+        # NVIDIA documents a 16,384-token default for Omni reasoning. Keep the
+        # visual judge focused: it needs a concise verdict and repair plan.
+        budget = int(os.environ.get("VISUAL_QA_REASONING_BUDGET", "512"))
+        payload["reasoning_budget"] = max(64, min(2048, budget))
+    else:
+        # Super-VL supports configurable reasoning through enable_thinking.
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
+    body = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
         f"{nim.URL}/chat/completions",
         data=body,
         method="POST",
         headers={
             "Content-Type": "application/json",
+            "Accept": "application/json",
             "Authorization": f"Bearer {nim.KEY}",
         },
     )
