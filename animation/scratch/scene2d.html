@@ -1541,16 +1541,27 @@
       const targetProp = state.props.find((p) => p.id === step.target);
       const target = step.x != null ? px(step.x) : (targetProp ? targetProp.x : (state.props[0] ? state.props[0].x : actor.x + actor.face * 180));
       const sign = target >= actor.x ? 1 : -1;
-      const shoulder = sign > 0 ? -104 : 104;
-      const elbow = sign > 0 ? 27 : -27;
       if (targetProp) {
-        tl.to(targetProp.g, {x: targetProp.x + sign * 130, duration: span * 0.72, ease: "power2.inOut"}, at + span * 0.22);
-        targetProp.x += sign * 130;
+        const propStartX = targetProp.x;
+        const contactInset = targetProp.type === "boulder" ? 148
+          : targetProp.type === "crowd" ? 118
+          : targetProp.type === "door" ? 172 : 64;
+        const contactLocalX = (propStartX - sign * contactInset - actor.x) / actor.scale;
+        const side = contactLocalX >= 0 ? "R" : "L";
+        const other = side === "R" ? "L" : "R";
+        const handY = targetProp.type === "boulder" ? -96 : -124;
+        armToHand(actor, side, contactLocalX, handY, at, span * 0.78, "power2.inOut");
+        armToHand(actor, other, contactLocalX + (side === "R" ? -18 : 18), handY + 8, at, span * 0.72, "power2.inOut");
+        tl.to(targetProp.g, {x: propStartX + sign * 130, duration: span * 0.72, ease: "power2.inOut"}, at + span * 0.22);
+        targetProp.x = propStartX + sign * 130;
+      } else {
+        const shoulder = sign > 0 ? -104 : 104;
+        const elbow = sign > 0 ? 27 : -27;
+        armTo(actor, "R", shoulder, elbow, at, span);
+        armTo(actor, "L", sign > 0 ? -91 : 91, sign > 0 ? 20 : -20, at, span);
       }
       jointTween(actor.joints.torso, {rotation: sign * 12, duration: span, ease: "power2.inOut"}, at);
       jointTween(actor.joints.head, {rotation: sign * 5, duration: span * 0.6}, at);
-      armTo(actor, "R", shoulder, elbow, at, span);
-      armTo(actor, "L", sign > 0 ? -91 : 91, sign > 0 ? 20 : -20, at, span);
       tl.to(actor.g, {x: actor.x + sign * 26, y: GROUND - 6, duration: span, ease: "power2.inOut"}, at);
       actor.x += sign * 26;
       actor.y = GROUND - 6;
@@ -1692,7 +1703,14 @@
       tl.to(prop.g, {x: "+=18", duration: span * 0.12, yoyo: true, repeat: 3, ease: "sine.inOut"}, at);
     },
     show(prop, step, at, span) {
-      tl.to(prop.g, {opacity: 1, duration: span * 0.6, ease: "power2.out"}, at);
+      if (prop.type === "crowd") {
+        tl.fromTo(prop.g, {opacity: 0, scale: 0.72}, {
+          opacity: 1, scale: 1, duration: span * 0.9,
+          transformOrigin: "50% 100%", ease: "back.out(1.15)",
+        }, at);
+      } else {
+        tl.to(prop.g, {opacity: 1, duration: span * 0.6, ease: "power2.out"}, at);
+      }
       if (prop.type === "arrow") tl.fromTo(prop.g, {scaleX: 0.2}, {scaleX: 1, duration: span, transformOrigin: "0% 50%"}, at);
     },
     hide(prop, step, at, span) {
