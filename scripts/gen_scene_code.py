@@ -498,6 +498,49 @@ def _completion_content(payload: dict) -> tuple[str | None, str]:
             str(choice.get("finish_reason") or ""))
 
 
+def _consume_openai_compatible_stream(response) -> tuple[str, str]:
+    """Consume an OpenAI-compatible chat-completions SSE stream."""
+    content: list[str] = []
+    finish = ""
+    for raw_line in response:
+        line = raw_line.decode("utf-8", errors="replace").strip()
+        if not line or line.startswith(":") or not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if data == "[DONE]":
+            break
+        try:
+            event = json.loads(data)
+        except json.JSONDecodeError:
+            continue
+        for choice in event.get("choices") or []:
+            delta = choice.get("delta") or {}
+            fragment = delta.get("content")
+            if isinstance(fragment, list):
+                content.extend(
+                    str(part.get("text") or "")
+                    for part in fragment if isinstance(part, dict)
+                )
+            elif fragment is not None:
+                content.append(str(fragment))
+            message = choice.get("message") or {}
+            final_fragment = message.get("content")
+            if not fragment and final_fragment is not None:
+                if isinstance(final_fragment, list):
+                    content.extend(
+                        str(part.get("text") or "")
+                        for part in final_fragment if isinstance(part, dict)
+                    )
+                else:
+                    content.append(str(final_fragment))
+            if choice.get("finish_reason"):
+                finish = str(choice["finish_reason"])
+    joined = "".join(content)
+    if not joined.strip():
+        raise RuntimeError("OpenAI-compatible SSE stream ended without assistant content")
+    return joined, finish
+
+
 def _consume_nim_response(
     response,
     *,
