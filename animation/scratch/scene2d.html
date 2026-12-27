@@ -1148,7 +1148,14 @@
     walk(actor, step, at, span) {
       const target = px(step.x ?? 0.5);
 
-      const startX = Number(gsap.getProperty(actor.g, "x"));
+      // The timeline is assembled before it plays. Earlier actions have
+      // already updated actor.x to their planned endpoint, while GSAP still
+      // reports the actor's original on-screen x. Use the planned endpoint so
+      // a second walk (for example, exit -> enter -> approach the weight)
+      // computes its gait and world-locked foot anchors from the right place.
+      const startX = Number.isFinite(Number(actor.x))
+        ? Number(actor.x)
+        : Number(gsap.getProperty(actor.g, "x"));
       const distance = target - startX;
       if (Math.abs(distance) < 8) {
         actionFns.stand(actor, step, at, span);
