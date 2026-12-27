@@ -27,23 +27,23 @@ ACTOR_ACTIONS = {
     "stand", "walk", "run", "point", "push", "pull", "push_away", "shrug", "nod", "shake",
     "slump", "raise_hand", "turn", "idle", "enter", "exit", "look", "think", "jump",
     "reach", "pick_up", "lift", "carry", "drop", "climb", "give", "receive",
-    "cover_ears", "shield", "overwhelm", "celebrate", "kneel",
+    "cover_ears", "shield", "overwhelm", "celebrate", "kneel", "sit",
 }
 PROP_TYPES = {
     "door", "phone", "bubble", "arrow", "dumbbell", "barbell", "goal",
-    "boulder", "crowd", "volume", "gift", "scales", "stairs",
+    "boulder", "crowd", "volume", "gift", "scales", "stairs", "chair",
 }
 PROP_ACTIONS = {"open", "close", "message", "show", "hide", "lift", "drop", "turn_down", "turn_up", "shake", "press"}
 MOVES = {
     "walk", "run", "push", "pull", "push_away", "overwhelm", "shrug", "shake", "slump",
     "raise_hand", "turn", "enter", "exit", "point", "look", "think", "jump",
     "reach", "pick_up", "lift", "carry", "drop", "climb", "give", "receive",
-    "cover_ears", "shield", "celebrate", "kneel",
+    "cover_ears", "shield", "celebrate", "kneel", "sit",
 }
 STORY_ACTIONS = {
     "run", "push", "pull", "push_away", "jump", "reach", "pick_up",
     "lift", "carry", "drop", "climb", "give", "receive", "cover_ears",
-    "shield", "overwhelm", "celebrate", "kneel", "enter", "exit", "raise_hand",
+    "shield", "overwhelm", "celebrate", "kneel", "enter", "exit", "raise_hand", "sit",
 }
 
 SYSTEM = """You are the physical-action storyboard director for a podcast-to-animation short.
@@ -56,11 +56,11 @@ understand the beat from the character's body action and the objects they intera
 Available character actions:
   stand, walk, run, point, push, pull, push_away, shrug, nod, shake, slump,
   raise_hand, turn, enter, exit, look, think, jump, reach, pick_up, lift,
-  carry, drop, climb, give, receive, cover_ears, shield, overwhelm, celebrate, kneel.
+  carry, drop, climb, give, receive, cover_ears, shield, overwhelm, celebrate, kneel, sit.
 
 Available props:
   door, phone, bubble, arrow, dumbbell, barbell, goal, boulder, crowd,
-  volume, gift, scales, stairs.
+  volume, gift, scales, stairs, chair.
 Prop actions: open, close, message, show, hide, lift, drop, turn_down, turn_up, shake.
 
 Storyboarding rules:
@@ -82,6 +82,9 @@ Storyboarding rules:
   Use a crowd when the line refers to other people or outside pressure. Use volume for audio,
   noise or turning people down. Use scales for explicit trade-offs/balance. Use a gift when
   the line describes giving a gift. Use boulder/stairs when effort or an obstacle is central.
+  When the narration says "pull up a chair", "sit down", or "take a seat", use a chair prop,
+  pull it toward the character, and finish with a clear seated pose. Never substitute stairs,
+  a door, or kneeling for a chair/sitting action.
 - The hero action must change over time: establish the starting situation, perform the action,
   and hold the result. Do not snap to the final pose at t=0.
 - Use 3-5 timed steps across the beat, including at least two actor steps. Avoid leaving most
@@ -235,7 +238,7 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
     if phone: need("phone", 85)
 
     priority = {
-        "dumbbell": 135, "barbell": 135, "volume": 145, "crowd": 115,
+        "chair": 155, "dumbbell": 135, "barbell": 135, "volume": 145, "crowd": 115,
         "boulder": 120, "scales": 125, "door": 142, "goal": 95,
         "gift": 100, "stairs": 75, "phone": 85, "bubble": 35, "arrow": 20,
     }
@@ -322,6 +325,7 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
         "scales": {"look", "point", "reach", "carry", "push", "pull", "walk"},
         "door": {"look", "point", "walk", "run", "push", "pull", "enter", "exit"},
         "gift": {"look", "point", "reach", "pick_up", "carry", "give", "receive", "drop"},
+        "chair": {"look", "point", "walk", "reach", "pull", "push", "sit"},
         "phone": {"look", "point", "reach", "walk", "turn", "think"},
         "stairs": {"look", "point", "walk", "run", "climb", "reach"},
         "bubble": {"look", "point", "think", "nod", "walk", "turn", "raise_hand"},
@@ -353,7 +357,7 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
         cleaned_steps.append(step)
     steps = cleaned_steps
     if selected_types & {"dumbbell", "barbell", "door", "boulder", "crowd", "volume",
-                         "scales", "goal", "gift", "stairs"}:
+                         "scales", "goal", "gift", "stairs", "chair"}:
         generic_filler = {"stand", "idle", "nod", "shake", "shrug", "think", "slump", "turn"}
         steps = [step for step in steps if not (
             step.get("actor") and step.get("action") in generic_filler
@@ -584,6 +588,41 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
     """Keep only the vocabulary the renderer knows; drop everything else."""
     if not isinstance(raw, dict):
         return None
+
+    # Literal seating language is not an open-ended metaphor. Force the real
+    # renderer primitive and its complete causal sequence even if the model
+    # repeatedly substitutes a door/stairs or leaves out the seated result.
+    seating_beat = bool(re.search(
+        r"\\bchair\\b|\\bsit(?:ting)?\\s+down\\b|\\b(?:take|have)\\s+(?:a\\s+)?seat\\b",
+        beat_text.lower(),
+    ))
+    if seating_beat:
+        raw = dict(raw)
+        source_props = raw.get("props") if isinstance(raw.get("props"), list) else []
+        chair_x = 0.68
+        for candidate in source_props:
+            if isinstance(candidate, dict) and candidate.get("x") is not None:
+                chair_x = _clamp(candidate.get("x"), 0.58, 0.82, 0.68)
+                break
+        source_actors = raw.get("actors") if isinstance(raw.get("actors"), list) else []
+        actor_id = str(
+            next((actor.get("id") for actor in source_actors if isinstance(actor, dict)
+                  and actor.get("id")), "you")
+        )[:12]
+        actor_x = 0.30
+        for candidate in source_actors:
+            if isinstance(candidate, dict) and str(candidate.get("id") or "") == actor_id:
+                actor_x = _clamp(candidate.get("x"), 0.12, 0.50, 0.30)
+                break
+        approach_x = _clamp(chair_x - 0.18, 0.38, 0.58, 0.50)
+        raw["actors"] = [{"id": actor_id, "x": actor_x}]
+        raw["props"] = [{"id": "chair", "type": "chair", "x": chair_x}]
+        raw["steps"] = [
+            {"t": 0.20, "actor": actor_id, "action": "walk", "x": approach_x},
+            {"t": 1.05, "actor": actor_id, "action": "reach", "target": "chair"},
+            {"t": 1.90, "actor": actor_id, "action": "pull", "target": "chair"},
+            {"t": 2.90, "actor": actor_id, "action": "sit", "target": "chair"},
+        ]
     actors = []
     for index, actor in enumerate((raw.get("actors") or [])[:2]):
         if not isinstance(actor, dict):
