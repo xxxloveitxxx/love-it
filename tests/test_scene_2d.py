@@ -146,17 +146,27 @@ class TemplateContractTests(unittest.TestCase):
         actor = self.html.split("function makeActor(cfg)", 1)[1].split("function makeDoor(cfg)", 1)[0]
         self.assertIn('r: 32, fill: "none", stroke: INK, "stroke-width": 7', actor)
         self.assertIn('"stroke-width": 10, "stroke-linecap": "round"', actor)
-        self.assertIn('x1: -24, y1: -142, x2: 24, y2: -142', actor)
-        self.assertIn('x1: -20, y1: 0, x2: 20, y2: 0', actor)
-        self.assertIn("limb(22, -142, 78, 70, 10)", actor)
-        self.assertIn("limb(-22, -142, 78, 70, 10)", actor)
-        self.assertIn("const legR = leg(12, 1)", actor)
-        self.assertIn("const legL = leg(-12, -1)", actor)
+        self.assertIn("limb(8, -142, 78, 70, 10)", actor)
+        self.assertIn("limb(-8, -142, 78, 70, 10)", actor)
+        self.assertIn("const legR = leg(6, 1)", actor)
+        self.assertIn("const legL = leg(-6, -1)", actor)
+        self.assertNotIn("y1: -142, x2: 24", actor)
+        self.assertNotIn("x2: 20, y2: 0", actor)
         self.assertIn("gsap.set(joints.armR, {rotation: -32})", actor)
         self.assertIn("gsap.set(joints.armL, {rotation: 32})", actor)
         self.assertIn("M -9 -25 Q 0 -18 9 -25", actor)
+        self.assertIn('cx: 0, cy: -5, rx: 54, ry: 9', actor)
         self.assertNotIn('"stroke-width": 21', actor)
         self.assertNotIn("cy: lower, r:", actor)
+
+    def test_shrug_has_anticipation_and_a_smooth_full_body_settle(self):
+        shrug = self.html.split("    shrug(actor, step, at, span)", 1)[1].split("    nod(actor", 1)[0]
+        self.assertIn("const prepAt = Math.max(0, at - 0.7)", shrug)
+        self.assertIn('ease: "power1.in"', shrug)
+        self.assertIn('ease: "power2.inOut"', shrug)
+        self.assertIn("actor.joints.thighR", shrug)
+        self.assertIn("actor.joints.thighL", shrug)
+        self.assertNotIn("back.out(2)", shrug)
 
     def test_template_implements_every_actor_verb(self):
         body = self.html.split("const actionFns = {", 1)[1].split("const propFns = {", 1)[0]

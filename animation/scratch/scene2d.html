@@ -81,14 +81,13 @@
   function makeActor(cfg) {
     const scale = num(cfg.scale, 1.42);
     const g = el("g");
+    g.appendChild(el("ellipse", {cx: 0, cy: -5, rx: 54, ry: 9, fill: "#050a10", opacity: 0.58}));
     const scaler = el("g", {transform: `scale(${scale})`});
     g.appendChild(scaler);
     const hip = el("g", {transform: "translate(0,-215)"});
     const torso = el("g", {class: "joint"});
     hip.appendChild(torso);
     torso.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: -150, stroke: INK, "stroke-width": 10, "stroke-linecap": "round"}));
-    torso.appendChild(el("line", {x1: -24, y1: -142, x2: 24, y2: -142, stroke: INK, "stroke-width": 9, "stroke-linecap": "round"}));
-    torso.appendChild(el("line", {x1: -20, y1: 0, x2: 20, y2: 0, stroke: INK, "stroke-width": 9, "stroke-linecap": "round"}));
     const headWrap = el("g", {transform: "translate(0,-150)"});
     const head = el("g", {class: "joint"});
     head.appendChild(el("circle", {cx: 0, cy: -33, r: 32, fill: "none", stroke: INK, "stroke-width": 7}));
@@ -112,8 +111,8 @@
       torso.appendChild(wrap);
       return {root, joint};
     };
-    const armR = limb(22, -142, 78, 70, 10);
-    const armL = limb(-22, -142, 78, 70, 10);
+    const armR = limb(8, -142, 78, 70, 10);
+    const armL = limb(-8, -142, 78, 70, 10);
     const leg = (x, mirror) => {
       const wrap = el("g", {transform: `translate(${x},0)`});
       const root = el("g", {class: "joint"});
@@ -128,8 +127,8 @@
       hip.appendChild(wrap);
       return {root, joint};
     };
-    const legR = leg(12, 1);
-    const legL = leg(-12, -1);
+    const legR = leg(6, 1);
+    const legL = leg(-6, -1);
     scaler.appendChild(hip);
     scene.appendChild(g);
 
@@ -292,12 +291,39 @@
       actor.x -= 30;
     },
     shrug(actor, step, at, span) {
-      tl.to(actor.joints.torso, {rotation: 1, duration: span}, at);
-      tl.to(actor.joints.armR, {rotation: -74, duration: span, ease: "back.out(2)"}, at);
-      tl.to(actor.joints.armL, {rotation: 74, duration: span, ease: "back.out(2)"}, at);
-      tl.to(actor.joints.foreR, {rotation: 58, duration: span, ease: "back.out(2)"}, at);
-      tl.to(actor.joints.foreL, {rotation: -58, duration: span, ease: "back.out(2)"}, at);
-      tl.to(actor.joints.head, {rotation: 7, duration: span / 2, yoyo: true, repeat: 1}, at);
+      const moveDuration = Math.min(2.4, Math.max(1.6, DUR - at - 0.2));
+      const anticipation = Math.min(0.5, moveDuration * 0.22);
+      const rise = moveDuration - anticipation;
+      const prepAt = Math.max(0, at - 0.7);
+      tl.to(actor.g, {x: actor.x - 3, y: GROUND + 4, duration: anticipation, ease: "power1.in"}, prepAt);
+      tl.to(actor.joints.torso, {rotation: -3, duration: anticipation, ease: "power1.in"}, prepAt);
+      tl.to(actor.joints.head, {rotation: -5, duration: anticipation, ease: "power1.in"}, prepAt);
+      tl.to(actor.joints.armR, {rotation: -22, duration: anticipation, ease: "power1.in"}, prepAt);
+      tl.to(actor.joints.armL, {rotation: 22, duration: anticipation, ease: "power1.in"}, prepAt);
+      tl.to(actor.joints.thighR, {rotation: -9, duration: anticipation, ease: "power1.in"}, prepAt);
+      tl.to(actor.joints.thighL, {rotation: 9, duration: anticipation, ease: "power1.in"}, prepAt);
+
+      const riseAt = prepAt + anticipation;
+      tl.to(actor.g, {x: actor.x + 5, y: GROUND - 5, duration: rise, ease: "power2.inOut"}, riseAt);
+      tl.to(actor.joints.torso, {rotation: 5, duration: rise, ease: "power2.inOut"}, riseAt);
+      tl.to(actor.joints.head, {rotation: 10, duration: rise * 0.7, ease: "power2.out"}, riseAt);
+      tl.to(actor.joints.armR, {rotation: -46, duration: rise * 0.82, ease: "power2.inOut"}, riseAt);
+      tl.to(actor.joints.armL, {rotation: 46, duration: rise * 0.82, ease: "power2.inOut"}, riseAt);
+      tl.to(actor.joints.foreR, {rotation: 20, duration: rise * 0.82, ease: "power2.inOut"}, riseAt);
+      tl.to(actor.joints.foreL, {rotation: -20, duration: rise * 0.82, ease: "power2.inOut"}, riseAt);
+      tl.to(actor.joints.thighR, {rotation: -4, duration: rise, ease: "power2.out"}, riseAt);
+      tl.to(actor.joints.thighL, {rotation: 6, duration: rise, ease: "power2.out"}, riseAt);
+      const settleAt = riseAt + rise * 0.72;
+      tl.to(actor.g, {x: actor.x + 2, y: GROUND, duration: 0.45, ease: "sine.inOut"}, settleAt);
+      tl.to(actor.joints.torso, {rotation: 2, duration: 0.45, ease: "sine.inOut"}, settleAt);
+      tl.to(actor.joints.head, {rotation: 5, duration: 0.45, ease: "sine.inOut"}, settleAt);
+      tl.to(actor.joints.armR, {rotation: -42, duration: 0.45, ease: "sine.inOut"}, settleAt);
+      tl.to(actor.joints.armL, {rotation: 42, duration: 0.45, ease: "sine.inOut"}, settleAt);
+      tl.to(actor.joints.foreR, {rotation: 16, duration: 0.45, ease: "sine.inOut"}, settleAt);
+      tl.to(actor.joints.foreL, {rotation: -16, duration: 0.45, ease: "sine.inOut"}, settleAt);
+      tl.to(actor.joints.thighR, {rotation: -2, duration: 0.45, ease: "sine.inOut"}, settleAt);
+      tl.to(actor.joints.thighL, {rotation: 3, duration: 0.45, ease: "sine.inOut"}, settleAt);
+      actor.x += 2;
     },
     nod(actor, step, at, span) {
       tl.to(actor.joints.head, {rotation: 10, duration: span / 2, yoyo: true, repeat: 1, ease: "sine.inOut"}, at);
