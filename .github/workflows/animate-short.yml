@@ -157,14 +157,17 @@ jobs:
         env:
           BEAT: ${{ inputs.beat_seconds || '4.5' }}
           SUBJECT: ${{ inputs.subject }}
+          CAPTIONS: ${{ inputs.captions }}
         run: |
           set -euo pipefail
           test -n "$NVIDIA_API_KEY" || { echo "::error::NVIDIA_API_KEY is missing; refusing deterministic fallback."; exit 1; }
           BEAT="${BEAT:-4.5}"
+          flags=()
+          if [ "$CAPTIONS" = "false" ]; then flags+=(--no-captions); fi
           timeout 2400 python scripts/animate_short.py \
             --pick pick.json --words words.json --audio "$AUDIO" \
             --out short_animated.mp4 --work-dir anim_short \
-            --beat-seconds "$BEAT" --mode 2d --subject "$SUBJECT"
+            --beat-seconds "$BEAT" --mode 2d --subject "$SUBJECT" "${flags[@]}"
           python - <<'PY'
           import json, subprocess
           import os
