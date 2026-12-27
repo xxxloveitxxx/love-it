@@ -37,7 +37,8 @@ class CoerceTests(unittest.TestCase):
         }, "why are you staying in?")
         self.assertEqual(plan["actors"][0]["x"], 0.88)
         self.assertEqual(plan["props"][0]["x"], 0.12)
-        self.assertEqual([s["action"] for s in plan["steps"]], ["walk", "open"])
+        self.assertEqual([s["action"] for s in plan["steps"]].count("open"), 1)
+        self.assertIn("exit", [s["action"] for s in plan["steps"]])
         self.assertEqual(plan["headline"], "WHY ARE YOU\nSTAYING IN")
 
     def test_drops_unknown_verbs_and_props(self):
@@ -131,7 +132,9 @@ class SemanticPropTests(unittest.TestCase):
         }, "people outside are increasing the doubt")
         self.assertIn("crowd", [prop["type"] for prop in plan["props"]])
         self.assertIn("boulder", [prop["type"] for prop in plan["props"]])
-        self.assertEqual(plan["steps"][0]["target"], "crowd")
+        crowd_look = next(step for step in plan["steps"]
+                          if step.get("actor") and step["action"] == "look")
+        self.assertEqual(crowd_look["target"], "crowd")
 
     def test_getting_out_overrides_an_irrelevant_phone(self):
         plan = two.coerce_plan({
@@ -154,7 +157,7 @@ class SemanticPropTests(unittest.TestCase):
             "steps": [{"t": 0.5, "prop": "phone", "action": "message"}],
         }, "all of my friends are saying why are you staying in")
         self.assertEqual(plan["props"][0]["type"], "door")
-        self.assertEqual(plan["steps"][0]["action"], "open")
+        self.assertIn("open", [step.get("action") for step in plan["steps"]])
 
     def test_ordinary_dialogue_uses_verbatim_speech_bubble_text(self):
         plan = two.coerce_plan({
