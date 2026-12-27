@@ -142,6 +142,14 @@ class TemplateContractTests(unittest.TestCase):
     def setUp(self):
         self.html = TEMPLATE.read_text(encoding="utf-8")
 
+    def test_actor_is_drawn_as_a_proportional_stick_figure(self):
+        actor = self.html.split("function makeActor(cfg)", 1)[1].split("function makeDoor(cfg)", 1)[0]
+        self.assertIn('r: 28, fill: "none", stroke: INK, "stroke-width": 8', actor)
+        self.assertIn('"stroke-width": 10, "stroke-linecap": "round"', actor)
+        self.assertIn("limb(8, -144, 78, 70, 10)", actor)
+        self.assertNotIn('"stroke-width": 21', actor)
+        self.assertNotIn("rx: 26, ry: 9", actor)
+
     def test_template_implements_every_actor_verb(self):
         body = self.html.split("const actionFns = {", 1)[1].split("const propFns = {", 1)[0]
         for verb in sorted(two.ACTOR_ACTIONS):
