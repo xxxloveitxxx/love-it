@@ -336,6 +336,8 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
                 continue
             if action == "climb" and not ({"stairs", "boulder", "goal"} & selected_types):
                 continue
+            if action in {"enter", "exit"} and "door" not in selected_types:
+                continue
         cleaned_steps.append(step)
     steps = cleaned_steps
     if selected_types & {"dumbbell", "barbell", "door", "boulder", "crowd", "volume",
