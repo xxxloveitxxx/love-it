@@ -75,7 +75,7 @@
   const num = (value, fallback) => (Number.isFinite(Number(value)) ? Number(value) : fallback);
   const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
   const px = (fraction) => clamp(num(fraction, 0.5), 0.02, 0.98) * W;
-  const actorFacing = (actor) => actor.profileMode && actor.face < 0 ? -1 : 1;
+  function actorFacing(actor) { return actor.profileMode && actor.face < 0 ? -1 : 1; }
 
   const tl = gsap.timeline({paused: true});
   window.__timelines = window.__timelines || {};
@@ -1872,9 +1872,13 @@
       actionFns.push(actor, step, at, span);
     },
     push(actor, step, at, span) {
-      const targetProp = state.props.find((p) => p.id === step.target);
+      const requestedX = step.x != null ? px(step.x) : null;
+      const targetProp = state.props.find((p) => p.id === step.target) ||
+        (requestedX == null ? null : state.props.reduce((nearest, prop) =>
+          !nearest || Math.abs(prop.x - requestedX) < Math.abs(nearest.x - requestedX)
+            ? prop : nearest, null));
       const target = targetProp ? targetProp.x :
-        (step.x != null ? px(step.x) : (state.props[0] ? state.props[0].x : actor.x + actor.face * 180));
+        (requestedX != null ? requestedX : (state.props[0] ? state.props[0].x : actor.x + actor.face * 180));
       const sign = target >= actor.x ? 1 : -1;
       actor.face = sign;
       actor.profileMode = true;
@@ -1886,8 +1890,22 @@
           : targetProp.type === "crowd" ? 160
           : targetProp.type === "door" ? 172 : 64;
         const contactStageX = propStartX - sign * contactInset;
-        const contactLocalX = (contactStageX - actor.x -
+        const desiredArmReach = 136;
+        const approachRootX = clamp(
+          contactStageX - sign * desiredArmReach * actor.scale,
+          112, W - 112,
+        );
+        const approachLocalX = (contactStageX - approachRootX -
           Number(sway.x || 0) * actor.scale) / (actor.scale * sign);
+        const distanceToContact = Math.abs(approachRootX - actor.x);
+        const approachDuration = Math.min(span * 0.30, distanceToContact > 12 ? span * 0.30 : 0);
+        const approachAt = at;
+        const pushAt = at + approachDuration;
+        if (approachDuration > 0) {
+          tl.to(actor.g, {
+            x: approachRootX, y: GROUND, duration: approachDuration, ease: "power2.out",
+          }, approachAt);
+        }
         let travel = targetProp.type === "boulder" ? 150
           : targetProp.type === "crowd" ? 82 : 58;
         if (targetProp.type === "boulder") {
@@ -1895,24 +1913,31 @@
           if (goal) travel = clamp(Math.abs(goal.x - propStartX) * 0.48, 120, 178);
         }
         const halfWidth = targetProp.type === "crowd" ? 170
-          : targetProp.type === "boulder" ? 164 : 90;
+          : targetProp.type === "boulder" ? 164 : targetProp.type === "door" ? 110 : 90;
         const available = sign > 0
           ? W - halfWidth - 24 - propStartX
           : propStartX - halfWidth - 24;
         travel = Math.min(travel, Math.max(0, available));
         const actorTravel = Math.min(86, travel * 0.55);
         const propEndX = propStartX + sign * travel;
-        const rootEndX = actor.x + sign * actorTravel;
+        const rootEndX = approachRootX + sign * actorTravel;
         const endLocalX = (propEndX - sign * contactInset - rootEndX -
           Number(sway.x || 0) * actor.scale) / (actor.scale * sign);
         const handY = targetProp.type === "boulder" ? -96 : -124;
-        armToHand(actor, "R", contactLocalX, handY, at, span * 0.16, "power2.in");
-        armToHand(actor, "L", contactLocalX - 18, handY + 6, at, span * 0.16, "power2.in");
-        armToHand(actor, "R", endLocalX, handY - 3, at + span * 0.14, span * 0.70, "power2.out");
-        armToHand(actor, "L", endLocalX - 18, handY + 3, at + span * 0.14, span * 0.70, "power2.out");
-        tl.to(targetProp.g, {x: propEndX, duration: span * 0.84, ease: "power2.inOut"}, at + span * 0.08);
+        const approachSpan = Math.max(0.24, span * 0.30);
+        armToHand(actor, "R", approachLocalX, handY, approachAt, approachSpan, "power2.inOut");
+        armToHand(actor, "L", approachLocalX - 18, handY + 6, approachAt, approachSpan, "power2.inOut");
+        armToHand(actor, "R", endLocalX, handY - 3,
+          pushAt + span * 0.04, span * 0.58, "power2.out");
+        armToHand(actor, "L", endLocalX - 18, handY + 3,
+          pushAt + span * 0.04, span * 0.58, "power2.out");
+        tl.to(targetProp.g, {
+          x: propEndX, duration: span * 0.60, ease: "power2.inOut",
+        }, pushAt + span * 0.04);
         targetProp.x = propEndX;
-        tl.to(actor.g, {x: rootEndX, y: GROUND - 10, duration: span * 0.84, ease: "power2.inOut"}, at + span * 0.08);
+        tl.to(actor.g, {
+          x: rootEndX, y: GROUND - 10, duration: span * 0.60, ease: "power2.inOut",
+        }, pushAt + span * 0.04);
         actor.x = rootEndX;
         actor.y = GROUND - 10;
       } else {
@@ -1920,10 +1945,20 @@
         const elbow = sign > 0 ? 27 : -27;
         armTo(actor, "R", shoulder, elbow, at, span);
         armTo(actor, "L", sign > 0 ? -91 : 91, sign > 0 ? 20 : -20, at, span);
+        const rootEndX = actor.x + sign * 36;
+        tl.to(actor.g, {x: rootEndX, y: GROUND - 8, duration: span * 0.62, ease: "power2.inOut"}, at);
+        actor.x = rootEndX;
+        actor.y = GROUND - 8;
       }
-      jointTween(actor.joints.torso, {rotation: sign * 14, duration: span * 0.30, ease: "power2.in"}, at);
-      jointTween(actor.joints.torso, {rotation: sign * 7, duration: span * 0.38, ease: "power2.out"}, at + span * 0.56);
-      jointTween(actor.joints.head, {rotation: -sign * 5, duration: span * 0.36, ease: "power2.out"}, at + span * 0.16);
+      jointTween(actor.joints.torso, {
+        rotation: sign * 14, duration: span * 0.30, ease: "power2.in",
+      }, at);
+      jointTween(actor.joints.torso, {
+        rotation: sign * 7, duration: span * 0.38, ease: "power2.out",
+      }, at + span * 0.56);
+      jointTween(actor.joints.head, {
+        rotation: -sign * 5, duration: span * 0.36, ease: "power2.out",
+      }, at + span * 0.16);
     },
     pull(actor, step, at, span) {
       const targetProp = state.props.find((p) => p.id === step.target);

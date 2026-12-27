@@ -530,6 +530,8 @@ class TemplateContractTests(unittest.TestCase):
         push_body = self.html.split("    push(actor, step, at, span) {", 1)[1].split("    pull(actor", 1)[0]
         self.assertIn("const target = targetProp ? targetProp.x :", push_body)
         self.assertIn("const actorTravel = Math.min(86, travel * 0.55);", push_body)
+        self.assertIn("state.props.reduce((nearest, prop)", push_body)
+        self.assertIn("const approachRootX = clamp(", push_body)
         self.assertIn("const maxReach = upper + lower - 8;", self.html)
         self.assertIn("const along = (upper * upper - lower * lower + distance * distance) / (2 * distance);", self.html)
         self.assertIn("jointTween(actor.joints[", self.html)
@@ -550,8 +552,8 @@ class TemplateContractTests(unittest.TestCase):
     def test_pointing_targets_the_object_and_keeps_a_small_elbow_bend(self):
         point = self.html.split("point(actor, step, at, span) {", 1)[1].split("push(actor", 1)[0]
         self.assertIn("Math.abs(target - actor.x) < actor.scale * 70", point)
-        self.assertIn("const targetLocalX = (target - actor.x) / actor.scale;", point)
-        self.assertIn("solveArmPose(side, targetLocalX, -230, actor.profileMode)", point)
+        self.assertIn("const localX = (target - actor.x) / (actor.scale * facing);", point)
+        self.assertIn("solveArmPose(side, localX, -230, actor.profileMode)", point)
         self.assertIn("armTo(actor, side, pose.shoulder, pose.elbow", point)
 
     def test_look_and_think_use_reachable_hand_positions(self):
@@ -579,8 +581,8 @@ class TemplateContractTests(unittest.TestCase):
 
     def test_pointing_uses_a_near_side_arm_and_bent_elbow(self):
         point = self.html.split("point(actor, step, at, span) {", 1)[1].split("push(actor", 1)[0]
-        self.assertIn('const side = sign > 0 ? "R" : "L";', point)
-        self.assertIn("solveArmPose(side, targetLocalX, -230, actor.profileMode)", point)
+        self.assertIn('const side = localX >= 0 ? "R" : "L";', point)
+        self.assertIn("solveArmPose(side, localX, -230, actor.profileMode)", point)
         self.assertNotIn("rotation: 0", point)
 
     def test_global_leg_physics_profiles_cover_every_actor_action(self):
