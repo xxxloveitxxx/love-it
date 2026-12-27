@@ -27,6 +27,7 @@ import gen_scene_2d  # noqa: E402
 import gen_scene_code  # noqa: E402
 import gen_scene_specs as gen  # noqa: E402
 import visual_qa  # noqa: E402
+import scene_plan_validator  # noqa: E402
 
 SCRATCH = ROOT / "animation" / "scratch"
 
@@ -90,6 +91,34 @@ def render_scene2d(plan: dict, spec: dict, out_path: Path, work: Path) -> Path:
     if not out_path.is_file():
         raise SystemExit(f"2d render produced no output: {out_path}")
     return out_path
+
+
+def interaction_diagnostics(video_path: Path) -> dict:
+    """Measure the actual rendered timeline's object response and hand contact."""
+    html_path = video_path.parent / ".work" / video_path.stem / "index.html"
+    checker = ROOT / "animation" / "kit" / "interaction_check.js"
+    if not html_path.is_file():
+        return {"ok": False, "failureLayer": "renderer",
+                "reason": f"browser render document missing: {html_path}"}
+    result = subprocess.run(
+        ["node", str(checker), str(html_path)],
+        capture_output=True, text=True, cwd=str(ROOT / "animation" / "kit"),
+    )
+    lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    if not lines:
+        return {"ok": False, "failureLayer": "renderer",
+                "reason": (result.stderr or result.stdout or "interaction checker returned no report")[-1200:]}
+    try:
+        report = json.loads(lines[-1])
+    except json.JSONDecodeError:
+        return {"ok": False, "failureLayer": "renderer",
+                "reason": "interaction checker returned invalid JSON: " + lines[-1][-800:]}
+    if result.returncode not in (0, 1):
+        report["ok"] = False
+        report["failureLayer"] = "renderer"
+        report["reason"] = (result.stderr or "interaction checker crashed")[-1200:]
+    return report
+
 
 
 def run(args: argparse.Namespace) -> int:
@@ -176,6 +205,15 @@ def run(args: argparse.Namespace) -> int:
         entry = {"index": i, "start": beat["start"], "end": beat["end"], "text": beat["text"],
                  "renderer": "2d" if scene_plan else ("code" if code else "spec"), "spec": spec, "mp4": None}
         if scene_plan:
+            validation_plan = scene_plan_validator.resolve_single_prop_targets(scene_plan)
+            plan_errors = scene_plan_validator.validate_plan(
+                validation_plan, beat["text"], float(beat["end"]) - float(beat["start"])
+            )
+            if plan_errors:
+                raise SystemExit(
+                    f"Scene-plan validation failed before rendering beat {i}: " + "; ".join(plan_errors)
+                )
+            scene_plan = validation_plan
             entry["plan"] = scene_plan
             entry["scene_spec"] = gen_scene_2d.scene_spec(beat, scene_plan, spec.get("bg") or "#0d1724",
                                                           spec.get("accent") or "#f3c56b")
@@ -191,13 +229,15 @@ def run(args: argparse.Namespace) -> int:
                     qa_dir.mkdir(parents=True, exist_ok=True)
                 for qa_attempt in range(max_repairs + 1 if qa_enabled else 1):
                     render_scene2d(scene_plan, entry["scene_spec"], out_path, work)
+                    runtime_report = interaction_diagnostics(out_path) if qa_enabled else {"ok": True, "interactions": []}
+                    entry["runtime_qa"] = runtime_report
                     if not qa_enabled:
                         break
                     contact_sheet = qa_dir / f"beat_{i:03d}_attempt_{qa_attempt}.jpg"
                     try:
                         report = visual_qa.review_render(
                             out_path, beat, scene_plan, context,
-                            contact_sheet, qa_attempt,
+                            contact_sheet, qa_attempt, runtime_report,
                         )
                     except Exception as exc:
                         report = {
@@ -248,6 +288,13 @@ def run(args: argparse.Namespace) -> int:
                     )
                     if report["verdict"] == "pass":
                         break
+                    if report.get("failure_layer") == "renderer":
+                        evidence = "; ".join(issue.get("evidence", "") for issue in report["issues"][:3])
+                        runtime_reason = runtime_report.get("failedInteraction") or runtime_report.get("reason") or {}
+                        raise SystemExit(
+                            f"Renderer implementation failure in beat {i}; choreography was preserved. "
+                            f"Visual evidence: {evidence}. Runtime evidence: {json.dumps(runtime_reason, ensure_ascii=False)[:1200]}"
+                        )
                     if qa_attempt >= max_repairs:
                         (qa_dir / "summary.json").write_text(
                             json.dumps({"status": "failed", "failed_beat": i,
@@ -259,6 +306,7 @@ def run(args: argparse.Namespace) -> int:
                             f"visual QA could not approve beat {i} after {max_repairs} repair(s): "
                             + "; ".join(issue.get("evidence", "") for issue in report["issues"][:3])
                         )
+                    report["failure_layer"] = "scene_plan"
                     revised = visual_qa.repair_plan(report, beat["text"], plans[:i], scene_plan)
                     if revised is None:
                         raise SystemExit(

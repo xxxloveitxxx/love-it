@@ -21,13 +21,17 @@ on:
     paths:
       - "scripts/animate_short.py"
       - "scripts/visual_qa.py"
+      - "scripts/scene_plan_validator.py"
       - "scripts/gen_scene_2d.py"
+      - "animation/scratch/interaction-physics.js"
+      - "animation/kit/interaction_check.js"
       - "scripts/gen_scene_code.py"
       - "scripts/gen_scene_specs.py"
       - "scripts/pick_moment.py"
       - "animation/scratch/**"
       - "tests/test_animate_short.py"
       - "tests/test_scene_2d.py"
+      - "tests/test_interaction_physics.py"
       - "tests/render_stickman_gait.py"
       - ".github/workflows/animate-short.yml"
 

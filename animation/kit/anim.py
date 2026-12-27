@@ -73,6 +73,9 @@ def prepare(template, spec, dur, work, three=False):
     stickfigure = KIT / 'vendor' / 'stickfigure-engine.iife.js'
     if stickfigure.exists():
         link(stickfigure, work / 'vendor' / stickfigure.name)
+    interaction_physics = KIT.parent / 'scratch' / 'interaction-physics.js'
+    if interaction_physics.exists():
+        link(interaction_physics, work / 'interaction-physics.js')
     if three:
         t = KIT / 'node_modules' / 'three'
         link(t / 'build' / 'three.module.js', work / 'vendor' / 'three' / 'three.module.js')

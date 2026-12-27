@@ -44,9 +44,17 @@ QUALITY GATES:
 6. Readability: the main character and relevant object are clearly visible and separated.
    Headlines and labels cannot compensate for an unclear physical action.
 
-If it passes, return verdict=pass and score >= 76.
-If it fails, return verdict=repair and provide a complete revised_plan. Repair the choreography
-for THIS beat; do not write code and do not request a renderer edit. Use only these action
+CLASSIFY THE FAILURE BEFORE REPAIR:
+- failure_layer="scene_plan" when the choreography is semantically wrong, references the wrong
+  object, omits an action/target, or does not describe the spoken event.
+- failure_layer="renderer" when the plan describes the correct physical action but the rendered
+  character/object fails to execute it: broken joints, poor contact, sliding, no object response,
+  wrong body mechanics, or missing weight transfer. Do NOT rewrite a valid plan to hide a renderer bug.
+- failure_layer="none" only when the visible render genuinely passes.
+
+If failure_layer is scene_plan, return verdict=repair and a complete revised_plan.
+If failure_layer is renderer, return verdict=repair, revised_plan=null, and specific evidence.
+If it passes, return verdict=pass and score >= 76. Use only these action
 names: stand, walk, run, point, push, pull, push_away, shrug, nod, shake, slump,
 raise_hand, turn, idle, enter, exit, look, think, jump, reach, pick_up, lift, carry,
 drop, climb, give, receive, cover_ears, shield, overwhelm, celebrate, kneel, sit.
@@ -66,9 +74,9 @@ story action, and coherent actor/prop positions. The schema is:
  "labels":[]}
 
 Return one JSON object only:
-{"verdict":"pass"|"repair","score":0-100,
+{"verdict":"pass"|"repair","failure_layer":"none"|"scene_plan"|"renderer","score":0-100,
  "issues":[{"severity":"high"|"medium"|"low","category":"semantic"|"motion"|"physics"|"contact"|"timing"|"readability","evidence":"what is visibly wrong"}],
- "revised_plan":{...}}
+ "revised_plan":{...}|null}
 For verdict=pass, revised_plan may be null. Be strict: do not pass a scene just because the
 character or a prop is present. Evaluate the frames themselves.
 """
@@ -132,11 +140,18 @@ def parse_review(content: str) -> dict:
             "severity": "high", "category": "readability",
             "evidence": f"Model pass score {score} is below the required {MIN_SCORE}.",
         })
+    failure_layer = str(data.get("failure_layer") or ("scene_plan" if verdict == "repair" else "none")).strip().lower()
+    if failure_layer not in {"none", "scene_plan", "renderer"}:
+        raise ValueError(f"visual QA returned unsupported failure_layer: {failure_layer!r}")
     revised = data.get("revised_plan")
-    if verdict == "repair" and not isinstance(revised, dict):
-        raise ValueError("visual QA requested repair but supplied no revised_plan")
+    if verdict == "repair" and failure_layer == "scene_plan" and not isinstance(revised, dict):
+        raise ValueError("scene-plan repair requires a complete revised_plan")
+    if failure_layer == "renderer":
+        verdict = "repair"
+        revised = None
     return {
         "verdict": verdict,
+        "failure_layer": failure_layer,
         "score": score,
         "issues": normalized_issues,
         "revised_plan": revised if isinstance(revised, dict) else None,
@@ -254,6 +269,7 @@ def review_render(
     context: str,
     contact_sheet: Path,
     attempt: int,
+    runtime_diagnostics: dict | None = None,
 ) -> dict:
     """Ask the multimodal model to inspect the actual rendered beat."""
     if not nim.KEY:
@@ -265,7 +281,9 @@ def review_render(
         f"CURRENT BEAT ({duration:.2f}s): {beat.get('text', '')}\n"
         f"FULL SHORT CONTEXT: {context}\n"
         f"CURRENT CHOREOGRAPHY:\n{json.dumps(current_plan, ensure_ascii=False)}\n"
-        f"REPAIR ATTEMPT: {attempt}\n\n"
+        f"REPAIR ATTEMPT: {attempt}\n"
+        f"OBJECTIVE RUNTIME DIAGNOSTICS: {json.dumps(runtime_diagnostics or {}, ensure_ascii=False)}\n\n"
+        "Use measured contact/object-response data. A valid plan with failed physical metrics is a renderer failure. "
         "Inspect the attached four-frame contact sheet from the rendered clip. "
         "The frames are in chronological order. Identify what actually happens on screen. "
         "Compare it with the exact beat, then pass it or replace the choreography. "
@@ -281,6 +299,12 @@ def review_render(
         ]},
     ]
     report, finish, model_used = request_review(messages)
+    if runtime_diagnostics and not runtime_diagnostics.get("ok", True):
+        report["failure_layer"] = runtime_diagnostics.get("failureLayer", "renderer")
+        report["verdict"] = "repair"
+        if report["failure_layer"] == "renderer":
+            report["revised_plan"] = None
+        report["runtime_diagnostics"] = runtime_diagnostics
     report["finish_reason"] = finish
     report["model_used"] = model_used
     report["contact_sheet"] = str(sheet)
@@ -289,7 +313,9 @@ def review_render(
 
 def repair_plan(report: dict, beat_text: str, previous: list[dict] | None,
                 current_plan: dict) -> dict | None:
-    """Accept a changed plan, normalizing common actor/prop schema slips first."""
+    """Accept scene-plan repairs only; renderer failures must not mutate choreography."""
+    if report.get("failure_layer", "scene_plan") != "scene_plan":
+        return None
     raw = report.get("revised_plan")
     if not isinstance(raw, dict):
         return None

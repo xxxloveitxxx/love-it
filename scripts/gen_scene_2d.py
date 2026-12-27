@@ -22,6 +22,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import gen_scene_code as gc  # noqa: E402  (LLM config, _post, split helpers)
+import scene_plan_validator as plan_validator  # noqa: E402
 
 ACTOR_ACTIONS = {
     "stand", "walk", "run", "point", "push", "pull", "push_away", "shrug", "nod", "shake",
@@ -1130,15 +1131,6 @@ def plan_beat(beat: dict, context: str = "", previous: list[dict] | None = None)
             + (f"PREVIOUS SHOTS (do not repeat their action, keep the same world):\n{prior}\n" if prior else "")
             + "Return the JSON choreography for this beat only.")},
     ]
-    repair_instruction = (
-        "REPAIR REQUIRED: the last plan did not contain a concrete story action. "
-        "It would leave the character standing and gesturing. Replace it with a "
-        "physical action that illustrates the nouns/verbs in this beat. Choose a "
-        "matching semantic prop when useful. Include 3-5 timed steps, at least two "
-        "actor steps, and at least one story action (walk/run/pick_up/lift/carry/"
-        "push/pull/climb/give/receive/cover_ears/shield/celebrate/jump). "
-        "Do not return nod/turn/look/think/shake alone. Return corrected JSON only."
-    )
     models = _plan_model_order()
     for model_index, model in enumerate(models):
         is_primary = model_index == 0
@@ -1150,11 +1142,24 @@ def plan_beat(beat: dict, context: str = "", previous: list[dict] | None = None)
             continue
         plan = coerce_plan(_json_object(content or ""), beat["text"], previous,
                            enforce_semantics=False)
-        if plan and _has_story_action(plan):
-            print(f"2D choreography: authored beat with {model}",
+        if plan:
+            plan = plan_validator.resolve_single_prop_targets(plan)
+        findings = plan_validator.validate_plan(
+            plan, beat["text"], float(beat["end"]) - float(beat["start"])
+        ) if plan else ["model did not produce a usable scene plan"]
+        if plan and _has_story_action(plan) and not findings:
+            print(f"2D choreography: authored and validated beat with {model}",
                   file=sys.stderr, flush=True)
             return plan, True
 
+        repair_instruction = (
+            "REPAIR REQUIRED: the last plan failed generic scene-plan validation. "
+            "Return a complete corrected scene plan, not a different renderer implementation. "
+            "Keep actor and prop IDs consistent, use supported actions, give physical interactions "
+            "an unambiguous target, keep step times inside the beat, and use only words from the "
+            "spoken beat in the headline. Ensure one concrete story action is present. "
+            "Validation findings: " + "; ".join(findings) + ". Return corrected JSON only."
+        )
         repair_messages = messages + [
             {"role": "assistant", "content": content or ""},
             {"role": "user", "content": repair_instruction},
@@ -1162,20 +1167,25 @@ def plan_beat(beat: dict, context: str = "", previous: list[dict] | None = None)
         try:
             repaired = _call_plan_model(repair_messages, 1200, model, is_primary)
         except Exception as exc:
-            print(f"2D choreography: {model} repair call failed for beat "
+            print(f"2D choreography: {model} structural repair failed for beat "
                   f"{beat['text'][:72]!r}: {exc}", file=sys.stderr, flush=True)
             continue
         repaired_plan = coerce_plan(_json_object(repaired or ""), beat["text"], previous,
                                     enforce_semantics=False)
-        if repaired_plan and _has_story_action(repaired_plan):
-            print(f"2D choreography: repaired beat with {model}",
+        if repaired_plan:
+            repaired_plan = plan_validator.resolve_single_prop_targets(repaired_plan)
+        repaired_findings = plan_validator.validate_plan(
+            repaired_plan, beat["text"], float(beat["end"]) - float(beat["start"])
+        ) if repaired_plan else ["repair did not produce a usable scene plan"]
+        if repaired_plan and _has_story_action(repaired_plan) and not repaired_findings:
+            print(f"2D choreography: repaired and validated beat with {model}",
                   file=sys.stderr, flush=True)
             return repaired_plan, True
-        print(f"2D choreography: {model} returned no usable story action for "
-              f"beat {beat['text'][:72]!r}; trying the next Nemotron model",
+        print(f"2D choreography: {model} returned no validated plan for "
+              f"{beat['text'][:72]!r}; findings={repaired_findings}",
               file=sys.stderr, flush=True)
 
-    print(f"2D choreography: no Nemotron model produced a valid story action for "
+    print(f"2D choreography: no model produced a structurally valid story action for "
           f"beat {beat['text'][:72]!r}; using rules fallback (short will be rejected)",
           file=sys.stderr, flush=True)
     return fallback_plan(beat["text"], previous), False
