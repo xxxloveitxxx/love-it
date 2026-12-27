@@ -663,7 +663,7 @@ function makeComplexityScene(width: number, height: number, duration: number): S
         pose.leftHand = [0.02, 1.34];
       } else {
         pose.leftElbow = [-0.34, 1.78];
-        pose.leftHand = [-reachX, reachY];
+        pose.leftHand = [reachX, reachY];
         pose.rightElbow = [0.14, 1.72];
         pose.rightHand = [0.10, 1.34];
       }
