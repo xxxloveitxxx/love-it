@@ -194,8 +194,13 @@ class SemanticPropTests(unittest.TestCase):
 
 
     def test_single_workout_weight_is_reachable_after_the_approach(self):
-        plan = two.fallback_plan("you go to the gym and lift weights")
-        weight = next(prop for prop in plan["props"] if prop["type"] in {"dumbbell", "barbell"})
+        plan = two.coerce_plan({
+            "headline": "WORKOUT",
+            "actors": [{"id": "you", "x": 0.3}],
+            "props": [{"id": "weight", "type": "dumbbell", "x": 0.72}],
+            "steps": [{"t": 0.2, "actor": "you", "action": "reach", "target": "weight"}],
+        }, "you go to the gym and lift weights")
+        weight = next(prop for prop in plan["props"] if prop["type"] == "dumbbell")
         walk = next(step for step in plan["steps"] if step.get("actor") and step["action"] == "walk")
         pickup = next(step for step in plan["steps"] if step.get("actor") and step["action"] == "pick_up")
         self.assertAlmostEqual(weight["x"], 0.58)
