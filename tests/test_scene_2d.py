@@ -121,6 +121,17 @@ class CoerceTests(unittest.TestCase):
 
 
 class SemanticPropTests(unittest.TestCase):
+    def test_semantic_crowd_prop_is_not_downgraded_to_a_speech_bubble(self):
+        plan = two.coerce_plan({
+            "headline": "PEOPLE OUTSIDE",
+            "actors": [{"id": "you", "x": 0.3}],
+            "props": [{"id": "crowd", "type": "crowd", "x": 0.78}],
+            "steps": [{"t": 0.2, "actor": "you", "action": "look", "target": "crowd"},
+                      {"t": 1.5, "actor": "you", "action": "shield", "target": "crowd"}],
+        }, "people outside are increasing the doubt")
+        self.assertEqual(plan["props"][0]["type"], "crowd")
+        self.assertEqual(plan["steps"][0]["target"], "crowd")
+
     def test_getting_out_overrides_an_irrelevant_phone(self):
         plan = two.coerce_plan({
             "headline": "GETTING OUT",
@@ -174,6 +185,36 @@ class HeadlineTests(unittest.TestCase):
 
 
 class FallbackTests(unittest.TestCase):
+    def test_workout_beat_uses_a_weight_and_acts_on_it(self):
+        plan = two.fallback_plan("What does it matter if you miss your workout?")
+        self.assertEqual(plan["props"][0]["type"], "dumbbell")
+        self.assertTrue(any(step.get("action") == "walk" for step in plan["steps"]))
+        self.assertTrue(two._has_story_action(plan))
+
+    def test_effort_and_tradeoffs_get_a_physical_obstacle_and_goal(self):
+        plan = two.fallback_plan("The efforts and sacrifices and trade-offs to get there")
+        self.assertEqual([p["type"] for p in plan["props"]], ["boulder", "goal"])
+        self.assertIn("push", [step.get("action") for step in plan["steps"]])
+        self.assertIn("climb", [step.get("action") for step in plan["steps"]])
+
+    def test_turning_down_volume_becomes_a_physical_interaction(self):
+        plan = two.fallback_plan("Turn down the volume on people who don't understand")
+        self.assertEqual(plan["props"][0]["type"], "volume")
+        self.assertIn("turn_down", [step.get("action") for step in plan["steps"]])
+        self.assertTrue(two._has_story_action(plan))
+
+    def test_generic_gestures_are_not_accepted_as_storyboards(self):
+        plan = two.coerce_plan({
+            "headline": "WHAT DOES IT MATTER",
+            "actors": [{"id": "you", "x": 0.3}],
+            "props": [],
+            "steps": [{"t": 0, "actor": "you", "action": "nod"},
+                      {"t": 1, "actor": "you", "action": "turn"},
+                      {"t": 2, "actor": "you", "action": "shake"}],
+        }, "what does it matter if you miss your workout?")
+        self.assertIsNotNone(plan)
+        self.assertFalse(two._has_story_action(plan))
+
     def test_staying_in_with_friends_uses_a_door_not_a_phone(self):
         plan = two.fallback_plan("all of my friends are saying, why are you staying in")
         self.assertEqual([p["type"] for p in plan["props"]], ["door"])
@@ -212,6 +253,14 @@ class TemplateContractTests(unittest.TestCase):
         body = self.html.split("const actionFns = {", 1)[1].split("const propFns = {", 1)[0]
         for verb in sorted(two.ACTOR_ACTIONS):
             self.assertRegex(body, rf"\n    {verb}\(", verb)
+
+    def test_semantic_props_have_dedicated_renderers_and_interactions(self):
+        for prop in ("dumbbell", "barbell", "goal", "boulder", "crowd", "volume",
+                     "gift", "scales", "stairs"):
+            self.assertIn(f"function make{prop.capitalize()}", self.html)
+        prop_body = self.html.split("const propFns = {", 1)[1]
+        for action in ("turn_down", "turn_up", "lift", "drop"):
+            self.assertRegex(prop_body, rf"\\n    {action}\\(")
 
     def test_template_implements_every_prop_verb_and_type(self):
         body = self.html.split("const propFns = {", 1)[1]
