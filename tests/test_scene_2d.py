@@ -340,20 +340,22 @@ class SemanticPropTests(unittest.TestCase):
 
 
     def test_weight_approach_walk_keeps_its_semantic_target(self):
-        plan = two.coerce_plan({
-            "headline": "LIFT WEIGHTS",
-            "actors": [{"id": "you", "x": 0.3}],
-            "props": [{"id": "weight", "type": "dumbbell", "x": 0.72}],
-            "steps": [
-                {"t": 0.4, "actor": "you", "action": "walk", "target": "weight", "x": 0.50},
-                {"t": 1.4, "actor": "you", "action": "pick_up", "target": "weight"},
-                {"t": 2.3, "actor": "you", "action": "lift", "target": "weight"},
-            ],
-        }, "go to the gym and lift weights")
-        walk = next(step for step in plan["steps"]
-                    if step.get("actor") == "you" and step.get("action") == "walk")
-        self.assertEqual(walk.get("target"), "weight")
-        self.assertAlmostEqual(walk["x"], 0.50)
+        for prop_type in ("dumbbell", "barbell"):
+            with self.subTest(prop_type=prop_type):
+                plan = two.coerce_plan({
+                    "headline": "LIFT WEIGHTS",
+                    "actors": [{"id": "you", "x": 0.3}],
+                    "props": [{"id": "weight", "type": prop_type, "x": 0.72}],
+                    "steps": [
+                        {"t": 0.4, "actor": "you", "action": "walk", "target": "weight", "x": 0.50},
+                        {"t": 1.4, "actor": "you", "action": "pick_up", "target": "weight"},
+                        {"t": 2.3, "actor": "you", "action": "lift", "target": "weight"},
+                    ],
+                }, "go to the gym and lift weights")
+                walk = next(step for step in plan["steps"]
+                            if step.get("actor") == "you" and step.get("action") == "walk")
+                self.assertEqual(walk.get("target"), "weight")
+                self.assertAlmostEqual(walk["x"], 0.50)
 
     def test_single_workout_weight_is_reachable_after_the_approach(self):
         plan = two.coerce_plan({
