@@ -645,6 +645,9 @@ class ExplainerFallbackTests(unittest.TestCase):
         self.assertIn("animated stickman", text)
         self.assertIn("physically interacts", text)
         self.assertIn("keep the character visible", text)
+        self.assertIn("short-practice versus long-delay comparison", text)
+        self.assertIn("retreat or hesitate during the delay", text)
+        self.assertIn("return and resume the task", text)
 
     def test_scenes_are_timed_and_do_not_overlap(self):
         words = sample_words()
