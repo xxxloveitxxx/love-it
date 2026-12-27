@@ -65,7 +65,7 @@ function moveJoint(mesh: any, p: any) {
   mesh.position.copy(p);
 }
 
-function makeRig(scene: any) {
+function makeRig(scene: any): any {
   const boneMaterial = new THREE.MeshStandardMaterial({color: "#ecebe5", roughness: 0.82, metalness: 0.02});
   const jointMaterial = new THREE.MeshStandardMaterial({color: "#f4f1e9", roughness: 0.9});
   const bone = (radius: number) => makeBone(scene, boneMaterial, radius);
@@ -326,7 +326,6 @@ function applyMotionLayer(pose: Pose, plan: MotionPlan | undefined, time: number
     const leave = 1 - smooth((phase - 0.82) / 0.18);
     const active = enter * leave * beat.weight;
     if (active <= 0.001) continue;
-    const effort = Math.sin(Math.PI * phase);
     const side = beat.side || 1;
 
     if (beat.family === "locomotion") {
@@ -350,11 +349,19 @@ function applyMotionLayer(pose: Pose, plan: MotionPlan | undefined, time: number
       const load = Math.sin(Math.PI * phase);
       const drive = smooth(phase / 0.23) * (1 - smooth((phase - 0.76) / 0.24));
       const release = smooth((phase - 0.58) / 0.38);
+      const squat = 0.052 * load * active;
+      out.y += -squat + 0.035 * release * active;
+      // Keep feet planted in world space while the pelvis drops; hands counter
+      // the pelvis offset so a push/lift maintains contact with its prop.
+      out.leftFoot[1] += squat;
+      out.rightFoot[1] += squat;
+      out.leftHand[1] += squat * 0.76;
+      out.rightHand[1] += squat * 0.76;
       out.leftKnee[1] -= 0.075 * load * active;
       out.rightKnee[1] -= 0.075 * load * active;
       out.leftFoot[0] -= 0.025 * side * drive * active;
       out.rightFoot[0] -= 0.025 * side * drive * active;
-      out.y += -0.035 * load * active + 0.035 * release * active;
+      out.x += side * 0.025 * drive * active;
       out.lean += side * 0.075 * drive * active;
       out.headTilt -= side * 0.025 * drive * active;
     } else if (beat.family === "rhythmic") {
