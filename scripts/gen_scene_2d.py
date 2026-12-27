@@ -408,7 +408,60 @@ def _advance_from_previous(plan: dict, previous: dict) -> dict:
 def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
     """A literal plan built from the words, used when the model returns nothing usable."""
     lower = beat_text.lower()
-    if re.search(r"\b(jump(?:ing)?|leap(?:ing)?)\b", lower):
+    if re.search(r"\\b(turn down|volume|loud|noise|sound)\\b", lower):
+        props = [{"id": "volume", "type": "volume", "x": 0.76}]
+        steps = [
+            {"t": 0.2, "actor": "you", "action": "walk", "x": 0.52},
+            {"t": 1.0, "actor": "you", "action": "reach", "target": "volume"},
+            {"t": 1.9, "actor": "you", "action": "turn", "target": "volume"},
+            {"t": 2.5, "prop": "volume", "action": "turn_down"},
+        ]
+    elif re.search(r"\\b(gift|give everybody|give everyone|give them)\\b", lower):
+        props = [{"id": "gift", "type": "gift", "x": 0.72}]
+        steps = [
+            {"t": 0.2, "actor": "you", "action": "walk", "x": 0.49},
+            {"t": 1.1, "actor": "you", "action": "pick_up", "target": "gift"},
+            {"t": 2.1, "actor": "you", "action": "give", "target": "gift", "x": 0.86},
+            {"t": 3.0, "prop": "gift", "action": "show"},
+        ]
+    elif re.search(r"\\b(people|friends|everyone|everybody|outside opinions|judg(?:e|es|ing|ment))\\b", lower):
+        props = [{"id": "crowd", "type": "crowd", "x": 0.78}]
+        steps = [
+            {"t": 0.2, "prop": "crowd", "action": "show"},
+            {"t": 0.7, "actor": "you", "action": "look", "target": "crowd"},
+            {"t": 1.7, "actor": "you", "action": "shield", "target": "crowd"},
+            {"t": 2.7, "actor": "you", "action": "push_away", "target": "crowd", "x": 0.56},
+        ]
+    elif re.search(r"\\b(workout|work out|gym|exercise|training|dumbbell|barbell|weight lifting)\\b", lower):
+        props = [{"id": "weight", "type": "dumbbell", "x": 0.75}]
+        if re.search(r"\\b(miss|skip|missed)\\b", lower):
+            steps = [
+                {"t": 0.2, "actor": "you", "action": "look", "target": "weight"},
+                {"t": 1.1, "actor": "you", "action": "turn", "x": 0.22},
+                {"t": 2.0, "actor": "you", "action": "walk", "x": 0.16},
+            ]
+        else:
+            steps = [
+                {"t": 0.2, "actor": "you", "action": "walk", "x": 0.52},
+                {"t": 1.1, "actor": "you", "action": "pick_up", "target": "weight"},
+                {"t": 2.0, "actor": "you", "action": "lift", "target": "weight"},
+            ]
+    elif re.search(r"\\b(effort|sacrifice|trade.?off|hard thing|challenge|obstacle|difficult)\\b", lower):
+        props = [{"id": "boulder", "type": "boulder", "x": 0.59},
+                 {"id": "goal", "type": "goal", "x": 0.85}]
+        steps = [
+            {"t": 0.2, "actor": "you", "action": "walk", "x": 0.43},
+            {"t": 1.0, "actor": "you", "action": "push", "target": "boulder", "x": 0.66},
+            {"t": 2.4, "actor": "you", "action": "climb", "target": "goal", "x": 0.78},
+        ]
+    elif re.search(r"\\b(doubt|uncertain|not sure|hesitat)\\b", lower):
+        props = [{"id": "pressure", "type": "boulder", "x": 0.58}]
+        steps = [
+            {"t": 0.2, "actor": "you", "action": "look", "target": "pressure"},
+            {"t": 1.0, "actor": "you", "action": "shield", "target": "pressure"},
+            {"t": 2.0, "actor": "you", "action": "push", "target": "pressure", "x": 0.72},
+        ]
+    elif re.search(r"\b(jump(?:ing)?|leap(?:ing)?)\b", lower):
         props = []
         steps = [{"t": 0.2, "actor": "you", "action": "jump"}]
     elif re.search(r"\b(door|room|stay(ing)? in|inside|leave|leaving|get out|out of it|gym)\b", lower):
