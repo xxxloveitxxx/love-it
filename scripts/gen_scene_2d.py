@@ -396,13 +396,15 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
         prop_event("crowd", "show", 0.15)
         if volume:
             actor_event("cover_ears", 0.45, "crowd")
-        elif doubt:
-            actor_event("shield", 2.15, "crowd")
         elif door:
             actor_event("shield", 0.65, "crowd")
         elif people:
-            actor_event("walk", 0.65, "crowd", 0.55)
-            actor_event("push_away", 1.75, "crowd", 0.60)
+            # Social pressure is an external force: the crowd itself approaches
+            # and the actor pushes it away. push_away performs its own measured
+            # approach; a separate walk would move the actor through the crowd.
+            actor_event("push_away", 1.35, "crowd", 0.60)
+        elif doubt:
+            actor_event("shield", 2.15, "crowd")
 
     if "dumbbell" in selected_types or "barbell" in selected_types:
         weight = next(p["id"] for p in selected if p["type"] in {"dumbbell", "barbell"})

@@ -143,6 +143,22 @@ class SemanticPropTests(unittest.TestCase):
                           if step.get("actor") and step["action"] == "look")
         self.assertEqual(crowd_look["target"], "crowd")
 
+    def test_people_multiplying_doubt_uses_crowd_push_not_a_prelude_walk(self):
+        plan = two.coerce_plan({
+            "headline": "DOUBT MULTIPLIED BY PEOPLE",
+            "actors": [{"id": "you", "x": 0.3}],
+            "props": [{"id": "crowd", "type": "crowd", "x": 0.78}],
+            "steps": [
+                {"t": 0.2, "actor": "you", "action": "look", "target": "crowd"},
+                {"t": 1.0, "actor": "you", "action": "shield", "target": "crowd"},
+            ],
+        }, "the doubt is multiplied by people")
+        crowd_steps = [step for step in plan["steps"]
+                       if step.get("actor") and step.get("target") == "crowd"]
+        self.assertTrue(any(step.get("action") == "push_away" for step in crowd_steps))
+        self.assertFalse(any(step.get("action") == "walk" for step in crowd_steps))
+        self.assertNotIn("boulder", [prop["type"] for prop in plan["props"]])
+
     def test_getting_out_overrides_an_irrelevant_phone(self):
         plan = two.coerce_plan({
             "headline": "GETTING OUT",
