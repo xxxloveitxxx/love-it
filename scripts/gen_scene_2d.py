@@ -860,7 +860,32 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
             if not (step.get("target") and prop_by_id.get(step["target"], {}).get("type") in {"crowd", "boulder"}):
                 continue
         compatible_steps.append(step)
+    # A boulder is a planted obstacle, not a free-floating handheld prop.
+    # Its only prop-level actions are visibility/state changes; physical effort
+    # must be authored by the actor pushing it.
+    compatible_steps = [
+        step for step in compatible_steps
+        if not (
+            step.get("prop")
+            and prop_by_id.get(step["prop"], {}).get("type") == "boulder"
+            and step.get("action") not in {"show", "hide", "shake"}
+        )
+    ]
     steps = compatible_steps
+
+    # Keep "hard thing / effort" choreography causal even when a visual-QA
+    # repair proposes an unsupported actor lift or detached prop lift. Rebuild
+    # this semantic beat with the existing planted-foot boulder-push sequence.
+    lower_text = beat_text.lower()
+    hard_effort = bool(re.search(
+        r"\\b(hard thing|efforts?|obstacles?|challenges?|difficult(?:y)?)\\b",
+        lower_text,
+    ))
+    workout_theme = bool(re.search(r"\\b(workout|work out|gym|exercise|training|weights?)\\b", lower_text))
+    tradeoff_theme = bool(re.search(r"\\b(trade.?offs?|sacrific(?:e|es)|balance)\\b", lower_text))
+    boulder = next((prop for prop in props if prop.get("type") == "boulder"), None)
+    if hard_effort and not workout_theme and not tradeoff_theme and boulder:
+        actors, props, steps = _enforce_spoken_actions(beat_text, actors, props, steps)
 
     # Speech bubbles are born hidden in the SVG. Make their visibility and
     # character response explicit, including on the LLM-authored path.
