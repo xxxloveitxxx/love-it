@@ -1050,10 +1050,10 @@ const {chromium} = require(process.argv[1]);
                 initial, held = samples["initial"], samples["held"]
                 self.assertGreater(abs(held["x"] - initial["x"]), 15)
                 self.assertGreater(abs(held["pelvisX"]), 5)
-                contact = samples["contact"]
+                foot_origin = samples["contact"] if action == "push" else initial
                 for foot in ("rightFoot", "leftFoot"):
-                    self.assertAlmostEqual(contact[foot]["x"], held[foot]["x"], delta=4.0)
-                    self.assertAlmostEqual(contact[foot]["y"], held[foot]["y"], delta=4.0)
+                    self.assertAlmostEqual(foot_origin[foot]["x"], held[foot]["x"], delta=4.0)
+                    self.assertAlmostEqual(foot_origin[foot]["y"], held[foot]["y"], delta=4.0)
 
     def test_thinking_hand_stays_outside_the_head(self):
         held = self._sample_point(0.34, 0.78, action="think")["held"]
