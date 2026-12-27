@@ -600,34 +600,21 @@ def _poll_nim_status(
 def _post_for_model(
     messages: list[dict], max_tokens: int, model: str, timeout: float | None = None,
 ) -> tuple[str | None, str]:
-    """Call a named NVIDIA model with bounded reasoning for fast scene planning."""
-    model_name = str(model).strip()
+    """Call Gemini through Google's OpenAI-compatible Chat Completions endpoint."""
     body_data = {
-        "model": model_name, "temperature": 0.5, "top_p": 0.95,
+        "model": str(model).strip(), "temperature": 0.5, "top_p": 0.95,
         "max_tokens": max_tokens, "stream": True, "messages": messages,
     }
-    if "omni" in model_name.lower():
-        # The hosted Omni endpoint defaults to 16,384 reasoning tokens. That is
-        # excessive for a short choreography/QA response and can cause long
-        # no-output periods that hit the client's read timeout.
-        budget = int(os.environ.get("EXPLAIN_REASONING_BUDGET", "512"))
-        body_data["reasoning_budget"] = max(64, min(2048, budget))
-    else:
-        body_data["chat_template_kwargs"] = {"enable_thinking": False}
-    body = json.dumps(body_data).encode()
     req = urllib.request.Request(
-        f"{URL}/chat/completions", data=body, method="POST",
+        f"{URL}/chat/completions", data=json.dumps(body_data).encode(), method="POST",
         headers={
             "Content-Type": "application/json",
             "Accept": "text/event-stream",
             "Authorization": f"Bearer {KEY}",
         })
-    request_timeout = timeout or float(os.environ.get("NVIDIA_STREAM_TIMEOUT", "240"))
+    request_timeout = timeout or float(os.environ.get("GEMINI_REQUEST_TIMEOUT", "120"))
     with urllib.request.urlopen(req, timeout=request_timeout) as resp:
-        return _consume_nim_response(
-            resp, base_url=URL, api_key=KEY,
-            timeout=float(os.environ.get("NVIDIA_ASYNC_TIMEOUT", str(request_timeout))),
-        )
+        return _consume_nim_response(resp)
 
 
 def _post(messages: list[dict], max_tokens: int) -> tuple[str | None, str]:

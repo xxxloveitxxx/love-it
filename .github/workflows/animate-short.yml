@@ -2,7 +2,7 @@ name: Animate the picked short
 
 # The source URL is overridable for every run. Pushes use the known test video;
 # production/manual runs can supply any direct video URL. Each beat is directed
-# by Nemotron as a 2D stick-figure choreography and rendered by scene2d.html.
+# by Gemini Flash-Lite as 2D stick-figure choreography and rendered by scene2d.html.
 
 on:
   workflow_dispatch:
@@ -35,24 +35,25 @@ permissions:
   contents: read
 
 env:
-  EXPLAIN_LLM_BASE_URL: https://integrate.api.nvidia.com/v1
-  EXPLAIN_LLM_MODEL: nvidia/nemotron-3.5-super-vl-120b-a12b
-  EXPLAIN_LLM_TIMEOUT: "90"
+  EXPLAIN_LLM_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
+  EXPLAIN_LLM_MODEL: gemini-3.5-flash-lite
+  EXPLAIN_LLM_TIMEOUT: "120"
   EXPLAIN_LLM: "1"
   GEN_SCENES_LLM: "1"
-  NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
   VISUAL_QA_MAX_REPAIRS: "2"
-  GEN_SCENES_FALLBACK_MODEL: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
+  GEN_SCENES_FALLBACK_MODEL: gemini-3.1-flash-lite
   GEN_SCENES_MODEL_RETRIES: "2"
   GEN_SCENES_FALLBACK_RETRIES: "1"
-  EXPLAIN_REASONING_BUDGET: "512"
-  NVIDIA_STREAM_TIMEOUT: "240"
-  NVIDIA_ASYNC_TIMEOUT: "300"
-  VISUAL_QA_API_RETRIES: "3"
-  VISUAL_QA_PRIMARY_TIMEOUT: "90"
-  VISUAL_QA_FALLBACK_TIMEOUT: "120"
-  VISUAL_QA_MODEL: nvidia/nemotron-3.5-super-vl-120b-a12b
-  VISUAL_QA_FALLBACK_MODEL: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
+  GEMINI_REQUEST_TIMEOUT: "120"
+  VISUAL_QA_API_RETRIES: "2"
+  VISUAL_QA_TIMEOUT: "120"
+  VISUAL_QA_MODEL: gemini-3.5-flash-lite
+  VISUAL_QA_FALLBACK_MODEL: gemini-3.1-flash-lite
+  PICK_LLM: "1"
+  PICK_LLM_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
+  PICK_LLM_MODEL: gemini-3.5-flash-lite
+  PICK_LLM_KEY: ${{ secrets.GEMINI_API_KEY }}
 
 jobs:
   animate:
@@ -138,7 +139,7 @@ jobs:
           BEAT: ${{ inputs.beat_seconds || '4.5' }}
         run: |
           set -euo pipefail
-          test -n "$NVIDIA_API_KEY" || { echo "::error::NVIDIA_API_KEY is missing; generation and visual self-repair require Nemotron."; exit 1; }
+          test -n "$GEMINI_API_KEY" || { echo "::error::GEMINI_API_KEY is missing; scene generation and visual self-repair require Gemini."; exit 1; }
           BEAT="${BEAT:-4.5}"
           timeout 2400 python scripts/animate_short.py \
             --pick pick.json --words words.json --audio "$AUDIO" \
@@ -148,7 +149,7 @@ jobs:
           import json, subprocess
           plan = json.load(open("anim_short/short_plan.json"))
           print("planner:", plan["planner"], "beats:", len(plan["beats"]))
-          assert plan["planner"] == "2d", "Nemotron did not choreograph every beat; refusing fallback output"
+          assert plan["planner"] == "2d", "Gemini did not choreograph every beat; refusing fallback output"
           assert all(beat["renderer"] == "2d" and beat.get("plan") for beat in plan["beats"]), "A beat used a non-LLM fallback choreography"
           assert all(beat["plan"].get("steps") for beat in plan["beats"]), "A beat has no choreography steps"
           print("headlines:", [beat["plan"]["headline"].replace("\n", " / ") for beat in plan["beats"]])

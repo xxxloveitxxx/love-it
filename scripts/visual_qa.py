@@ -143,29 +143,18 @@ def parse_review(content: str) -> dict:
 
 
 def _post_for_model(messages: list[dict], model: str) -> tuple[str | None, str]:
-    """OpenAI-compatible NVIDIA NIM chat request with an explicit model ID."""
-    is_fallback = "omni" in model.lower()
+    """Send a multimodal review request to Gemini's OpenAI-compatible endpoint."""
     payload = {
         "model": model,
         "temperature": 0.2,
         "top_p": 0.9,
-        "max_tokens": 1024 if is_fallback else 1200,
+        "max_tokens": 1200,
         "stream": True,
         "messages": messages,
     }
-    if is_fallback:
-        # NVIDIA's official Omni image-QA example uses instruct mode, not its
-        # default chain-of-thought mode. A visual verdict and compact repair
-        # plan do not need hidden reasoning.
-        payload["top_k"] = 1
-        payload["chat_template_kwargs"] = {"enable_thinking": False}
-    else:
-        # Super-VL's hosted API exposes reasoning_effort directly.
-        payload["reasoning_effort"] = "none"
-    body = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(
         f"{nim.URL}/chat/completions",
-        data=body,
+        data=json.dumps(payload).encode("utf-8"),
         method="POST",
         headers={
             "Content-Type": "application/json",
@@ -173,15 +162,9 @@ def _post_for_model(messages: list[dict], model: str) -> tuple[str | None, str]:
             "Authorization": f"Bearer {nim.KEY}",
         },
     )
-    request_timeout = float(os.environ.get(
-        "VISUAL_QA_FALLBACK_TIMEOUT" if is_fallback else "VISUAL_QA_PRIMARY_TIMEOUT",
-        "240" if is_fallback else str(nim.TIMEOUT),
-    ))
+    request_timeout = float(os.environ.get("VISUAL_QA_TIMEOUT", str(nim.TIMEOUT)))
     with urllib.request.urlopen(req, timeout=request_timeout) as response:
-        return nim._consume_nim_response(
-            response, base_url=nim.URL, api_key=nim.KEY,
-            timeout=float(os.environ.get("NVIDIA_ASYNC_TIMEOUT", "300")),
-        )
+        return nim._consume_nim_response(response)
 
 
 def _retry_delay(error: Exception, attempt: int) -> float:
@@ -200,11 +183,10 @@ def request_review(
     messages: list[dict],
     attempts: int | None = None,
 ) -> tuple[dict, str, str]:
-    """Review with the primary Nemotron VL model, then an NVIDIA VLM fallback.
+    """Review with Gemini Flash-Lite, then the configured Gemini fallback.
 
-    The second model is still NVIDIA Nemotron and accepts the same OpenAI-style
-    image_url data URI. This prevents an outage in one hosted model endpoint
-    from blocking all visual QA.
+    Both models accept the same OpenAI-style image_url data URI through Google's
+    compatible Chat Completions endpoint.
     """
     total = attempts if attempts is not None else max(
         1, min(8, int(os.environ.get("VISUAL_QA_API_RETRIES", "3")))
@@ -212,11 +194,11 @@ def request_review(
     primary = os.environ.get("VISUAL_QA_MODEL", nim.MODEL).strip()
     fallback = os.environ.get(
         "VISUAL_QA_FALLBACK_MODEL",
-        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+        "gemini-3.1-flash-lite",
     ).strip()
     models = list(dict.fromkeys(model for model in (primary, fallback) if model))
     if not models:
-        raise RuntimeError("No NVIDIA visual QA model is configured")
+        raise RuntimeError("No Gemini visual QA model is configured")
 
     failures: list[str] = []
     for model_index, model in enumerate(models):

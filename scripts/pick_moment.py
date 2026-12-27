@@ -53,8 +53,8 @@ SHORTLIST = int(f("PICK_SHORTLIST", "5"))
 # Silence a speaker leaves after a sentence; less than this and the "sentence"
 # was probably whisper guessing at punctuation mid-thought.
 END_PAUSE = float(f("PICK_END_PAUSE", "0.25"))
-URL = f("PICK_LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-MODEL = f("PICK_LLM_MODEL", "gpt-4o-mini")
+URL = f("PICK_LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai").rstrip("/")
+MODEL = f("PICK_LLM_MODEL", "gemini-3.5-flash-lite")
 KEY = f("PICK_LLM_KEY", "")
 TIMEOUT = float(f("PICK_LLM_TIMEOUT", "120"))
 USE_LLM = f("PICK_LLM", "1" if KEY else "0") == "1" and bool(KEY)
