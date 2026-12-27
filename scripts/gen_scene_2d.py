@@ -191,6 +191,161 @@ def _clamp(value, lo: float, hi: float, fallback: float) -> float:
         return fallback
 
 
+def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict],
+                            steps: list[dict]) -> tuple[list[dict], list[dict], list[dict]]:
+    """Keep the model's staging, but do not let an explicit spoken concept vanish."""
+    lower = beat_text.lower()
+    requested: dict[str, int] = {}
+
+    def need(kind: str, priority: int) -> None:
+        requested[kind] = max(priority, requested.get(kind, 0))
+
+    workout = bool(re.search(r"\\b(workout|work out|gym|exercise|training|weights?)\\b", lower))
+    volume = bool(re.search(r"\\b(turn down|volume|loud|noise|sound)\\b", lower))
+    people = bool(re.search(r"\\b(people|friends|everyone|everybody|outside|opinions|judg(?:e|es|ing|ment)|critics)\\b", lower))
+    doubt = bool(re.search(r"\\b(doubt|uncertain|uncertainty|hesitat(?:e|ion)|not sure)\\b", lower))
+    effort = bool(re.search(r"\\b(efforts?|sacrific(?:e|es)|trade.?offs?|hard thing|challenges?|obstacles?|difficult(?:y)?)\\b", lower))
+    door = bool(re.search(r"\\b(stay(?:ing)? in|get out|leave|leaving|inside|door|room)\\b", lower))
+    gift = bool(re.search(r"\\b(gift|give everybody|give everyone|give them)\\b", lower))
+    tradeoff = bool(re.search(r"\\b(trade.?offs?|sacrific(?:e|es)|balance)\\b", lower))
+    goal = bool(re.search(r"\\b(goal|achiev(?:e|es|ed|ing)|pursu(?:e|es|ed|ing)|aim(?:ing)?|get there)\\b", lower))
+
+    if workout: need("dumbbell", 130)
+    if volume: need("volume", 135)
+    if gift and not volume: need("gift", 92)
+    if people: need("crowd", 105)
+    if doubt or effort: need("boulder", 115)
+    if tradeoff: need("scales", 90)
+    if door and not workout: need("door", 95)
+    if goal and not workout: need("goal", 88)
+    if re.search(r"\\b(phone|text|texting|sms|dm|messages?)\\b", lower): need("phone", 82)
+
+    x_for = {
+        "dumbbell": 0.75, "barbell": 0.75, "volume": 0.61, "crowd": 0.80,
+        "boulder": 0.59, "scales": 0.70, "door": 0.76, "goal": 0.82,
+        "gift": 0.72, "stairs": 0.78, "phone": 0.72,
+    }
+    priority_for_existing = {
+        "dumbbell": 130, "barbell": 130, "volume": 135, "crowd": 105,
+        "boulder": 115, "scales": 90, "door": 95, "goal": 88,
+        "gift": 92, "stairs": 70, "phone": 82, "bubble": 35, "arrow": 15,
+    }
+    candidates: dict[str, dict] = {}
+    for prop in props:
+        kind = prop.get("type")
+        if kind in PROP_TYPES and kind not in candidates:
+            candidates[kind] = dict(prop)
+    for kind, priority in requested.items():
+        if kind not in candidates:
+            candidates[kind] = {"id": kind, "type": kind, "x": x_for.get(kind, 0.72)}
+        priority_for_existing[kind] = max(priority, priority_for_existing.get(kind, 0))
+
+    # Two clear props are easier to read than a pile of symbols. Keep the
+    # strongest transcript concepts first, dropping unrelated model props.
+    ranked = sorted(candidates.values(),
+                    key=lambda prop: priority_for_existing.get(prop["type"], 10),
+                    reverse=True)
+    selected = ranked[:2] if ranked else []
+    selected_ids = {prop["id"] for prop in selected}
+    selected_types = {prop["type"] for prop in selected}
+
+    cleaned_steps = []
+    for step in steps:
+        if step.get("prop") and step.get("prop") not in selected_ids:
+            continue
+        if step.get("target") and step.get("target") not in selected_ids:
+            step = {k: v for k, v in step.items() if k != "target"}
+        cleaned_steps.append(dict(step))
+    steps = cleaned_steps
+
+    def actor_event(action: str, at: float, target: str | None = None,
+                    x: float | None = None) -> None:
+        if any(s.get("actor") and s.get("action") == action and
+               (target is None or s.get("target") == target) for s in steps):
+            return
+        entry = {"t": at, "actor": actors[0]["id"], "action": action}
+        if target and target in selected_ids:
+            entry["target"] = target
+        if x is not None:
+            entry["x"] = x
+        steps.append(entry)
+
+    def prop_event(kind: str, action: str, at: float) -> None:
+        prop = next((p for p in selected if p["type"] == kind), None)
+        if not prop:
+            return
+        if not any(s.get("prop") == prop["id"] and s.get("action") == action for s in steps):
+            steps.append({"t": at, "prop": prop["id"], "action": action})
+
+    if "crowd" in selected_types:
+        prop_event("crowd", "show", 0.15)
+        if volume:
+            actor_event("cover_ears", 0.55, "crowd")
+        elif doubt:
+            actor_event("shield", 0.85, "crowd")
+        elif people:
+            actor_event("push_away", 1.55, "crowd", 0.56)
+
+    if "dumbbell" in selected_types or "barbell" in selected_types:
+        weight = next(p["id"] for p in selected if p["type"] in {"dumbbell", "barbell"})
+        if re.search(r"\\b(miss|missed|skip|skipped)\\b", lower):
+            actor_event("look", 0.25, weight)
+            actor_event("turn", 1.0)
+            actor_event("walk", 1.8, x=0.16)
+        else:
+            actor_event("walk", 0.3, x=0.54)
+            actor_event("pick_up", 1.2, weight)
+            actor_event("lift", 2.25, weight)
+
+    if "volume" in selected_types:
+        actor_event("reach", 1.05, next(p["id"] for p in selected if p["type"] == "volume"))
+        if gift:
+            actor_event("give", 2.05, next(p["id"] for p in selected if p["type"] == "volume"))
+        else:
+            actor_event("turn", 1.8)
+        prop_event("volume", "turn_down", 2.6)
+
+    if "gift" in selected_types:
+        gift_id = next(p["id"] for p in selected if p["type"] == "gift")
+        prop_event("gift", "show", 0.15)
+        actor_event("pick_up", 0.85, gift_id)
+        actor_event("give", 2.0, gift_id, 0.86)
+
+    if "door" in selected_types:
+        door_id = next(p["id"] for p in selected if p["type"] == "door")
+        actor_event("walk", 0.3, door_id, 0.54)
+        prop_event("door", "open", 1.35)
+        actor_event("exit", 2.45, door_id, 0.90)
+
+    if "boulder" in selected_types:
+        rock_id = next(p["id"] for p in selected if p["type"] == "boulder")
+        prop_event("boulder", "show", 0.15)
+        actor_event("push", 1.25, rock_id, 0.66)
+        if "goal" in selected_types:
+            goal_id = next(p["id"] for p in selected if p["type"] == "goal")
+            actor_event("climb", 2.5, goal_id, 0.78)
+
+    if "scales" in selected_types:
+        scale_id = next(p["id"] for p in selected if p["type"] == "scales")
+        prop_event("scales", "show", 0.15)
+        actor_event("carry", 1.4, scale_id, 0.62)
+
+    if "goal" in selected_types:
+        goal_id = next(p["id"] for p in selected if p["type"] == "goal")
+        prop_event("goal", "show", 0.15)
+        actor_event("reach", 1.35, goal_id)
+        actor_event("celebrate", 2.65, goal_id)
+
+    steps.sort(key=lambda item: item["t"])
+    # Keep the model's best contextual gestures but remove neutral filler when
+    # semantic events have made the beat longer than the renderer's useful range.
+    if len(steps) > 8:
+        filler = {"stand", "idle", "nod", "shake", "shrug", "think", "slump"}
+        kept = [s for s in steps if not (s.get("actor") and s.get("action") in filler)]
+        steps = sorted((kept + [s for s in steps if s not in kept])[:8], key=lambda item: item["t"])
+    return actors, selected, steps
+
+
 def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = None) -> dict | None:
     """Keep only the vocabulary the renderer knows; drop everything else."""
     if not isinstance(raw, dict):
@@ -378,6 +533,8 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
         text = str((label or {}).get("text") or "").strip() if isinstance(label, dict) else ""
         if text and _verbatim(beat_text, text):
             labels.append({"text": text, "x": _clamp((label or {}).get("x"), 0.2, 0.8, 0.5), "y": 560})
+
+    actors, props, steps = _enforce_spoken_actions(beat_text, actors, props, steps)
 
     headline = headline_for(beat_text, raw.get("headline"))
     if not headline:
