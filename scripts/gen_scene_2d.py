@@ -878,11 +878,11 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
     # this semantic beat with the existing planted-foot boulder-push sequence.
     lower_text = beat_text.lower()
     hard_effort = bool(re.search(
-        r"\\b(hard thing|efforts?|obstacles?|challenges?|difficult(?:y)?)\\b",
+        r"\b(hard thing|efforts?|obstacles?|challenges?|difficult(?:y)?)\\b",
         lower_text,
     ))
-    workout_theme = bool(re.search(r"\\b(workout|work out|gym|exercise|training|weights?)\\b", lower_text))
-    tradeoff_theme = bool(re.search(r"\\b(trade.?offs?|sacrific(?:e|es)|balance)\\b", lower_text))
+    workout_theme = bool(re.search(r"\b(workout|work out|gym|exercise|training|weights?)\\b", lower_text))
+    tradeoff_theme = bool(re.search(r"\b(trade.?offs?|sacrific(?:e|es)|balance)\\b", lower_text))
     boulder = next((prop for prop in props if prop.get("type") == "boulder"), None)
     if hard_effort and not workout_theme and not tradeoff_theme and boulder:
         actors, props, steps = _enforce_spoken_actions(beat_text, actors, props, steps)
