@@ -71,6 +71,12 @@ def split_beats(words: list[dict], start: float, end: float, max_beat: float = 4
     t = float(start)
     while t < end - 1e-6:
         w_end = min(t + max_beat, end)
+        # Do not create a tiny final scene where every gesture collapses into
+        # the same instant. Borrow time from the preceding window so the tail
+        # beat has enough room for a readable setup, action and result.
+        remainder = end - w_end
+        if 1e-6 < remainder < 2.0 and w_end < end:
+            w_end = end - 2.0
         picked = [w for w in words
                   if t <= (float(w.get("s", 0)) + float(w.get("e", 0))) / 2 < w_end]
         if not picked:  # sparse beat: take anything overlapping the window
