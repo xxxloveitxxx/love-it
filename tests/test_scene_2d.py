@@ -144,11 +144,14 @@ class TemplateContractTests(unittest.TestCase):
 
     def test_actor_is_drawn_as_a_proportional_stick_figure(self):
         actor = self.html.split("function makeActor(cfg)", 1)[1].split("function makeDoor(cfg)", 1)[0]
-        self.assertIn('r: 28, fill: "none", stroke: INK, "stroke-width": 8', actor)
+        self.assertIn('r: 32, fill: "none", stroke: INK, "stroke-width": 7', actor)
         self.assertIn('"stroke-width": 10, "stroke-linecap": "round"', actor)
-        self.assertIn("limb(8, -144, 78, 70, 10)", actor)
+        self.assertIn("limb(16, -142, 78, 70, 10)", actor)
+        self.assertIn("gsap.set(joints.armR, {rotation: -32})", actor)
+        self.assertIn("gsap.set(joints.armL, {rotation: 32})", actor)
+        self.assertIn("M -9 -25 Q 0 -18 9 -25", actor)
         self.assertNotIn('"stroke-width": 21', actor)
-        self.assertNotIn("rx: 26, ry: 9", actor)
+        self.assertNotIn("cy: lower, r:", actor)
 
     def test_template_implements_every_actor_verb(self):
         body = self.html.split("const actionFns = {", 1)[1].split("const propFns = {", 1)[0]

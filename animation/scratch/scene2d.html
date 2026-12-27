@@ -89,9 +89,10 @@
     torso.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: -150, stroke: INK, "stroke-width": 10, "stroke-linecap": "round"}));
     const headWrap = el("g", {transform: "translate(0,-150)"});
     const head = el("g", {class: "joint"});
-    head.appendChild(el("circle", {cx: 0, cy: -33, r: 28, fill: "none", stroke: INK, "stroke-width": 8}));
-    head.appendChild(el("circle", {cx: -9, cy: -36, r: 2.5, fill: INK}));
-    head.appendChild(el("circle", {cx: 9, cy: -36, r: 2.5, fill: INK}));
+    head.appendChild(el("circle", {cx: 0, cy: -33, r: 32, fill: "none", stroke: INK, "stroke-width": 7}));
+    head.appendChild(el("circle", {cx: -10, cy: -37, r: 3, fill: INK}));
+    head.appendChild(el("circle", {cx: 10, cy: -37, r: 3, fill: INK}));
+    head.appendChild(el("path", {d: "M -9 -25 Q 0 -18 9 -25", fill: "none", stroke: INK, "stroke-width": 2.5, "stroke-linecap": "round"}));
     headWrap.appendChild(head);
     torso.appendChild(headWrap);
 
@@ -99,24 +100,22 @@
       const wrap = el("g", {transform: `translate(${x},${y})`});
       const root = el("g", {class: "joint"});
       root.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: upper, stroke: INK, "stroke-width": width, "stroke-linecap": "round"}));
-      root.appendChild(el("circle", {cx: 0, cy: upper, r: 4, fill: INK}));
       const foreWrap = el("g", {transform: `translate(0,${upper})`});
       const joint = el("g", {class: "joint"});
       joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: lower, stroke: INK, "stroke-width": width - 2, "stroke-linecap": "round"}));
-      joint.appendChild(el("circle", {cx: 0, cy: lower, r: 5, fill: INK}));
+      joint.appendChild(el("line", {x1: -4, y1: lower, x2: 8, y2: lower + 5, stroke: INK, "stroke-width": width - 4, "stroke-linecap": "round"}));
       foreWrap.appendChild(joint);
       root.appendChild(foreWrap);
       wrap.appendChild(root);
       torso.appendChild(wrap);
       return {root, joint};
     };
-    const armR = limb(8, -144, 78, 70, 10);
-    const armL = limb(-8, -144, 78, 70, 10);
+    const armR = limb(16, -142, 78, 70, 10);
+    const armL = limb(-16, -142, 78, 70, 10);
     const leg = (x, mirror) => {
       const wrap = el("g", {transform: `translate(${x},0)`});
       const root = el("g", {class: "joint"});
       root.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 108, stroke: INK, "stroke-width": 10, "stroke-linecap": "round"}));
-      root.appendChild(el("circle", {cx: 0, cy: 108, r: 4, fill: INK}));
       const shinWrap = el("g", {transform: "translate(0,108)"});
       const joint = el("g", {class: "joint"});
       joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 98, stroke: INK, "stroke-width": 8, "stroke-linecap": "round"}));
@@ -127,8 +126,8 @@
       hip.appendChild(wrap);
       return {root, joint};
     };
-    const legR = leg(9, 1);
-    const legL = leg(-9, -1);
+    const legR = leg(14, 1);
+    const legL = leg(-14, -1);
     scaler.appendChild(hip);
     scene.appendChild(g);
 
@@ -141,14 +140,14 @@
     gsap.set(g, {x: actor.x, y: GROUND});
     gsap.set(torso, {rotation: 2});
     gsap.set(head, {rotation: 0});
-    gsap.set(joints.armR, {rotation: -7});
-    gsap.set(joints.armL, {rotation: 7});
-    gsap.set([joints.foreR, joints.foreL], {rotation: 4});
+    gsap.set(joints.armR, {rotation: -32});
+    gsap.set(joints.armL, {rotation: 32});
+    gsap.set(joints.foreR, {rotation: 18});
+    gsap.set(joints.foreL, {rotation: -18});
     gsap.set(joints.thighR, {rotation: -3});
     gsap.set(joints.thighL, {rotation: 3});
-    gsap.set(joints.shinR, {rotation: -2});
-    gsap.set(joints.shinL, {rotation: 2});
-    gsap.set([joints.shinR, joints.shinL], {rotation: 3});
+    gsap.set(joints.shinR, {rotation: -4});
+    gsap.set(joints.shinL, {rotation: 4});
     state.actors.push(actor);
     state.joints.push(torso, head, joints.armR, joints.armL, joints.thighR, joints.thighL);
     return actor;
@@ -246,9 +245,10 @@
     stand(actor, step, at, span) {
       tl.to(actor.joints.torso, {rotation: 2, duration: span, ease: "sine.inOut"}, at);
       tl.to(actor.joints.head, {rotation: 0, duration: span, ease: "sine.inOut"}, at);
-      tl.to(actor.joints.armR, {rotation: -6, duration: span}, at);
-      tl.to(actor.joints.armL, {rotation: 6, duration: span}, at);
-      tl.to([actor.joints.foreR, actor.joints.foreL], {rotation: 4, duration: span}, at);
+      tl.to(actor.joints.armR, {rotation: -32, duration: span}, at);
+      tl.to(actor.joints.armL, {rotation: 32, duration: span}, at);
+      tl.to(actor.joints.foreR, {rotation: 18, duration: span}, at);
+      tl.to(actor.joints.foreL, {rotation: -18, duration: span}, at);
     },
     walk(actor, step, at, span) {
       const target = px(step.x ?? 0.5);
