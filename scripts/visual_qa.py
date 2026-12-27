@@ -2,7 +2,7 @@
 """Visual QA and bounded self-repair for rendered 2D stick-figure beats.
 
 The workflow reviews actual rendered frames, not just the plan or DOM state.
-Nemotron may revise choreography data, but every revision is coerced through
+The vision model may revise choreography data, but every revision is coerced through
 the same transcript-grounding and action allowlist as the first plan.
 """
 from __future__ import annotations
@@ -164,11 +164,11 @@ def _post_for_model(messages: list[dict], model: str) -> tuple[str | None, str]:
     )
     request_timeout = float(os.environ.get("VISUAL_QA_TIMEOUT", str(nim.TIMEOUT)))
     with urllib.request.urlopen(req, timeout=request_timeout) as response:
-        return nim._consume_nim_response(response)
+        return nim._consume_openai_compatible_stream(response)
 
 
 def _retry_delay(error: Exception, attempt: int) -> float:
-    """Honor Retry-After when NVIDIA supplies it; otherwise use capped backoff."""
+    """Honor Retry-After when supplied; otherwise use capped backoff."""
     if isinstance(error, urllib.error.HTTPError):
         retry_after = error.headers.get("Retry-After") if error.headers else None
         if retry_after:
@@ -238,11 +238,11 @@ def request_review(
         if model_index + 1 < len(models):
             print(
                 f"visual QA: {model} unavailable after {total} attempt(s); "
-                f"switching to NVIDIA fallback {models[model_index + 1]}",
+                f"switching to fallback {models[model_index + 1]}",
                 flush=True,
             )
     raise RuntimeError(
-        "All configured NVIDIA visual QA models failed: " + "; ".join(failures)
+        "All configured visual QA models failed: " + "; ".join(failures)
     )
 
 
@@ -256,7 +256,7 @@ def review_render(
 ) -> dict:
     """Ask the multimodal model to inspect the actual rendered beat."""
     if not nim.KEY:
-        raise RuntimeError("NVIDIA_API_KEY is required for mandatory visual QA")
+        raise RuntimeError("An LLM API key is required for mandatory visual QA")
     sheet = make_contact_sheet(video, contact_sheet)
     encoded = base64.b64encode(sheet.read_bytes()).decode("ascii")
     duration = float(beat["end"]) - float(beat["start"])
