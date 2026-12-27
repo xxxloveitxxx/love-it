@@ -1456,6 +1456,13 @@
       armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span, "sine.inOut");
       jointTween(actor.joints.head, {rotation: sign * 10, duration: span * 0.62, ease: "sine.out"}, at);
     },
+    push_away(actor, step, at, span) {
+      const targetProp = state.props.find((p) => p.id === step.target);
+      const target = step.x != null ? step.x : (targetProp ? targetProp.x / W : clamp(actor.x / W + actor.face * 0.26, 0.08, 0.92));
+      actionFns.push(actor, {...step, x: target}, at, span);
+      armTo(actor, "R", actor.face > 0 ? -104 : 104, actor.face > 0 ? 36 : -36, at + span * 0.12, span * 0.65);
+      armTo(actor, "L", actor.face > 0 ? -88 : 88, actor.face > 0 ? 30 : -30, at + span * 0.12, span * 0.65);
+    },
     push(actor, step, at, span) {
       const target = step.x != null ? px(step.x) : (state.props[0] ? state.props[0].x : actor.x + actor.face * 180);
       const sign = target >= actor.x ? 1 : -1;
