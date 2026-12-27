@@ -38,8 +38,13 @@ async function main() {
         return {action: entry.action, targetId: entry.targetId, metrics, ...physics.evaluateInteraction(entry.action, metrics)};
       });
       const failed = interactions.find((entry) => !entry.ok);
-      return {ok: !failed, failureLayer: failed ? failed.failureLayer : "none",
-        failedInteraction: failed || null, interactions, sceneError: scene.sceneError || null, duration};
+      const sceneError = scene.sceneError || null;
+      return {
+        ok: !failed && !sceneError,
+        failureLayer: failed ? failed.failureLayer : (sceneError ? "renderer" : "none"),
+        failedInteraction: failed || null, interactions, sceneError, duration,
+        reason: sceneError || (failed ? failed.reason : ""),
+      };
     });
     result.pageErrors = errors;
     if (errors.length && result.ok) {

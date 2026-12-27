@@ -24,10 +24,11 @@
       x: origin.x + along * ux - bend * uy * height,
       y: origin.y + along * uy + bend * ux * height,
     };
+    const solvedTarget = {x: origin.x + dx, y: origin.y + dy};
     const shoulder = Math.atan2(-(elbow.x - origin.x), elbow.y - origin.y) * 180 / Math.PI;
-    const forearm = Math.atan2(-(target.x - elbow.x), target.y - elbow.y) * 180 / Math.PI;
+    const forearm = Math.atan2(-(solvedTarget.x - elbow.x), solvedTarget.y - elbow.y) * 180 / Math.PI;
     const elbowAngle = ((forearm - shoulder + 180) % 360 + 360) % 360 - 180;
-    return {elbow, shoulder, elbowAngle, requestedDistance, solvedDistance,
+    return {elbow, solvedTarget, shoulder, elbowAngle, requestedDistance, solvedDistance,
       reachError: Math.abs(requestedDistance - solvedDistance),
       reachable: requestedDistance <= maxReach && requestedDistance >= minReach};
   }

@@ -1337,8 +1337,8 @@
   function setArmAtStagePoint(actor, side, point) {
     const local = stagePointToActorLocal(actor, point);
     const pose = solveArmPose(side, local.x, local.y, actor.profileMode);
-    Object.assign(jointState(actor.joints[\`arm\${side}\`]), {rotation: pose.shoulder});
-    Object.assign(jointState(actor.joints[\`fore\${side}\`]), {rotation: pose.elbow});
+    Object.assign(jointState(actor.joints[`arm${side}`]), {rotation: pose.shoulder});
+    Object.assign(jointState(actor.joints[`fore${side}`]), {rotation: pose.elbow});
   }
 
   // Generic object interaction: derive contact from rendered geometry, then
@@ -1380,6 +1380,13 @@
     const startGsapY = Number(gsap.getProperty(targetProp.g, "y")) || 0;
     const phaseAt = at + approachDuration;
     const interactionDuration = Math.max(0.38, span * 0.62);
+    const telemetryEntry = [...state.interactions].reverse().find((entry) =>
+      entry.actorId === actor.id && entry.targetId === targetProp.id &&
+      entry.action === String(step.action || "").toLowerCase() && Math.abs(entry.at - at) < 0.01
+    );
+    if (telemetryEntry) {
+      telemetryEntry.duration = Math.max(telemetryEntry.duration, approachDuration + interactionDuration);
+    }
     const driver = {progress: 0};
     const feet = {
       R: contactRootX + PROFILE_STANCE_FEET.R.x * actor.scale * direction,
