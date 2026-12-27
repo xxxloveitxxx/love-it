@@ -114,13 +114,13 @@
     const armR = limb(8, -142, 78, 70, 10);
     const armL = limb(-8, -142, 78, 70, 10);
     const leg = (x, mirror) => {
-      const wrap = el("g", {transform: `translate(${x},0)`});
+      const wrap = el("g", {transform: `translate(${x},-8)`});
       const root = el("g", {class: "joint"});
       root.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 108, stroke: INK, "stroke-width": 10, "stroke-linecap": "round"}));
       const shinWrap = el("g", {transform: "translate(0,108)"});
       const joint = el("g", {class: "joint"});
-      joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 98, stroke: INK, "stroke-width": 8, "stroke-linecap": "round"}));
-      joint.appendChild(el("line", {x1: 0, y1: 98, x2: mirror * 23, y2: 98, stroke: INK, "stroke-width": 8, "stroke-linecap": "round"}));
+      joint.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: 106, stroke: INK, "stroke-width": 8, "stroke-linecap": "round"}));
+      joint.appendChild(el("line", {x1: 0, y1: 106, x2: mirror * 23, y2: 106, stroke: INK, "stroke-width": 8, "stroke-linecap": "round"}));
       shinWrap.appendChild(joint);
       root.appendChild(shinWrap);
       wrap.appendChild(root);

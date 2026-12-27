@@ -150,6 +150,8 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("limb(-8, -142, 78, 70, 10)", actor)
         self.assertIn("const legR = leg(6, 1)", actor)
         self.assertIn("const legL = leg(-6, -1)", actor)
+        self.assertIn('translate(${x},-8)', actor)
+        self.assertIn("y2: 106, stroke: INK, \"stroke-width\": 8", actor)
         self.assertNotIn("y1: -142, x2: 24", actor)
         self.assertNotIn("x2: 20, y2: 0", actor)
         self.assertIn("gsap.set(joints.armR, {rotation: -32})", actor)
