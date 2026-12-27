@@ -380,6 +380,25 @@ class SemanticPropTests(unittest.TestCase):
         self.assertIn("show", [step.get("action") for step in plan["steps"]])
 
 
+    def test_llm_authored_bubble_cannot_be_pushed_away_and_is_shown(self):
+        plan = two.coerce_plan({
+            "headline": "ISN'T JUST SOMEBODY",
+            "actors": [{"id": "you", "x": 0.35}],
+            "props": [{"id": "bubble", "type": "bubble", "x": 0.75, "text": "somebody on a video"}],
+            "steps": [
+                {"t": 0.3, "actor": "you", "action": "walk", "x": 0.5},
+                {"t": 1.2, "actor": "you", "action": "push_away", "target": "bubble"},
+                {"t": 2.0, "prop": "bubble", "action": "hide"},
+            ],
+        }, "isn't just somebody on a video", enforce_semantics=False)
+        self.assertFalse(any(step.get("action") == "push_away" for step in plan["steps"]))
+        self.assertTrue(any(step.get("prop") == "bubble" and step.get("action") == "show"
+                            for step in plan["steps"]))
+        self.assertTrue(any(step.get("actor") == "you" and step.get("action") == "raise_hand"
+                            for step in plan["steps"]))
+        self.assertTrue(two._has_story_action(plan))
+
+
 class HeadlineTests(unittest.TestCase):
     def test_headline_uses_only_spoken_words(self):
         text = "All of my friends are saying, well, why are you staying in?"
@@ -551,6 +570,13 @@ class TemplateContractTests(unittest.TestCase):
         body = self.html.split("const actionFns = {", 1)[1].split("const propFns = {", 1)[0]
         for verb in sorted(two.ACTOR_ACTIONS):
             self.assertRegex(body, rf"\n    {verb}\(", verb)
+
+    def test_template_animates_generic_prop_visibility(self):
+        body = self.html.split("const propFns = {", 1)[1].split("};", 1)[0]
+        self.assertRegex(body, r"\n    show\(")
+        self.assertRegex(body, r"\n    hide\(")
+        self.assertIn("tl.fromTo(prop.g, {opacity: 0}", body)
+        self.assertIn("tl.to(prop.g, {opacity: 0", body)
 
     def test_lifted_props_follow_the_solved_hand_position(self):
         self.assertIn("function armToHand(actor, side, localX, localY", self.html)
