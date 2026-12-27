@@ -288,11 +288,57 @@ def review_render(
 
 def repair_plan(report: dict, beat_text: str, previous: list[dict] | None,
                 current_plan: dict) -> dict | None:
-    """Accept only a changed, grounded plan in the renderer's known vocabulary."""
+    """Accept a changed plan, normalizing common actor/prop schema slips first."""
     raw = report.get("revised_plan")
     if not isinstance(raw, dict):
         return None
-    revised = choreography.coerce_plan(raw, beat_text, previous, enforce_semantics=False)
+
+    # Vision models occasionally describe a semantic prop (especially a crowd)
+    # in the actors array, then attach its prop verb to "actor". Convert only
+    # entries whose type is an explicit renderer prop, preserving their ID and
+    # position so steps can be repaired without inventing choreography.
+    normalized = dict(raw)
+    raw_actors = raw.get("actors") if isinstance(raw.get("actors"), list) else []
+    actors = []
+    migrated_props = []
+    migrated_ids: set[str] = set()
+    for index, actor in enumerate(raw_actors[:6]):
+        if not isinstance(actor, dict):
+            continue
+        actor_id = str(actor.get("id") or f"a{index}")[:12]
+        kind = str(actor.get("type") or "").strip().lower()
+        if kind in choreography.PROP_TYPES:
+            prop = {"id": actor_id, "type": kind}
+            if actor.get("x") is not None:
+                prop["x"] = actor["x"]
+            for field in ("y", "scale", "text"):
+                if actor.get(field) is not None:
+                    prop[field] = actor[field]
+            migrated_props.append(prop)
+            migrated_ids.add(actor_id)
+        else:
+            actors.append(actor)
+    normalized["actors"] = actors
+    existing_props = raw.get("props") if isinstance(raw.get("props"), list) else []
+    normalized["props"] = [*existing_props, *migrated_props]
+
+    raw_steps = raw.get("steps") if isinstance(raw.get("steps"), list) else []
+    steps = []
+    for raw_step in raw_steps:
+        if not isinstance(raw_step, dict):
+            continue
+        step = dict(raw_step)
+        actor_ref = str(step.get("actor") or "")
+        action = str(step.get("action") or "").lower()
+        if actor_ref in migrated_ids and action in choreography.PROP_ACTIONS:
+            step.pop("actor", None)
+            step["prop"] = actor_ref
+        steps.append(step)
+    normalized["steps"] = steps
+
+    revised = choreography.coerce_plan(
+        normalized, beat_text, previous, enforce_semantics=False
+    )
     if not revised or not choreography._has_story_action(revised):
         return None
     if revised == current_plan:
