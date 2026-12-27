@@ -693,14 +693,33 @@
       g.__propScale = propScale;
     } else if (type === "crowd") {
       g.setAttribute("transform", `translate(${x},${GROUND})`);
+      const figures = [];
       [-118, 0, 118].forEach((cx, i) => {
         const top = i === 1 ? -275 : -245;
-        circle(cx, top, 36, i === 1 ? "#d8d1c3" : "#8293a4", INK, 7);
-        g.appendChild(el("path", {d:`M ${cx-42} -8 L ${cx-36} ${top+48} Q ${cx} ${top+25} ${cx+36} ${top+48} L ${cx+46} -8 Z`, fill:"#33495f", stroke:INK, "stroke-width":7, "stroke-linejoin":"round"}));
-        line(cx-24, top+84, cx-76, top+130, 13, INK);
-        line(cx+24, top+84, cx+68, top+44, 13, INK);
-        circle(cx+68, top+44, 8, ACCENT, INK, 3);
+        const person = el("g", {transform: `translate(${cx},0)`});
+        person.appendChild(el("circle", {
+          cx: 0, cy: top, r: 36, fill: i === 1 ? "#d8d1c3" : "#8293a4",
+          stroke: INK, "stroke-width": 7,
+        }));
+        person.appendChild(el("path", {
+          d: `M -42 -8 L -36 ${top+48} Q 0 ${top+25} 36 ${top+48} L 46 -8 Z`,
+          fill: "#33495f", stroke: INK, "stroke-width": 7, "stroke-linejoin": "round",
+        }));
+        person.appendChild(el("line", {
+          x1: -24, y1: top+84, x2: -76, y2: top+130, stroke: INK,
+          "stroke-width": 13, "stroke-linecap": "round",
+        }));
+        person.appendChild(el("line", {
+          x1: 24, y1: top+84, x2: 68, y2: top+44, stroke: INK,
+          "stroke-width": 13, "stroke-linecap": "round",
+        }));
+        person.appendChild(el("circle", {
+          cx: 68, cy: top+44, r: 8, fill: ACCENT, stroke: INK, "stroke-width": 3,
+        }));
+        g.appendChild(person);
+        figures.push(person);
       });
+      g.__figures = figures;
     } else if (type === "volume") {
       g.setAttribute("transform", `translate(${x},${GROUND-70})`);
       rect(-168, -220, 140, 300, 24, "#33495f", ACCENT, 8);
@@ -751,6 +770,8 @@
       g.appendChild(balancePivot);
       g.__balance = balance;
       circle(0,-356,20,ACCENT,INK,6);
+      line(0,-356,-55,-356,13,ACCENT);
+      circle(-55,-356,15,ACCENT,INK,5);
       line(-168,-10,168,-10,14,INK);
     } else if (type === "stairs") {
       g.setAttribute("transform", `translate(${x},${GROUND})`);
@@ -769,6 +790,7 @@
     if (g.__waves) prop.waves = g.__waves;
     if (g.__lid) prop.lid = g.__lid;
     if (g.__balance) prop.balance = g.__balance;
+    if (g.__figures) prop.figures = g.__figures;
     if (g.__propY != null) prop.y = g.__propY;
     if (g.__propScale != null) prop.scale = g.__propScale;
     state.props.push(prop);
@@ -809,12 +831,16 @@
     L: {shoulder: 9, elbow: -12},
   };
   const CARRY_HAND = Object.freeze({
-    R: {x: 118, y: -182},
-    L: {x: -118, y: -182},
+    R: {x: 48, y: -20},
+    L: {x: -48, y: -20},
+  });
+  const CARRY_BAR_HAND = Object.freeze({
+    R: {x: 52, y: -20},
+    L: {x: -52, y: -20},
   });
   const LIFT_HAND = Object.freeze({
-    R: {x: 132, y: -270},
-    L: {x: -132, y: -270},
+    R: {x: 44, y: -280},
+    L: {x: -44, y: -280},
   });
 
   function armTo(actor, side, shoulder, elbow, at, span, ease = "power2.out") {
@@ -1589,7 +1615,8 @@
         const facing = actorFacing(actor);
         const sway = jointState(actor.joints.sway);
         const rootY = Number(actor.plannedRootY ?? actor.y ?? GROUND);
-        const localX = (targetProp.x - actor.x - Number(sway.x || 0) * actor.scale) /
+        const scaleHandleX = targetProp.x - 55;
+        const localX = (scaleHandleX - actor.x - Number(sway.x || 0) * actor.scale) /
           (actor.scale * facing);
         const localY = (GROUND - 356 - rootY) / actor.scale -
           Number(sway.y || 0) + 206;
@@ -1664,7 +1691,7 @@
     lift(actor, step, at, span) {
       const targetProp = state.props.find((p) => p.id === step.target);
       if (!targetProp) return;
-      const handY = -270;
+      const handY = -280;
       if (targetProp.type === "barbell") {
         actor.carryingPropId = targetProp.id;
         actor.carryingSide = null;
@@ -1672,8 +1699,8 @@
         actor.carryingFromTime = actor.carryingFromTime ?? (at + span * 0.18);
         actor.carryingHandX = 0;
         actor.carryingHandY = handY;
-        armToHand(actor, "R", 72, handY, at, span * 0.78, "back.out(1.15)");
-        armToHand(actor, "L", -72, handY, at, span * 0.78, "back.out(1.15)");
+        armToHand(actor, "R", 62, handY, at, span * 0.78, "back.out(1.15)");
+        armToHand(actor, "L", -62, handY, at, span * 0.78, "back.out(1.15)");
         propToHand(actor, targetProp, 0, handY, at + span * 0.18, span * 0.68);
       } else {
         const side = actor.carryingPropId === targetProp.id && actor.carryingSide
@@ -1703,9 +1730,9 @@
         if (targetProp.type === "barbell") {
           actor.carryingSide = null;
           actor.carryingBothHands = true;
-          actor.carryingRightHandX = 72;
-          actor.carryingLeftHandX = -72;
-          actor.carryingHandY = Number(actor.carryingHandY ?? LIFT_HAND.R.y);
+          actor.carryingRightHandX = CARRY_BAR_HAND.R.x;
+          actor.carryingLeftHandX = CARRY_BAR_HAND.L.x;
+          actor.carryingHandY = CARRY_BAR_HAND.R.y;
           maintainCarryArm(actor, at + span * 0.08, span * 0.80);
         } else {
           const side = actor.carryingSide || (actor.face >= 0 ? "R" : "L");
@@ -1813,6 +1840,10 @@
     kneel(actor, step, at, span) {
       actor.dynamicMotion = true;
       actor.profileMode = true;
+      const burden = state.props.find((prop) => prop.type === "boulder");
+      const facing = actorFacing(actor);
+      const supportSide = facing > 0 ? "R" : "L";
+      const otherSide = supportSide === "R" ? "L" : "R";
       const driver = {progress: 0};
       const baseFeet = PROFILE_STANCE_FEET;
       const updateKneel = () => {
@@ -1832,19 +1863,43 @@
             kneeDirectionBySide: {R: actor.face, L: actor.face},
             kneeBias: 54,
           });
-        jointSet(actor.joints.torso, actor.face * 11 * progress);
-        jointSet(actor.joints.head, 8 * progress);
+        jointSet(actor.joints.torso, facing * 14 * progress);
+        jointSet(actor.joints.head, -facing * 9 * progress);
+        if (burden) {
+          const sway = jointState(actor.joints.sway);
+          const handStageY = Number(burden.y ?? 870) - 48;
+          const handStageX = Number(burden.x) - facing * 48;
+          const localX = (handStageX - Number(gsap.getProperty(actor.g, "x")) -
+            Number(sway.x || 0) * actor.scale) / (actor.scale * facing);
+          const localY = (handStageY - rootY) / actor.scale -
+            Number(sway.y || 0) + 206;
+          const supportPose = solveArmPose(supportSide, localX, localY, true);
+          jointSet(actor.joints[`arm${supportSide}`], supportPose.shoulder);
+          jointSet(actor.joints[`fore${supportSide}`], supportPose.elbow);
+          const bracePose = solveArmPose(otherSide, -46, -126, true);
+          jointSet(actor.joints[`arm${otherSide}`], bracePose.shoulder);
+          jointSet(actor.joints[`fore${otherSide}`], bracePose.elbow);
+        } else {
+          const right = solveArmPose("R", 34, -130, true);
+          const left = solveArmPose("L", -34, -130, true);
+          jointSet(actor.joints.armR, right.shoulder);
+          jointSet(actor.joints.foreR, right.elbow);
+          jointSet(actor.joints.armL, left.shoulder);
+          jointSet(actor.joints.foreL, left.elbow);
+        }
       };
       tl.to(driver, {
-        progress: 1, duration: span * 0.58, ease: "power2.inOut",
+        progress: 1, duration: span * 0.38, ease: "power2.inOut",
         onUpdate: updateKneel,
       }, at);
       tl.to(driver, {
-        progress: 0, duration: span * 0.34, ease: "sine.out",
+        progress: 1, duration: span * 0.42, ease: "none",
         onUpdate: updateKneel,
-      }, at + span * 0.62);
-      armTo(actor, "R", -34, 24, at, span * 0.62, "power2.inOut");
-      armTo(actor, "L", 34, -24, at, span * 0.62, "power2.inOut");
+      }, at + span * 0.38);
+      tl.to(driver, {
+        progress: 0.28, duration: span * 0.20, ease: "sine.out",
+        onUpdate: updateKneel,
+      }, at + span * 0.80);
     },
     point(actor, step, at, span) {
       let target = step.x != null ? px(step.x) :
@@ -1891,11 +1946,11 @@
           : targetProp.type === "crowd" ? 160
           : targetProp.type === "door" ? 172 : 64;
         const contactStageX = propStartX - sign * contactInset;
-        const desiredArmReach = 136;
-        const approachRootX = clamp(
-          contactStageX - sign * desiredArmReach * actor.scale,
-          112, W - 112,
-        );
+        const desiredArmReach = Math.min(136 * actor.scale, (88 + 76 - 10) * actor.scale);
+        const gapToContact = sign * (contactStageX - startX);
+        const approachRootX = gapToContact > desiredArmReach
+          ? clamp(contactStageX - sign * desiredArmReach, 112, W - 112)
+          : startX;
         const distanceToContact = Math.abs(approachRootX - startX);
         const approachDuration = distanceToContact > 12
           ? Math.min(span * 0.66, Math.max(0.70, distanceToContact / 250)) : 0;
@@ -1911,7 +1966,7 @@
           Number(sway.x || 0) * actor.scale) / (actor.scale * sign);
 
         let travel = targetProp.type === "boulder" ? 150
-          : targetProp.type === "crowd" ? 82 : 58;
+          : targetProp.type === "crowd" ? 145 : 58;
         if (targetProp.type === "boulder") {
           const goal = state.props.find((p) => p.type === "goal");
           if (goal) travel = clamp(Math.abs(goal.x - propStartX) * 0.48, 120, 178);
@@ -1922,7 +1977,8 @@
           ? W - halfWidth - 24 - propStartX
           : propStartX - halfWidth - 24;
         travel = Math.min(travel, Math.max(0, available));
-        const actorTravel = Math.min(86, travel * 0.55);
+        const actorTravel = targetProp.type === "crowd"
+          ? Math.min(34, travel * 0.28) : Math.min(86, travel * 0.55);
         const propEndX = propStartX + sign * travel;
         const rootEndX = contactRootX + sign * actorTravel;
         const endLocalX = (propEndX - sign * contactInset - rootEndX) /
@@ -1945,6 +2001,23 @@
         tl.to(targetProp.g, {
           x: propEndX, duration: pushDuration, ease: "power2.inOut",
         }, pushAt + span * 0.04);
+        if (targetProp.type === "crowd" && targetProp.figures?.length) {
+          targetProp.figures.forEach((figure, i) => {
+            const recoilAt = pushAt + pushDuration * (0.36 + i * 0.08);
+            tl.to(figure, {
+              x: sign * (18 + i * 5),
+              rotation: sign * (i === 1 ? -13 : 10),
+              duration: pushDuration * 0.32,
+              transformOrigin: "50% 100%",
+              ease: "power2.out",
+            }, recoilAt);
+            tl.to(figure, {
+              x: sign * (9 + i * 3), rotation: sign * (i === 1 ? -6 : 5),
+              duration: pushDuration * 0.24,
+              transformOrigin: "50% 100%", ease: "elastic.out(1,0.55)",
+            }, recoilAt + pushDuration * 0.30);
+          });
+        }
         targetProp.x = propEndX;
         tl.to(actor.g, {
           x: rootEndX, y: GROUND - 10, duration: pushDuration, ease: "power2.inOut",
@@ -2139,6 +2212,14 @@
         tl.to(prop.balance, {rotation: -8, transformOrigin: "50% 0%", duration: span * 0.28, ease: "sine.inOut"}, at);
         tl.to(prop.balance, {rotation: 7, transformOrigin: "50% 0%", duration: span * 0.28, ease: "sine.inOut"}, at + span * 0.28);
         tl.to(prop.balance, {rotation: 0, transformOrigin: "50% 0%", duration: span * 0.24, ease: "sine.out"}, at + span * 0.62);
+      } else if (prop.type === "crowd" && prop.figures?.length) {
+        prop.figures.forEach((figure, i) => {
+          const stagger = i * 0.07;
+          tl.to(figure, {rotation: i === 1 ? -8 : 7, x: i === 1 ? -8 : 8,
+            duration: span * 0.20, transformOrigin: "50% 100%", ease: "power2.out"}, at + stagger);
+          tl.to(figure, {rotation: 0, x: 0, duration: span * 0.24,
+            transformOrigin: "50% 100%", ease: "elastic.out(1,0.55)"}, at + stagger + span * 0.22);
+        });
       } else if (prop.type === "boulder" && prop.y < GROUND - 120) {
         tl.to(prop.g, {y: "-=12", duration: span * 0.24, yoyo: true, repeat: 2, ease: "sine.inOut"}, at);
       } else {
@@ -2146,7 +2227,17 @@
       }
     },
     show(prop, step, at, span) {
-      if (prop.type === "crowd") {
+      if (prop.type === "crowd" && prop.figures?.length) {
+        tl.to(prop.g, {opacity: 1, duration: 0.12}, at);
+        prop.figures.forEach((figure, i) => {
+          tl.fromTo(figure,
+            {opacity: 0, y: 30, scale: 0.48, rotation: i % 2 ? -8 : 8},
+            {opacity: 1, y: 0, scale: 1, rotation: 0,
+              duration: span * 0.66, transformOrigin: "50% 100%",
+              ease: "back.out(1.25)"},
+            at + i * 0.13);
+        });
+      } else if (prop.type === "crowd") {
         tl.fromTo(prop.g, {opacity: 0, scale: 0.72}, {
           opacity: 1, scale: 1, duration: span * 0.9,
           transformOrigin: "50% 100%", ease: "back.out(1.15)",
