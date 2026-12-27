@@ -516,7 +516,8 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
         guitarY + 0.78 + chord * 0.10];
       pose.leftHand = [fretWorldX - rootX, fretWorldY];
 
-      // Strumming arm makes a broad down/up stroke across the strings.
+      // Keep the fretting wrist inside the neck reach; the strumming hand
+      // must cross the sound-hole band by a clearly visible amount each beat.
       const strumWorldX = guitarX + 0.02 + Math.abs(beat) * 0.12;
       const strumWorldY = guitarY + 0.02 + beat * 0.22;
       pose.rightElbow = [guitarX - 0.13 - rootX + Math.abs(beat) * 0.05,
