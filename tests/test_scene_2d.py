@@ -1443,11 +1443,15 @@ const {chromium} = require(process.argv[1]);
                                "the crouch must lower the actor root")
             self.assertGreater(crouched["burdenY"], before["burdenY"] + 70,
                                f"the overhead burden must descend with the character: {result}")
+            shoulderOffset = before["burdenY"] - before["actorY"]
             self.assertAlmostEqual(crouched["burdenY"] - crouched["actorY"],
-                                   before["burdenY"] - before["actorY"], delta=3.0,
+                                   shoulderOffset, delta=3.0,
                                    msg="the burden must remain seated relative to the actor's shoulders")
+            self.assertAlmostEqual(result["settling"]["burdenY"] - result["settling"]["actorY"],
+                                   shoulderOffset, delta=3.0,
+                                   msg="the burden must remain attached as the actor begins to rise")
             self.assertAlmostEqual(result["recovered"]["burdenY"] - result["recovered"]["actorY"],
-                                   before["burdenY"] - before["actorY"], delta=3.0,
+                                   shoulderOffset, delta=3.0,
                                    msg="the burden must remain attached as the actor rises again")
 
     def test_pickup_and_lift_keep_dumbbell_on_the_solved_hand(self):
