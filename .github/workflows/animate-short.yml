@@ -34,28 +34,6 @@ on:
 permissions:
   contents: read
 
-env:
-  EXPLAIN_LLM_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
-  EXPLAIN_LLM_MODEL: gemini-3.5-flash-lite
-  EXPLAIN_LLM_TIMEOUT: "120"
-  EXPLAIN_LLM: "1"
-  GEN_SCENES_LLM: "1"
-  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-  EXPLAIN_LLM_KEY: ${{ secrets.GEMINI_API_KEY }}
-  VISUAL_QA_MAX_REPAIRS: "2"
-  GEN_SCENES_FALLBACK_MODEL: gemini-3.1-flash-lite
-  GEN_SCENES_MODEL_RETRIES: "2"
-  GEN_SCENES_FALLBACK_RETRIES: "1"
-  GEMINI_REQUEST_TIMEOUT: "120"
-  VISUAL_QA_API_RETRIES: "2"
-  VISUAL_QA_TIMEOUT: "120"
-  VISUAL_QA_MODEL: gemini-3.5-flash-lite
-  VISUAL_QA_FALLBACK_MODEL: gemini-3.1-flash-lite
-  PICK_LLM: "1"
-  PICK_LLM_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
-  PICK_LLM_MODEL: gemini-3.5-flash-lite
-  PICK_LLM_KEY: ${{ secrets.GEMINI_API_KEY }}
-
 jobs:
   animate:
     runs-on: ubuntu-latest
@@ -125,6 +103,10 @@ jobs:
       - name: Pick the short
         env:
           TARGET: ${{ inputs.seconds }}
+          PICK_LLM: "1"
+          PICK_LLM_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
+          PICK_LLM_MODEL: gemini-3.5-flash-lite
+          PICK_LLM_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           set -euo pipefail
           python scripts/pick_moment.py words.json "${TARGET:-18}" pick.json
@@ -138,6 +120,22 @@ jobs:
       - name: Generate the animation from scratch
         env:
           BEAT: ${{ inputs.beat_seconds || '4.5' }}
+          EXPLAIN_LLM_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
+          EXPLAIN_LLM_MODEL: gemini-3.5-flash-lite
+          EXPLAIN_LLM_TIMEOUT: "120"
+          EXPLAIN_LLM: "1"
+          GEN_SCENES_LLM: "1"
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          EXPLAIN_LLM_KEY: ${{ secrets.GEMINI_API_KEY }}
+          VISUAL_QA_MAX_REPAIRS: "2"
+          GEN_SCENES_FALLBACK_MODEL: gemini-3.1-flash-lite
+          GEN_SCENES_MODEL_RETRIES: "2"
+          GEN_SCENES_FALLBACK_RETRIES: "1"
+          GEMINI_REQUEST_TIMEOUT: "120"
+          VISUAL_QA_API_RETRIES: "2"
+          VISUAL_QA_TIMEOUT: "120"
+          VISUAL_QA_MODEL: gemini-3.5-flash-lite
+          VISUAL_QA_FALLBACK_MODEL: gemini-3.1-flash-lite
         run: |
           set -euo pipefail
           test -n "$GEMINI_API_KEY" || { echo "::error::GEMINI_API_KEY is missing; scene generation and visual self-repair require Gemini."; exit 1; }
