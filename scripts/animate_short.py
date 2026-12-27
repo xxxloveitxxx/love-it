@@ -172,7 +172,7 @@ def run(args: argparse.Namespace) -> int:
         audio = trim_audio(Path(args.audio).resolve(), start, duration, work)
     out = Path(args.out).resolve()
     episode.finalize(silent, out, work, captions, audio, duration)
-    print(f"wrote {out} ({duration:.1f}s, planner={planner}, captions=True, audio={bool(audio)})")
+    print(f"wrote {out} ({duration:.1f}s, planner={planner}, captions={bool(captions)}, audio={bool(audio)})")
     return 0
 
 
