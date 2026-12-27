@@ -375,8 +375,7 @@ class FallbackTests(unittest.TestCase):
         self.assertLessEqual(len(walks), 1)
         self.assertTrue(any(step.get("action") == "push" for step in plan["steps"]))
         self.assertTrue(any(step.get("action") == "point" for step in plan["steps"]))
-        self.assertFalse(any(step.get("action") == "climb" for step in plan["steps"]))
-        self.assertFalse(any(step.get("action") in {"lift", "carry", "drop", "pick_up"}
+        self.assertFalse(any(step.get("action") in {"reach", "climb", "lift", "carry", "drop", "pick_up"}
                              for step in plan["steps"]))
 
     def test_tradeoff_scene_has_one_approach_and_separate_scales_and_goal(self):

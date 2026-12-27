@@ -512,7 +512,7 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
             explicit_climb = bool(re.search(r"\b(climb(?:ing|ed)?|stairs?)\b", lower))
             steps = [s for s in steps if not (
                 s.get("actor") and (
-                    s.get("action") in {"walk", "pick_up", "lift", "carry", "drop", "give", "receive"}
+                    s.get("action") in {"walk", "reach", "pick_up", "lift", "carry", "drop", "give", "receive"}
                     or (s.get("action") == "climb" and not explicit_climb)
                 )
             )]
