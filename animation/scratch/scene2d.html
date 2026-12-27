@@ -1057,8 +1057,8 @@
 
   function propToHand(actor, prop, localX, localY, at, span, ease = "power2.out", planned = {}) {
     const sway = jointState(actor.joints.sway);
-    const rawRootX = planned.rootX ?? gsap.getProperty(actor.g, "x");
-    const rawRootY = planned.rootY ?? gsap.getProperty(actor.g, "y");
+    const rawRootX = planned.rootX ?? actor.x ?? gsap.getProperty(actor.g, "x");
+    const rawRootY = planned.rootY ?? actor.plannedRootY ?? actor.y ?? gsap.getProperty(actor.g, "y");
     const rootX = Number.isFinite(Number(rawRootX)) ? Number(rawRootX) : actor.x;
     const rootY = Number.isFinite(Number(rawRootY)) ? Number(rawRootY) : actor.y;
     const pelvisX = Number.isFinite(Number(planned.pelvisX)) ? Number(planned.pelvisX) : Number(sway.x || 0);
@@ -1464,8 +1464,13 @@
         return;
       }
       const sway = jointState(actor.joints.sway);
-      const rootX = Number(gsap.getProperty(actor.g, "x"));
-      const rootY = Number(gsap.getProperty(actor.g, "y"));
+      // Use the root position after earlier scheduled walks/entrances.
+      // The GSAP timeline has not played yet, so getProperty still returns
+      // the original screen position while the storyboard is being built.
+      const rawRootX = actor.x ?? gsap.getProperty(actor.g, "x");
+      const rawRootY = actor.plannedRootY ?? actor.y ?? gsap.getProperty(actor.g, "y");
+      const rootX = Number(rawRootX);
+      const rootY = Number(rawRootY);
       const side = targetProp.x >= rootX ? "R" : "L";
       const holdX = side === "R" ? 48 : -48;
       const holdY = -150;
