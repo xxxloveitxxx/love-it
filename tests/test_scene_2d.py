@@ -175,10 +175,12 @@ class SemanticPropTests(unittest.TestCase):
         actions = [step.get("action") for step in plan["steps"]]
         self.assertIn("open", actions)
         self.assertIn("exit", actions)
+        self.assertIn("enter", actions)
         self.assertIn("pick_up", actions)
         self.assertIn("lift", actions)
         self.assertLess(actions.index("open"), actions.index("exit"))
-        self.assertLess(actions.index("exit"), actions.index("pick_up"))
+        self.assertLess(actions.index("exit"), actions.index("enter"))
+        self.assertLess(actions.index("enter"), actions.index("pick_up"))
         step_by_action = {
             (step.get("action"), step.get("target")): step
             for step in plan["steps"]
@@ -388,6 +390,9 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("armToHand(actor, side, localX, localY", self.html)
         self.assertIn("propToHand(actor, targetProp, handX, handY", self.html)
         self.assertIn("const centerOffsetY = (type === \"dumbbell\" || type === \"barbell\")", self.html)
+        enter_body = self.html.split("    enter(actor, step, at, span) {", 1)[1].split("    look(actor", 1)[0]
+        self.assertIn("tl.set(actor.g", enter_body)
+        self.assertNotIn("gsap.set(actor.g", enter_body)
 
     def test_semantic_props_have_dedicated_renderers_and_interactions(self):
         for prop in ("dumbbell", "barbell", "goal", "boulder", "crowd", "volume",
