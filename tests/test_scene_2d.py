@@ -1325,6 +1325,7 @@ const {chromium} = require(process.argv[1]);
         shoulderL: toStage(resolved.bones["upperArm.L"].start),
         handR: toStage(resolved.bones["hand.R"].end),
         handL: toStage(resolved.bones["hand.L"].end),
+        leftCrowdArm: Number(crowd.figures[0].__arms.left.line.getAttribute("x2")),
         ankleR: toStage(resolved.bones["shin.R"].end),
         ankleL: toStage(resolved.bones["shin.L"].end),
       };
@@ -1349,7 +1350,11 @@ const {chromium} = require(process.argv[1]);
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             result = json.loads(run.stdout)
             self.assertIsNone(result["sceneError"], result["sceneError"])
-            self.assertLess(result["pressed"]["crowdX"], result["before"]["crowdX"] - 100)
+            self.assertLess(result["pressed"]["crowdX"], result["before"]["crowdX"] - 140)
+            self.assertLess(result["pressed"]["leftCrowdArm"], result["before"]["leftCrowdArm"] - 30,
+                            "the nearest crowd member must reach toward the character")
+            self.assertGreater(result["crouched"]["rootY"], result["held"]["rootY"] + 16,
+                               "the recoil pulse must compress the body before it settles")
             self.assertGreater(result["crouched"]["rootY"], 1300)
             self.assertLess(result["held"]["torsoRotation"], -12.0)
             for side in ("R", "L"):

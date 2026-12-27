@@ -705,17 +705,28 @@
           d: `M -42 -8 L -36 ${top+48} Q 0 ${top+25} 36 ${top+48} L 46 -8 Z`,
           fill: "#33495f", stroke: INK, "stroke-width": 7, "stroke-linejoin": "round",
         }));
-        person.appendChild(el("line", {
+        const leftArm = el("line", {
           x1: -24, y1: top+84, x2: -76, y2: top+130, stroke: INK,
           "stroke-width": 13, "stroke-linecap": "round",
-        }));
-        person.appendChild(el("line", {
+        });
+        const rightArm = el("line", {
           x1: 24, y1: top+84, x2: 68, y2: top+44, stroke: INK,
           "stroke-width": 13, "stroke-linecap": "round",
-        }));
-        person.appendChild(el("circle", {
+        });
+        const leftHand = el("circle", {
+          cx: -76, cy: top+130, r: 8, fill: ACCENT, stroke: INK, "stroke-width": 3,
+        });
+        const rightHand = el("circle", {
           cx: 68, cy: top+44, r: 8, fill: ACCENT, stroke: INK, "stroke-width": 3,
-        }));
+        });
+        person.appendChild(leftArm);
+        person.appendChild(rightArm);
+        person.appendChild(leftHand);
+        person.appendChild(rightHand);
+        person.__arms = {
+          left: {line: leftArm, hand: leftHand, rest: {x: -76, y: top+130}},
+          right: {line: rightArm, hand: rightHand, rest: {x: 68, y: top+44}},
+        };
         g.appendChild(person);
         figures.push(person);
       });
@@ -1846,10 +1857,12 @@
       const supportSide = facing > 0 ? "R" : "L";
       const otherSide = supportSide === "R" ? "L" : "R";
       const driver = {progress: 0};
+      const recoil = {progress: 0};
       const baseFeet = PROFILE_STANCE_FEET;
       const updateKneel = () => {
         const progress = clamp(driver.progress, 0, 1);
-        const depth = 92 * progress;
+        const recoilAmount = step.leanAway ? clamp(recoil.progress, 0, 1) : 0;
+        const depth = 92 * progress + 12 * recoilAmount;
         const rootY = GROUND + depth;
         gsap.set(actor.g, {y: rootY});
         actor.y = rootY;
@@ -1858,15 +1871,15 @@
           R: {x: baseFeet.R.x, y: baseFeet.R.y + footOffset},
           L: {x: baseFeet.L.x, y: baseFeet.L.y + footOffset},
         };
-        applyLegPoseFrame(actor, targets, actor.face * 4 * progress, 0,
-          5 * progress, {
+        applyLegPoseFrame(actor, targets, actor.face * (4 * progress + 1.4 * recoilAmount),
+          0, 5 * progress + 2 * recoilAmount, {
             mode: "twoBone", profileMode: true,
             kneeDirectionBySide: {R: actor.face, L: actor.face},
             kneeBias: 54,
           });
         const leanDirection = step.leanAway ? -facing : facing;
-        const torsoLean = step.leanAway ? 22 : 14;
-        const headCounterLean = step.leanAway ? 12 : 9;
+        const torsoLean = (step.leanAway ? 22 : 14) + 7 * recoilAmount;
+        const headCounterLean = (step.leanAway ? 12 : 9) + 4 * recoilAmount;
         jointSet(actor.joints.torso, leanDirection * torsoLean * progress);
         jointSet(actor.joints.head, -leanDirection * headCounterLean * progress);
         if (burden) {
@@ -1884,10 +1897,10 @@
           jointSet(actor.joints[`arm${otherSide}`], bracePose.shoulder);
           jointSet(actor.joints[`fore${otherSide}`], bracePose.elbow);
         } else {
-          // A social-pressure recoil protects the face and upper chest. The
-          // ordinary burden-free kneel keeps its lower, balanced hand position.
-          const guardX = step.leanAway ? 58 : 34;
-          const guardY = step.leanAway ? -238 : -130;
+          // Social-pressure recoil protects the head and upper chest, then
+          // tightens briefly as the crowd reaches in before settling.
+          const guardX = (step.leanAway ? 58 : 34) + 8 * recoilAmount;
+          const guardY = (step.leanAway ? -238 : -130) - 12 * recoilAmount;
           const right = solveArmPose("R", guardX, guardY, true);
           const left = solveArmPose("L", -guardX, guardY, true);
           jointSet(actor.joints.armR, right.shoulder);
@@ -1904,6 +1917,12 @@
         progress: 1, duration: span * 0.42, ease: "none",
         onUpdate: updateKneel,
       }, at + span * 0.38);
+      if (step.leanAway) {
+        tl.to(recoil, {
+          progress: 1, duration: span * 0.12, yoyo: true, repeat: 1,
+          ease: "sine.inOut", onUpdate: updateKneel,
+        }, at + span * 0.44);
+      }
       tl.to(driver, {
         progress: step.holdLow ? 0.78 : 0.28,
         duration: span * 0.20, ease: "sine.out",
@@ -2229,16 +2248,38 @@
       if (!actor) return;
       const direction = actor.x < prop.x ? -1 : 1;
       const gap = Math.abs(prop.x - actor.x);
-      const travel = clamp(gap - 270, 0, 220);
+      const travel = clamp(gap - 235, 0, 220);
       const endX = clamp(prop.x + direction * travel, 210, W - 210);
       tl.to(prop.g, {x: endX, duration: span * 0.82, ease: "power2.in"}, at);
       prop.x = endX;
       prop.figures.forEach((figure, i) => {
         const stagger = i * 0.08;
+        const nearArm = figure.__arms?.[direction < 0 ? "left" : "right"];
+        const reachX = direction * (116 + i * 8);
+        const reachY = nearArm?.rest?.y != null
+          ? nearArm.rest.y - 34 : -150;
         tl.to(figure, {
           rotation: direction * 11, x: direction * (8 + i * 3),
           duration: span * 0.38, transformOrigin: "50% 100%", ease: "power2.in",
         }, at + stagger);
+        if (nearArm) {
+          tl.to(nearArm.line, {
+            attr: {x2: reachX, y2: reachY},
+            duration: span * 0.38, ease: "power2.in",
+          }, at + stagger);
+          tl.to(nearArm.hand, {
+            attr: {cx: reachX, cy: reachY},
+            duration: span * 0.38, ease: "power2.in",
+          }, at + stagger);
+          tl.to(nearArm.line, {
+            attr: {x2: nearArm.rest.x, y2: nearArm.rest.y},
+            duration: span * 0.30, ease: "sine.out",
+          }, at + span * 0.60 + stagger);
+          tl.to(nearArm.hand, {
+            attr: {cx: nearArm.rest.x, cy: nearArm.rest.y},
+            duration: span * 0.30, ease: "sine.out",
+          }, at + span * 0.60 + stagger);
+        }
         tl.to(figure, {
           rotation: direction * 7, x: direction * (5 + i * 2),
           duration: span * 0.28, transformOrigin: "50% 100%", ease: "power2.out",
