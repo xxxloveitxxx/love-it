@@ -1442,7 +1442,7 @@ const {chromium} = require(process.argv[1]);
             self.assertGreater(crouched["actorY"], before["actorY"] + 70,
                                "the crouch must lower the actor root")
             self.assertGreater(crouched["burdenY"], before["burdenY"] + 70,
-                               "the overhead burden must descend with the character")
+                               f"the overhead burden must descend with the character: {result}")
             self.assertAlmostEqual(crouched["burdenY"] - crouched["actorY"],
                                    before["burdenY"] - before["actorY"], delta=3.0,
                                    msg="the burden must remain seated relative to the actor's shoulders")
