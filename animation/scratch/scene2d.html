@@ -1865,8 +1865,10 @@
             kneeBias: 54,
           });
         const leanDirection = step.leanAway ? -facing : facing;
-        jointSet(actor.joints.torso, leanDirection * 14 * progress);
-        jointSet(actor.joints.head, -leanDirection * 9 * progress);
+        const torsoLean = step.leanAway ? 22 : 14;
+        const headCounterLean = step.leanAway ? 12 : 9;
+        jointSet(actor.joints.torso, leanDirection * torsoLean * progress);
+        jointSet(actor.joints.head, -leanDirection * headCounterLean * progress);
         if (burden) {
           const sway = jointState(actor.joints.sway);
           const handStageY = Number(burden.y ?? 870) - 48;
@@ -1882,8 +1884,12 @@
           jointSet(actor.joints[`arm${otherSide}`], bracePose.shoulder);
           jointSet(actor.joints[`fore${otherSide}`], bracePose.elbow);
         } else {
-          const right = solveArmPose("R", 34, -130, true);
-          const left = solveArmPose("L", -34, -130, true);
+          // A social-pressure recoil protects the face and upper chest. The
+          // ordinary burden-free kneel keeps its lower, balanced hand position.
+          const guardX = step.leanAway ? 58 : 34;
+          const guardY = step.leanAway ? -238 : -130;
+          const right = solveArmPose("R", guardX, guardY, true);
+          const left = solveArmPose("L", -guardX, guardY, true);
           jointSet(actor.joints.armR, right.shoulder);
           jointSet(actor.joints.foreR, right.elbow);
           jointSet(actor.joints.armL, left.shoulder);
