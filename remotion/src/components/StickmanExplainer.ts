@@ -642,7 +642,7 @@ function makeComplexityScene(width: number, height: number, duration: number): S
   const rig = makeRig(scene);
   const size = 0.62;
   const start = [[-0.28, 0.31], [0.34, 0.31], [-0.28, 0.93], [0.34, 0.93]];
-  const end = [[-1.00, 0.31], [-0.30, 0.76], [0.30, 1.21], [0.80, 1.66]];
+  const end = [[-1.00, 0.31], [-0.45, 0.76], [0.00, 1.21], [0.45, 1.66]];
   const blocks = start.map((p, index) =>
     makeCube(scene, size, p[0], p[1], index % 2 ? "#9aa5ad" : "#7f8e99"),
   );
@@ -650,10 +650,10 @@ function makeComplexityScene(width: number, height: number, duration: number): S
   const climbPath = [
     {x: -1.55, y: 0.00},
     {x: -1.00, y: 0.50},
-    {x: -0.30, y: 0.95},
-    {x: 0.30, y: 1.40},
-    {x: 0.80, y: 1.85},
-    {x: 0.95, y: 1.85},
+    {x: -0.45, y: 0.95},
+    {x: 0.00, y: 1.40},
+    {x: 0.30, y: 1.85},
+    {x: 0.40, y: 1.85},
   ];
 
   return {
@@ -731,8 +731,8 @@ function makeComplexityScene(width: number, height: number, duration: number): S
       }
       if (climb > 0.92) {
         const success = smooth((climb - 0.92) / 0.08);
-        pose.rightElbow = [0.24, 2.00];
-        pose.rightHand = [lerp(0.36, 0.56, success), lerp(2.18, 2.64, success)];
+        pose.rightElbow = [0.10, 1.96];
+        pose.rightHand = [lerp(0.24, 0.34, success), lerp(2.10, 2.42, success)];
         pose.leftElbow = [-0.30, 1.78];
         pose.leftHand = [-0.34, 1.44];
       }
