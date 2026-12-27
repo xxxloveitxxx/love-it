@@ -184,7 +184,7 @@ def repair_plan(report: dict, beat_text: str, previous: list[dict] | None,
     raw = report.get("revised_plan")
     if not isinstance(raw, dict):
         return None
-    revised = choreography.coerce_plan(raw, beat_text, previous)
+    revised = choreography.coerce_plan(raw, beat_text, previous, enforce_semantics=False)
     if not revised or not choreography._has_story_action(revised):
         return None
     if revised == current_plan:

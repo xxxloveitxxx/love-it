@@ -473,6 +473,25 @@ class VisualQATests(unittest.TestCase):
         with self.assertRaises(ValueError):
             visual_qa.parse_review('{"verdict":"maybe","score":99,"issues":[]}')
 
+    def test_visual_repair_bypasses_topic_specific_rewrites_but_keeps_schema(self):
+        raw = {
+            "headline": "A MODEL LEARNS MUSIC",
+            "actors": [{"id": "you", "x": 0.3}],
+            "props": [{"id": "stairs", "type": "stairs", "x": 0.7}],
+            "steps": [
+                {"t": 0.2, "actor": "you", "action": "walk", "x": 0.5},
+                {"t": 1.4, "actor": "you", "action": "climb", "target": "stairs"},
+            ],
+            "labels": [],
+        }
+        strict = gen_scene_2d.coerce_plan(raw, "the model learns to compose music")
+        repaired = gen_scene_2d.coerce_plan(
+            raw, "the model learns to compose music", enforce_semantics=False
+        )
+        self.assertEqual(strict["props"][0]["type"], "bubble")
+        self.assertEqual(repaired["props"][0]["type"], "stairs")
+        self.assertTrue(gen_scene_2d._has_story_action(repaired))
+
     def test_visual_repair_is_coerced_to_known_actions(self):
         current = gen_scene_2d.fallback_plan("he tries to lift a dumbbell")
         report = {

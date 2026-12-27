@@ -576,7 +576,8 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
     steps.sort(key=lambda item: float(item.get("t", 0)))
     return actors, selected, steps
 
-def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = None) -> dict | None:
+def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = None,
+                enforce_semantics: bool = True) -> dict | None:
     """Keep only the vocabulary the renderer knows; drop everything else."""
     if not isinstance(raw, dict):
         return None
@@ -641,128 +642,130 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
         return None
     steps.sort(key=lambda item: item["t"])
 
-    # Repair semantically wrong prop choices from the model. In particular,
-    # "friends are saying" is dialogue, not a phone scene; "getting out" is
-    # a doorway scene. Keep only the one strongest prop for a readable shot.
-    lower_text = beat_text.lower()
-    explicit_phone = bool(re.search(r"\b(phone|text|texting|sms|dm|messages?)\b", lower_text))
-    door_theme = bool(re.search(
-        r"\b(stay(?:ing)? in|want(?:ing)? to get out|get out|leave|leaving|out of it)\b",
-        lower_text,
-    ))
-    dialogue_theme = bool(re.search(r"\b(friends?|saying|said|asked|told|telling)\b", lower_text))
-    preferred_type = "door" if door_theme else ("phone" if explicit_phone else ("bubble" if dialogue_theme else None))
-    generic_prop_types = {"door", "phone", "bubble", "arrow"}
-    if props and preferred_type:
-        preferred_prop = next((prop for prop in props if prop["type"] == preferred_type), None)
-        if preferred_prop is None:
-            preferred_prop = next((prop for prop in props if prop["type"] in generic_prop_types), None)
-        if preferred_prop is not None:
-            preferred_prop["type"] = preferred_type
-    elif props and props[0]["type"] == "phone" and not explicit_phone:
-        props[0]["type"] = "bubble"
-        preferred_type = "bubble"
-    for bubble_prop in props:
-        if bubble_prop["type"] == "bubble":
-            existing_text = bubble_prop.get("text", "")
-            if not existing_text or not _verbatim(beat_text, existing_text) or preferred_type == "bubble":
-                bubble_prop["text"] = _bubble_excerpt(beat_text)
-    if props:
-        active_prop = props[0]
-        active_id = active_prop["id"]
-        active_type = active_prop["type"]
+    if enforce_semantics:
+        # Repair semantically wrong prop choices from the model. In particular,
+        # "friends are saying" is dialogue, not a phone scene; "getting out" is
+        # a doorway scene. Keep only the one strongest prop for a readable shot.
+        lower_text = beat_text.lower()
+        explicit_phone = bool(re.search(r"\b(phone|text|texting|sms|dm|messages?)\b", lower_text))
+        door_theme = bool(re.search(
+            r"\b(stay(?:ing)? in|want(?:ing)? to get out|get out|leave|leaving|out of it)\b",
+            lower_text,
+        ))
+        dialogue_theme = bool(re.search(r"\b(friends?|saying|said|asked|told|telling)\b", lower_text))
+        preferred_type = "door" if door_theme else ("phone" if explicit_phone else ("bubble" if dialogue_theme else None))
+        generic_prop_types = {"door", "phone", "bubble", "arrow"}
+        if props and preferred_type:
+            preferred_prop = next((prop for prop in props if prop["type"] == preferred_type), None)
+            if preferred_prop is None:
+                preferred_prop = next((prop for prop in props if prop["type"] in generic_prop_types), None)
+            if preferred_prop is not None:
+                preferred_prop["type"] = preferred_type
+        elif props and props[0]["type"] == "phone" and not explicit_phone:
+            props[0]["type"] = "bubble"
+            preferred_type = "bubble"
+        for bubble_prop in props:
+            if bubble_prop["type"] == "bubble":
+                existing_text = bubble_prop.get("text", "")
+                if not existing_text or not _verbatim(beat_text, existing_text) or preferred_type == "bubble":
+                    bubble_prop["text"] = _bubble_excerpt(beat_text)
+        if props:
+            active_prop = props[0]
+            active_id = active_prop["id"]
+            active_type = active_prop["type"]
+            for step in steps:
+                if step.get("prop") != active_id:
+                    continue
+                action = step.get("action")
+                if active_type == "bubble" and action in {"message", "open", "close"}:
+                    step["action"] = "show"
+                elif active_type == "door" and action in {"message", "show", "hide"}:
+                    step["action"] = "open"
+                elif active_type == "phone" and action in {"show", "open", "close"}:
+                    step["action"] = "message"
+    
+        # A point at the actor's own x is not a direction. Redirect it to the
+        # strongest available visual target, or to clear space away from the body.
+        actor_by_id = {actor["id"]: actor for actor in actors}
         for step in steps:
-            if step.get("prop") != active_id:
+            action = step.get("action")
+            actor = actor_by_id.get(step.get("actor"))
+            if not actor:
+                continue
+            if action == "point":
+                target = step.get("x")
+                if target is None or abs(float(target) - actor["x"]) < 0.12:
+                    visible_targets = [p for p in props if abs(p["x"] - actor["x"]) >= 0.18]
+                    if visible_targets:
+                        target = max(visible_targets, key=lambda p: abs(p["x"] - actor["x"]))["x"]
+                    else:
+                        target = actor["x"] + (0.30 if actor["x"] <= 0.62 else -0.30)
+                    step["x"] = _clamp(target, 0.08, 0.92, 0.72)
+            elif action == "look" and step.get("x") is None:
+                visible_targets = [p for p in props if abs(p["x"] - actor["x"]) >= 0.12]
+                if visible_targets:
+                    step["x"] = max(visible_targets, key=lambda p: abs(p["x"] - actor["x"]))["x"]
+    
+        # Keep emotionally loud gestures rare. If a shrug is not grounded in the
+        # line, or appeared in one of the last three shots, make the actor think
+        # or look at the prop instead of replaying the same wide-arm silhouette.
+        recent_actions = {
+            step.get("action")
+            for prior in (previous or [])[-3:]
+            for step in prior.get("steps", [])
+            if step.get("actor") and step.get("action")
+        }
+        uncertainty = bool(re.search(
+            r"\b(doubt|uncertain|uncertainty|confus(?:ed|ion)|not sure|don't know|do not know|what causes|why am i|why are you)\b",
+            beat_text.lower(),
+        ))
+        visual_attention = bool(re.search(
+            r"\b(can't see|cannot see|see|notice|look|looking|watch|watching|message|messages|phone|friends?)\b",
+            beat_text.lower(),
+        ))
+        for step in steps:
+            if step.get("action") == "shrug" and (not uncertainty or "shrug" in recent_actions):
+                if uncertainty:
+                    step["action"] = "think"
+                elif visual_attention and props:
+                    step["action"] = "look"
+                    actor = actor_by_id.get(step.get("actor"))
+                    if actor:
+                        target = max(props, key=lambda p: abs(p["x"] - actor["x"]))
+                        step["x"] = target["x"]
+                else:
+                    step["action"] = "nod"
+    
+        # Do not spend the opening of a beat in a dead neutral pose when the
+        # character has a prop and a meaningful action later. Turn that setup into
+        # an intentional look, then vary a repeated look later in the same beat.
+        actor_steps = [step for step in steps if step.get("actor")]
+        has_later_action = any(step.get("action") not in {"stand", "idle"} for step in actor_steps[1:])
+        if actor_steps and actor_steps[0].get("action") in {"stand", "idle"} and has_later_action:
+            first = actor_steps[0]
+            if props:
+                first["action"] = "look"
+                actor = actor_by_id.get(first.get("actor"))
+                if actor:
+                    first["x"] = max(props, key=lambda p: abs(p["x"] - actor["x"]))["x"]
+            else:
+                first["action"] = "think" if uncertainty else "nod"
+    
+        seen_expressive = set()
+        for step in steps:
+            if not step.get("actor"):
                 continue
             action = step.get("action")
-            if active_type == "bubble" and action in {"message", "open", "close"}:
-                step["action"] = "show"
-            elif active_type == "door" and action in {"message", "show", "hide"}:
-                step["action"] = "open"
-            elif active_type == "phone" and action in {"show", "open", "close"}:
-                step["action"] = "message"
-
-    # A point at the actor's own x is not a direction. Redirect it to the
-    # strongest available visual target, or to clear space away from the body.
-    actor_by_id = {actor["id"]: actor for actor in actors}
-    for step in steps:
-        action = step.get("action")
-        actor = actor_by_id.get(step.get("actor"))
-        if not actor:
-            continue
-        if action == "point":
-            target = step.get("x")
-            if target is None or abs(float(target) - actor["x"]) < 0.12:
-                visible_targets = [p for p in props if abs(p["x"] - actor["x"]) >= 0.18]
-                if visible_targets:
-                    target = max(visible_targets, key=lambda p: abs(p["x"] - actor["x"]))["x"]
+            if action in {"look", "think", "nod", "shrug"} and action in seen_expressive:
+                if action in {"look", "shrug"}:
+                    step["action"] = "nod"
+                elif action == "nod":
+                    step["action"] = "think" if uncertainty else ("look" if props else "turn")
                 else:
-                    target = actor["x"] + (0.30 if actor["x"] <= 0.62 else -0.30)
-                step["x"] = _clamp(target, 0.08, 0.92, 0.72)
-        elif action == "look" and step.get("x") is None:
-            visible_targets = [p for p in props if abs(p["x"] - actor["x"]) >= 0.12]
-            if visible_targets:
-                step["x"] = max(visible_targets, key=lambda p: abs(p["x"] - actor["x"]))["x"]
-
-    # Keep emotionally loud gestures rare. If a shrug is not grounded in the
-    # line, or appeared in one of the last three shots, make the actor think
-    # or look at the prop instead of replaying the same wide-arm silhouette.
-    recent_actions = {
-        step.get("action")
-        for prior in (previous or [])[-3:]
-        for step in prior.get("steps", [])
-        if step.get("actor") and step.get("action")
-    }
-    uncertainty = bool(re.search(
-        r"\b(doubt|uncertain|uncertainty|confus(?:ed|ion)|not sure|don't know|do not know|what causes|why am i|why are you)\b",
-        beat_text.lower(),
-    ))
-    visual_attention = bool(re.search(
-        r"\b(can't see|cannot see|see|notice|look|looking|watch|watching|message|messages|phone|friends?)\b",
-        beat_text.lower(),
-    ))
-    for step in steps:
-        if step.get("action") == "shrug" and (not uncertainty or "shrug" in recent_actions):
-            if uncertainty:
-                step["action"] = "think"
-            elif visual_attention and props:
-                step["action"] = "look"
-                actor = actor_by_id.get(step.get("actor"))
-                if actor:
-                    target = max(props, key=lambda p: abs(p["x"] - actor["x"]))
-                    step["x"] = target["x"]
-            else:
-                step["action"] = "nod"
-
-    # Do not spend the opening of a beat in a dead neutral pose when the
-    # character has a prop and a meaningful action later. Turn that setup into
-    # an intentional look, then vary a repeated look later in the same beat.
-    actor_steps = [step for step in steps if step.get("actor")]
-    has_later_action = any(step.get("action") not in {"stand", "idle"} for step in actor_steps[1:])
-    if actor_steps and actor_steps[0].get("action") in {"stand", "idle"} and has_later_action:
-        first = actor_steps[0]
-        if props:
-            first["action"] = "look"
-            actor = actor_by_id.get(first.get("actor"))
-            if actor:
-                first["x"] = max(props, key=lambda p: abs(p["x"] - actor["x"]))["x"]
-        else:
-            first["action"] = "think" if uncertainty else "nod"
-
-    seen_expressive = set()
-    for step in steps:
-        if not step.get("actor"):
-            continue
-        action = step.get("action")
-        if action in {"look", "think", "nod", "shrug"} and action in seen_expressive:
-            if action in {"look", "shrug"}:
-                step["action"] = "nod"
-            elif action == "nod":
-                step["action"] = "think" if uncertainty else ("look" if props else "turn")
-            else:
-                step["action"] = "look" if props else "nod"
-        seen_expressive.add(step.get("action"))
-
+                    step["action"] = "look" if props else "nod"
+            seen_expressive.add(step.get("action"))
+    
+    
     if steps[0]["t"] > 1.2:
         steps[0]["t"] = 0.2
     if not any(step.get("action") in MOVES for step in steps) and not any(step.get("prop") for step in steps):
@@ -774,7 +777,8 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
         if text and _verbatim(beat_text, text):
             labels.append({"text": text, "x": _clamp((label or {}).get("x"), 0.2, 0.8, 0.5), "y": 560})
 
-    actors, props, steps = _enforce_spoken_actions(beat_text, actors, props, steps)
+    if enforce_semantics:
+        actors, props, steps = _enforce_spoken_actions(beat_text, actors, props, steps)
 
     headline = headline_for(beat_text, raw.get("headline"))
     if not headline:
