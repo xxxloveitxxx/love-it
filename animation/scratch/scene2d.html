@@ -2222,7 +2222,8 @@
       const actor = state.actors[0];
       if (!actor) return;
       const direction = actor.x < prop.x ? -1 : 1;
-      const travel = Math.min(96, Math.max(58, Math.abs(prop.x - actor.x) * 0.22));
+      const gap = Math.abs(prop.x - actor.x);
+      const travel = clamp(gap - 270, 0, 220);
       const endX = clamp(prop.x + direction * travel, 210, W - 210);
       tl.to(prop.g, {x: endX, duration: span * 0.82, ease: "power2.in"}, at);
       prop.x = endX;

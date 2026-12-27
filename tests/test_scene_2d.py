@@ -182,6 +182,25 @@ class SemanticPropTests(unittest.TestCase):
         self.assertTrue(any(step.get("prop") == "crowd" and step.get("action") == "press"
                             for step in plan["steps"]))
 
+    def test_multiplying_people_uses_pressing_crowd_recoil(self):
+        plan = two.coerce_plan({
+            "headline": "BEING MULTIPLIED BY PEOPLE",
+            "actors": [{"id": "you", "x": 0.22}],
+            "props": [{"id": "crowd", "type": "crowd", "x": 0.62}],
+            "steps": [
+                {"t": 0.0, "actor": "you", "action": "kneel"},
+                {"t": 1.3, "actor": "you", "action": "shield", "target": "crowd"},
+                {"t": 1.35, "actor": "you", "action": "push_away", "target": "crowd"},
+            ],
+        }, "being multiplied by people who are outside of it")
+        actor_steps = [step for step in plan["steps"] if step.get("actor")]
+        self.assertTrue(any(step.get("action") == "overwhelm" and step.get("target") == "crowd"
+                            for step in actor_steps))
+        self.assertFalse(any(step.get("action") in {"kneel", "shield", "push_away"}
+                             for step in actor_steps))
+        self.assertTrue(any(step.get("prop") == "crowd" and step.get("action") == "press"
+                            for step in plan["steps"]))
+
     def test_getting_out_overrides_an_irrelevant_phone(self):
         plan = two.coerce_plan({
             "headline": "GETTING OUT",
@@ -571,6 +590,8 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn('overwhelm: {mode: "authored"}', self.html)
         self.assertIn('actionFns.kneel(actor, {...step, leanAway: true, holdLow: true}, at, span)', self.html)
         self.assertIn('press(prop, step, at, span)', self.html)
+        self.assertIn('const gap = Math.abs(prop.x - actor.x);', self.html)
+        self.assertIn('const travel = clamp(gap - 270, 0, 220);', self.html)
         self.assertIn('const endX = clamp(prop.x + direction * travel, 210, W - 210);', self.html)
         self.assertIn("R: {x: 44, y: -280}", self.html)
         self.assertIn("const scaleHandleX = targetProp.x - 55;", self.html)
@@ -1235,6 +1256,93 @@ const {chromium} = require(process.argv[1]);
             )
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             return json.loads(run.stdout)
+
+    def test_crowd_press_moves_inward_while_actor_recoils_without_sliding_feet(self):
+        spec = {
+            "duration": 4.5,
+            "actorRig": "third-party",
+            "headline": "BEING MULTIPLIED BY PEOPLE",
+            "plan": {
+                "headline": "BEING MULTIPLIED BY PEOPLE",
+                "actors": [{"id": "you", "x": 0.22}],
+                "props": [{"id": "crowd", "type": "crowd", "x": 0.62}],
+                "steps": [
+                    {"t": 0.15, "prop": "crowd", "action": "show"},
+                    {"t": 0.90, "prop": "crowd", "action": "press"},
+                    {"t": 1.15, "actor": "you", "action": "overwhelm", "target": "crowd"},
+                ],
+                "labels": [],
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "work"
+            anim.prepare(TEMPLATE, spec, 4.5, work)
+            script = r"""
+const path = require("path");
+const {chromium} = require(process.argv[1]);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
+  page.on("pageerror", (error) => console.error("PAGEERROR:", error.stack || error));
+  page.on("console", (message) => {
+    if (message.type() === "error") console.error("PAGECONSOLE:", message.text());
+  });
+  await page.goto("file://" + path.resolve(process.argv[2]));
+  let ready = false;
+  for (let attempt = 0; attempt < 80 && !ready; attempt++) {
+    ready = await page.evaluate(() => Boolean(window.__sceneReady));
+    if (!ready) await page.waitForTimeout(50);
+  }
+  if (!ready) throw new Error("crowd-pressure scene did not initialize");
+  const result = await page.evaluate(() => {
+    const actor = window.__scene2d.actors[0];
+    const crowd = window.__scene2d.props.find((prop) => prop.id === "crowd");
+    const tl = window.__timelines.main;
+    const sample = (time) => {
+      tl.progress(0, true);
+      tl.time(time);
+      const resolved = actor.renderer.skeleton.resolve(actor.pose);
+      const sway = actor.joints.sway.__jointState;
+      const rootX = Number(gsap.getProperty(actor.g, "x"));
+      const rootY = Number(gsap.getProperty(actor.g, "y"));
+      const toStage = (point) => ({
+        x: rootX + sway.x * actor.scale + point.x * actor.scale,
+        y: rootY + (sway.y - 206) * actor.scale + point.y * actor.scale,
+      });
+      return {
+        crowdX: crowd.g.getCTM().e,
+        rootY,
+        ankleR: toStage(resolved.bones["shin.R"].end),
+        ankleL: toStage(resolved.bones["shin.L"].end),
+      };
+    };
+    return {
+      before: sample(0.55),
+      pressed: sample(1.45),
+      crouched: sample(1.80),
+      held: sample(2.65),
+      sceneError: window.__scene2d.sceneError,
+    };
+  });
+  await browser.close();
+  process.stdout.write(JSON.stringify(result));
+})().catch((error) => { console.error(error); process.exit(1); });
+"""
+            playwright = ROOT / "animation" / "kit" / "node_modules" / "playwright"
+            run = subprocess.run(
+                [NODE, "-e", script, str(playwright), str(work / "index.html")],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            result = json.loads(run.stdout)
+            self.assertIsNone(result["sceneError"], result["sceneError"])
+            self.assertLess(result["pressed"]["crowdX"], result["before"]["crowdX"] - 100)
+            self.assertGreater(result["crouched"]["rootY"], 1300)
+            for foot in ("ankleR", "ankleL"):
+                self.assertAlmostEqual(result["crouched"][foot]["x"],
+                                       result["held"][foot]["x"], delta=5.0)
+                self.assertAlmostEqual(result["crouched"][foot]["y"],
+                                       result["held"][foot]["y"], delta=5.0)
 
     def test_pickup_and_lift_keep_dumbbell_on_the_solved_hand(self):
         spec = {

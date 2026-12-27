@@ -401,13 +401,13 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
             actor_event("cover_ears", 0.45, "crowd")
         elif door:
             actor_event("shield", 0.65, "crowd")
-        elif people and diminished:
+        elif people and (diminished or progression):
             # Here the narration says the crowd reduces somebody's certainty.
             # Let the crowd press inward while the character recoils and folds;
             # do not reuse the opposite action of pushing the crowd away.
             steps = [s for s in steps if not (
                 s.get("actor") and s.get("action") in {
-                    "point", "walk", "push_away", "push", "shield", "look",
+                    "point", "walk", "push_away", "push", "shield", "look", "kneel",
                 } and s.get("target") in {None, "crowd"}
             )]
             prop_event("crowd", "press", 0.90)
@@ -834,7 +834,7 @@ def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
         ]
     elif re.search(r"\b(people|friends|everyone|everybody|outside opinions|judg(?:e|es|ing|ment))\b", lower) and not re.search(r"\b(stay(?:ing)? in|get out|leave|leaving|inside)\b", lower):
         props = [{"id": "crowd", "type": "crowd", "x": 0.78}]
-        if re.search(r"\b(diminish(?:ed|es|ing)?|undermin(?:e|es|ed|ing)|weaken(?:ed|s|ing)?)\b", lower):
+        if re.search(r"\b(diminish\w*|undermin\w*|weaken\w*|multipli\w*|increas\w*|amplif\w*)\b", lower):
             steps = [
                 {"t": 0.2, "prop": "crowd", "action": "show"},
                 {"t": 0.9, "prop": "crowd", "action": "press"},
