@@ -153,6 +153,24 @@ class SemanticPropTests(unittest.TestCase):
         self.assertNotIn("phone", prop_types)
         self.assertIn("open", [step.get("action") for step in plan["steps"]])
 
+    def test_doubt_inside_a_person_is_not_misread_as_a_doorway(self):
+        plan = two.coerce_plan({
+            "headline": "DOUBT INSIDE OF ME",
+            "actors": [{"id": "you", "x": 0.3}],
+            "props": [
+                {"id": "door", "type": "door", "x": 0.76},
+                {"id": "rock", "type": "boulder", "x": 0.58},
+            ],
+            "steps": [
+                {"t": 0.2, "actor": "you", "action": "exit", "target": "door", "x": 0.9},
+                {"t": 1.2, "actor": "you", "action": "push", "target": "rock", "x": 0.62},
+            ],
+        }, "the doubt that already exists inside of me")
+        self.assertIn("boulder", [prop["type"] for prop in plan["props"]])
+        self.assertNotIn("door", [prop["type"] for prop in plan["props"]])
+        self.assertNotIn("exit", [step.get("action") for step in plan["steps"]])
+        self.assertIn("push", [step.get("action") for step in plan["steps"]])
+
     def test_staying_in_to_go_to_gym_shows_door_then_weight(self):
         plan = two.coerce_plan({
             "headline": "WHY ARE YOU STAYING IN",
