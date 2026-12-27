@@ -200,15 +200,15 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
     def need(kind: str, priority: int) -> None:
         requested[kind] = max(priority, requested.get(kind, 0))
 
-    workout = bool(re.search(r"\\b(workout|work out|gym|exercise|training|weights?)\\b", lower))
-    volume = bool(re.search(r"\\b(turn down|volume|loud|noise|sound)\\b", lower))
-    people = bool(re.search(r"\\b(people|friends|everyone|everybody|outside|opinions|judg(?:e|es|ing|ment)|critics)\\b", lower))
-    doubt = bool(re.search(r"\\b(doubt|uncertain|uncertainty|hesitat(?:e|ion)|not sure)\\b", lower))
-    effort = bool(re.search(r"\\b(efforts?|sacrific(?:e|es)|trade.?offs?|hard thing|challenges?|obstacles?|difficult(?:y)?)\\b", lower))
-    door = bool(re.search(r"\\b(stay(?:ing)? in|get out|leave|leaving|inside|door|room)\\b", lower))
-    gift = bool(re.search(r"\\b(gift|give everybody|give everyone|give them)\\b", lower))
-    tradeoff = bool(re.search(r"\\b(trade.?offs?|sacrific(?:e|es)|balance)\\b", lower))
-    goal = bool(re.search(r"\\b(goal|achiev(?:e|es|ed|ing)|pursu(?:e|es|ed|ing)|aim(?:ing)?|get there)\\b", lower))
+    workout = bool(re.search(r"\b(workout|work out|gym|exercise|training|weights?)\\b", lower))
+    volume = bool(re.search(r"\b(turn down|volume|loud|noise|sound)\\b", lower))
+    people = bool(re.search(r"\b(people|friends|everyone|everybody|outside|opinions|judg(?:e|es|ing|ment)|critics)\\b", lower))
+    doubt = bool(re.search(r"\b(doubt|uncertain|uncertainty|hesitat(?:e|ion)|not sure)\\b", lower))
+    effort = bool(re.search(r"\b(efforts?|sacrific(?:e|es)|trade.?offs?|hard thing|challenges?|obstacles?|difficult(?:y)?)\\b", lower))
+    door = bool(re.search(r"\b(stay(?:ing)? in|get out|leave|leaving|inside|door|room)\\b", lower))
+    gift = bool(re.search(r"\b(gift|give everybody|give everyone|give them)\\b", lower))
+    tradeoff = bool(re.search(r"\b(trade.?offs?|sacrific(?:e|es)|balance)\\b", lower))
+    goal = bool(re.search(r"\b(goal|achiev(?:e|es|ed|ing)|pursu(?:e|es|ed|ing)|aim(?:ing)?|get there)\\b", lower))
 
     if workout: need("dumbbell", 130)
     if volume: need("volume", 135)
@@ -218,7 +218,7 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
     if tradeoff: need("scales", 90)
     if door and not workout: need("door", 95)
     if goal and not workout: need("goal", 88)
-    if re.search(r"\\b(phone|text|texting|sms|dm|messages?)\\b", lower): need("phone", 82)
+    if re.search(r"\b(phone|text|texting|sms|dm|messages?)\\b", lower): need("phone", 82)
 
     x_for = {
         "dumbbell": 0.75, "barbell": 0.75, "volume": 0.61, "crowd": 0.80,
@@ -288,7 +288,7 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
 
     if "dumbbell" in selected_types or "barbell" in selected_types:
         weight = next(p["id"] for p in selected if p["type"] in {"dumbbell", "barbell"})
-        if re.search(r"\\b(miss|missed|skip|skipped)\\b", lower):
+        if re.search(r"\b(miss|missed|skip|skipped)\\b", lower):
             actor_event("look", 0.25, weight)
             actor_event("turn", 1.0)
             actor_event("walk", 1.8, x=0.16)
