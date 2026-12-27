@@ -260,7 +260,7 @@ class TemplateContractTests(unittest.TestCase):
             self.assertIn(f"function make{prop.capitalize()}", self.html)
         prop_body = self.html.split("const propFns = {", 1)[1]
         for action in ("turn_down", "turn_up", "lift", "drop"):
-            self.assertRegex(prop_body, rf"\\n    {action}\\(")
+            self.assertIn(f"    {action}(", prop_body)
 
     def test_template_implements_every_prop_verb_and_type(self):
         body = self.html.split("const propFns = {", 1)[1]
