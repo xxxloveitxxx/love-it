@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +25,41 @@ TEMPLATE = ROOT / "animation" / "scratch" / "scene2d.html"
 
 def beat(text, start=0.0, end=4.5):
     return {"start": start, "end": end, "text": text}
+
+
+class ModelPlanningTests(unittest.TestCase):
+    def test_model_choreography_is_not_rewritten_by_topic_keyword_rules(self):
+        raw = {
+            "headline": "BREAK IT INTO STEPS",
+            "actors": [{"id": "you", "x": 0.28}],
+            "props": [{"id": "stairs", "type": "stairs", "x": 0.78}],
+            "steps": [
+                {"t": 0.2, "actor": "you", "action": "walk", "x": 0.52},
+                {"t": 1.4, "actor": "you", "action": "climb", "target": "stairs"},
+            ],
+            "labels": [],
+        }
+        with mock.patch.object(two.gc, "LLM_ENABLED", True), \
+             mock.patch.object(two.gc, "KEY", "test-key"), \
+             mock.patch.object(two.gc, "_post", return_value=(json.dumps(raw), "stop")):
+            plan, authored = two.plan_beat(
+                beat("the tangled problem becomes manageable one move at a time")
+            )
+        self.assertTrue(authored)
+        self.assertEqual(plan["props"][0]["type"], "stairs")
+        self.assertIn("walk", [step["action"] for step in plan["steps"]])
+        self.assertIn("climb", [step["action"] for step in plan["steps"]])
+
+    def test_short_is_marked_fully_ai_authored_only_when_every_beat_is_authored(self):
+        authored_plan = two.fallback_plan("he climbs the stairs")
+        fallback_plan = two.fallback_plan("he thinks about the next step")
+        beats = [beat("the character climbs"), beat("the character thinks")]
+        with mock.patch.object(
+            two, "plan_beat", side_effect=[(authored_plan, True), (fallback_plan, False)]
+        ):
+            plans, planner = two.generate_scenes(beats, use_llm=True)
+        self.assertEqual(len(plans), 2)
+        self.assertEqual(planner, "2d-partial")
 
 
 class CoerceTests(unittest.TestCase):

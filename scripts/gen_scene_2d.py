@@ -968,7 +968,7 @@ def plan_beat(beat: dict, context: str = "", previous: list[dict] | None = None)
         content, _ = gc._post(messages, 1000)
     except Exception:
         return fallback_plan(beat["text"], previous), False
-    plan = coerce_plan(_json_object(content or ""), beat["text"], previous)
+    plan = coerce_plan(_json_object(content or ""), beat["text"], previous, enforce_semantics=False)
     if plan and _has_story_action(plan):
         return plan, True
 
@@ -989,7 +989,7 @@ def plan_beat(beat: dict, context: str = "", previous: list[dict] | None = None)
             )},
         ]
         repaired, _ = gc._post(repair_messages, 1200)
-        repaired_plan = coerce_plan(_json_object(repaired or ""), beat["text"], previous)
+        repaired_plan = coerce_plan(_json_object(repaired or ""), beat["text"], previous, enforce_semantics=False)
         if repaired_plan and _has_story_action(repaired_plan):
             return repaired_plan, True
     except Exception:
@@ -1009,12 +1009,18 @@ def scene_spec(beat: dict, plan: dict, bg: str, accent: str) -> dict:
 
 
 def generate_scenes(beats: list[dict], use_llm: bool = True, context: str = "") -> tuple[list[dict], str]:
-    plans, used_llm = [], False
+    plans, authored_flags = [], []
     for beat in beats:
         if use_llm:
             plan, authored = plan_beat(beat, context, plans)
-            used_llm = used_llm or authored
         else:
-            plan = fallback_plan(beat["text"], plans)
+            plan, authored = fallback_plan(beat["text"], plans), False
         plans.append(plan)
-    return plans, ("2d" if used_llm else "2d-rules")
+        authored_flags.append(bool(authored))
+    if authored_flags and all(authored_flags):
+        planner = "2d"
+    elif any(authored_flags):
+        planner = "2d-partial"
+    else:
+        planner = "2d-rules"
+    return plans, planner
