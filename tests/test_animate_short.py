@@ -580,9 +580,13 @@ class VisualQATests(unittest.TestCase):
                     b'data: [DONE]\n',
                 ])
 
-        with mock.patch.dict("os.environ", {"VISUAL_QA_TIMEOUT": "234"}), mock.patch.object(
-            visual_qa.urllib.request, "urlopen", return_value=FakeResponse()
-        ) as post:
+        with mock.patch.dict("os.environ", {"VISUAL_QA_TIMEOUT": "234"}), \
+             mock.patch.object(visual_qa.nim, "URL",
+                               "https://generativelanguage.googleapis.com/v1beta/openai"), \
+             mock.patch.object(visual_qa.nim, "KEY", "test-gemini-key"), \
+             mock.patch.object(
+                 visual_qa.urllib.request, "urlopen", return_value=FakeResponse()
+             ) as post:
             content, finish = visual_qa._post_for_model(
                 [{"role": "user", "content": "inspect"}],
                 "gemini-3.5-flash-lite",
