@@ -784,6 +784,17 @@
       line(0,-356,-55,-356,13,ACCENT);
       circle(-55,-356,15,ACCENT,INK,5);
       line(-168,-10,168,-10,14,INK);
+    } else if (type === "chair") {
+      const seatHeight = clamp(num(cfg.seatHeight, 220), 180, 260);
+      g.setAttribute("transform", `translate(${x},${GROUND})`);
+      // Side-profile chair with a distinct back, seat and grounded legs.
+      rect(-98, -seatHeight - 274, 32, 252, 8, "#33495f", INK, 8);
+      rect(-104, -seatHeight - 18, 214, 28, 7, "#536579", ACCENT, 8);
+      line(-80, -seatHeight + 7, -80, -2, 16, INK);
+      line(82, -seatHeight + 7, 82, -2, 16, INK);
+      line(-80, -seatHeight * 0.50, 82, -seatHeight * 0.50, 10, "#9fb0c4");
+      line(-72, -seatHeight - 246, -72, -seatHeight - 205, 8, ACCENT);
+      g.__seatHeight = seatHeight;
     } else if (type === "stairs") {
       g.setAttribute("transform", `translate(${x},${GROUND})`);
       [[-190,-5,90,80],[-100,-88,90,163],[-10,-171,90,246],[80,-254,90,329]].forEach(([rx,ry,w,h],i)=> {
@@ -804,6 +815,7 @@
     if (g.__figures) prop.figures = g.__figures;
     if (g.__propY != null) prop.y = g.__propY;
     if (g.__propScale != null) prop.scale = g.__propScale;
+    if (g.__seatHeight != null) prop.seatHeight = g.__seatHeight;
     state.props.push(prop);
     return prop;
   }
@@ -817,6 +829,7 @@
   function makeGift(cfg) { return makeSemanticProp(cfg, "gift"); }
   function makeScales(cfg) { return makeSemanticProp(cfg, "scales"); }
   function makeStairs(cfg) { return makeSemanticProp(cfg, "stairs"); }
+  function makeChair(cfg) { return makeSemanticProp(cfg, "chair"); }
 
   function build(props) {
     for (const cfg of props || []) {
@@ -834,6 +847,7 @@
       else if (type === "gift") makeGift(cfg);
       else if (type === "scales") makeScales(cfg);
       else if (type === "stairs") makeStairs(cfg);
+      else if (type === "chair") makeChair(cfg);
     }
   }
 
@@ -1086,6 +1100,7 @@
     point:     {direction: "target", strength: 0.9, torsoBalance: true},
     push:      {mode: "authored"},
     kneel:     {mode: "authored"},
+    sit:       {mode: "authored"},
     overwhelm: {mode: "authored"},
     pull:      {direction: "oppositeTarget", strength: 0.95, durationScale: 1, ease: "power2.inOut"},
     shrug:     {direction: "face", strength: 0.6},
@@ -1946,6 +1961,58 @@
       actor.dynamicMotion = true;
       actor.profileMode = true;
       actionFns.kneel(actor, {...step, leanAway: true, holdLow: true}, at, span);
+    },
+    sit(actor, step, at, span) {
+      const chair = state.props.find((prop) => prop.id === step.target && prop.type === "chair") ||
+        state.props.find((prop) => prop.type === "chair");
+      if (!chair) {
+        actionFns.kneel(actor, step, at, span);
+        return;
+      }
+      const facing = chair.x >= actor.x ? 1 : -1;
+      const seatX = chair.x - facing * 28;
+      const seatHeight = clamp(num(chair.seatHeight, 220), 180, 260);
+      const pelvisDrop = clamp(206 - seatHeight / actor.scale, 30, 90);
+      actor.face = facing;
+      actor.profileMode = true;
+      actor.dynamicMotion = true;
+      tl.to(actor.g, {
+        x: seatX, duration: Math.min(span * 0.28, 0.32), ease: "power2.out",
+      }, at);
+      actor.x = seatX;
+
+      const driver = {progress: 0};
+      const updateSeatedPose = () => {
+        const progress = clamp(driver.progress, 0, 1);
+        const drop = pelvisDrop * progress;
+        const targets = {
+          R: {x: facing * 76, y: 206},
+          L: {x: facing * 98, y: 206},
+        };
+        // The pelvis lowers onto the chair while both feet remain locked to
+        // the floor. Two-bone IK bends the knees forward into a seated profile.
+        applyLegPoseFrame(actor, targets, -facing * 2.5 * progress, 0, drop, {
+          mode: "twoBone", profileMode: true,
+          kneeDirectionBySide: {R: facing, L: facing},
+          kneeBias: 62,
+        });
+        jointSet(actor.joints.torso, -facing * 2.0 * progress);
+        jointSet(actor.joints.head, facing * 1.5 * progress);
+        const rightHand = solveArmPose("R", 58, -24, true);
+        const leftHand = solveArmPose("L", 28, -24, true);
+        jointSet(actor.joints.armR, rightHand.shoulder);
+        jointSet(actor.joints.foreR, rightHand.elbow);
+        jointSet(actor.joints.armL, leftHand.shoulder);
+        jointSet(actor.joints.foreL, leftHand.elbow);
+      };
+      tl.to(driver, {
+        progress: 1, duration: span * 0.58, ease: "power2.inOut",
+        onUpdate: updateSeatedPose,
+      }, at);
+      tl.to(driver, {
+        progress: 1, duration: span * 0.42, ease: "none",
+        onUpdate: updateSeatedPose,
+      }, at + span * 0.58);
     },
     point(actor, step, at, span) {
       let target = step.x != null ? px(step.x) :
