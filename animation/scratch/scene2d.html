@@ -79,7 +79,56 @@
   const tl = gsap.timeline({paused: true});
   window.__timelines = window.__timelines || {};
   window.__timelines.main = tl;
-  const render = () => {};
+  function actorHandStage(actor, side) {
+    if (actor.renderer && actor.renderer.skeleton) {
+      const resolved = actor.renderer.skeleton.resolve(actor.pose);
+      const wrist = resolved?.bones?.[`hand.${side}`]?.start;
+      if (!wrist) return null;
+      const sway = jointState(actor.joints.sway);
+      const rawX = Number(gsap.getProperty(actor.g, "x"));
+      const rawY = Number(gsap.getProperty(actor.g, "y"));
+      const rootX = Number.isFinite(rawX) ? rawX : Number(actor.x || 0);
+      const rootY = Number.isFinite(rawY) ? rawY : Number(actor.plannedRootY ?? actor.y ?? GROUND);
+      return {
+        x: rootX + (Number(sway.x || 0) + wrist.x) * actor.scale,
+        y: rootY + (Number(sway.y || 0) - 206 + wrist.y) * actor.scale,
+      };
+    }
+    const stage = document.getElementById("stage");
+    const forearm = actor.joints[`fore${side}`];
+    if (!stage || !forearm) return null;
+    const point = stage.createSVGPoint();
+    point.x = 0;
+    point.y = 76;
+    const matrix = forearm.getCTM();
+    return matrix ? point.matrixTransform(matrix) : null;
+  }
+
+  function syncCarriedProps() {
+    const time = tl.time();
+    for (const actor of state.actors) {
+      if (!actor.carryingPropId || time < Number(actor.carryingFromTime || 0)) continue;
+      const prop = state.props.find((item) => item.id === actor.carryingPropId);
+      if (!prop) continue;
+      let anchor = null;
+      if (actor.carryingBothHands) {
+        const right = actorHandStage(actor, "R");
+        const left = actorHandStage(actor, "L");
+        if (right && left) anchor = {x: (right.x + left.x) / 2, y: (right.y + left.y) / 2};
+      } else if (actor.carryingSide) {
+        anchor = actorHandStage(actor, actor.carryingSide);
+      }
+      if (!anchor) continue;
+      const x = anchor.x;
+      const y = anchor.y - num(prop.centerOffsetY, 0);
+      gsap.set(prop.g, {x, y});
+      prop.x = x;
+      prop.y = y;
+      prop.attached = true;
+    }
+  }
+
+  const render = () => syncCarriedProps();
   tl.eventCallback("onUpdate", render);
 
   const jointAngles = new WeakMap();
@@ -731,6 +780,14 @@
     R: {shoulder: -9, elbow: 12},
     L: {shoulder: 9, elbow: -12},
   };
+  const CARRY_HAND = Object.freeze({
+    R: {x: 118, y: -182},
+    L: {x: -118, y: -182},
+  });
+  const LIFT_HAND = Object.freeze({
+    R: {x: 132, y: -270},
+    L: {x: -132, y: -270},
+  });
 
   function armTo(actor, side, shoulder, elbow, at, span, ease = "power2.out") {
     jointTween(actor.joints[`arm${side}`], {rotation: shoulder, duration: span * 0.62, ease}, at);
@@ -1053,6 +1110,17 @@
     const pose = solveArmPose(side, localX, localY, actor.profileMode);
     armTo(actor, side, pose.shoulder, pose.elbow, at, span, ease);
     return pose;
+  }
+
+  function maintainCarryArm(actor, at, span, ease = "power2.out") {
+    if (!actor.carryingPropId || !actor.carryingSide) return null;
+    const side = actor.carryingSide;
+    const pose = {
+      x: Number(actor.carryingHandX ?? CARRY_HAND[side].x),
+      y: Number(actor.carryingHandY ?? CARRY_HAND[side].y),
+    };
+    armToHand(actor, side, pose.x, pose.y, at, span, ease);
+    return {side, freeSide: side === "R" ? "L" : "R", ...pose};
   }
 
   function propToHand(actor, prop, localX, localY, at, span, ease = "power2.out", planned = {}) {
@@ -1449,11 +1517,18 @@
       const targetProp = state.props.find((p) => p.id === step.target);
       const target = targetProp ? targetProp.x : (step.x != null ? px(step.x) : actor.x + actor.face * 180);
       const sign = target >= actor.x ? 1 : -1;
-      const side = sign > 0 ? "R" : "L";
-      const other = side === "R" ? "L" : "R";
-      const pose = solveArmPose(side, (target - actor.x) / actor.scale, -188, actor.profileMode);
-      armTo(actor, side, pose.shoulder, pose.elbow, at, span, "power2.out");
-      armTo(actor, other, ARM_REST[other].shoulder - sign * 12, ARM_REST[other].elbow, at, span * 0.7);
+      if (actor.carryingPropId && actor.carryingSide) {
+        const held = maintainCarryArm(actor, at, span, "sine.inOut");
+        const targetLocalX = (target - actor.x) / actor.scale;
+        const pose = solveArmPose(held.freeSide, targetLocalX, -210, actor.profileMode);
+        armTo(actor, held.freeSide, pose.shoulder, pose.elbow, at, span, "power2.out");
+      } else {
+        const side = sign > 0 ? "R" : "L";
+        const other = side === "R" ? "L" : "R";
+        const pose = solveArmPose(side, (target - actor.x) / actor.scale, -188, actor.profileMode);
+        armTo(actor, side, pose.shoulder, pose.elbow, at, span, "power2.out");
+        armTo(actor, other, ARM_REST[other].shoulder - sign * 12, ARM_REST[other].elbow, at, span * 0.7);
+      }
       jointTween(actor.joints.torso, {rotation: sign * 6, duration: span * 0.55, ease: "power2.out"}, at);
       jointTween(actor.joints.head, {rotation: sign * 12, duration: span * 0.45}, at);
     },
@@ -1472,8 +1547,14 @@
       const rootX = Number(rawRootX);
       const rootY = Number(rawRootY);
       const side = targetProp.x >= rootX ? "R" : "L";
-      const holdX = side === "R" ? 48 : -48;
-      const holdY = -150;
+      const holdX = CARRY_HAND[side].x;
+      const holdY = CARRY_HAND[side].y;
+      actor.carryingPropId = targetProp.id;
+      actor.carryingSide = side;
+      actor.carryingBothHands = false;
+      actor.carryingHandX = holdX;
+      actor.carryingHandY = holdY;
+      actor.carryingFromTime = at + span * 0.34;
       const contactX = (targetProp.x - rootX) / actor.scale - Number(sway.x || 0);
       const gripY = Number(targetProp.y ?? GROUND) + num(targetProp.centerOffsetY, -44);
       const contactY = 206 - Number(sway.y || 0) + (gripY - (rootY + 270)) / actor.scale;
@@ -1487,15 +1568,28 @@
     lift(actor, step, at, span) {
       const targetProp = state.props.find((p) => p.id === step.target);
       if (!targetProp) return;
-      const handY = -238;
+      const handY = -270;
       if (targetProp.type === "barbell") {
+        actor.carryingPropId = targetProp.id;
+        actor.carryingSide = null;
+        actor.carryingBothHands = true;
+        actor.carryingFromTime = actor.carryingFromTime ?? (at + span * 0.18);
+        actor.carryingHandX = 0;
+        actor.carryingHandY = handY;
         armToHand(actor, "R", 72, handY, at, span * 0.78, "back.out(1.15)");
         armToHand(actor, "L", -72, handY, at, span * 0.78, "back.out(1.15)");
         propToHand(actor, targetProp, 0, handY, at + span * 0.18, span * 0.68);
       } else {
-        const side = actor.face >= 0 ? "R" : "L";
-        const handX = actor.face >= 0 ? 48 : -48;
+        const side = actor.carryingPropId === targetProp.id && actor.carryingSide
+          ? actor.carryingSide : (actor.face >= 0 ? "R" : "L");
         const other = side === "R" ? "L" : "R";
+        const handX = LIFT_HAND[side].x;
+        actor.carryingPropId = targetProp.id;
+        actor.carryingSide = side;
+        actor.carryingBothHands = false;
+        actor.carryingHandX = handX;
+        actor.carryingHandY = handY;
+        actor.carryingFromTime = actor.carryingFromTime ?? (at + span * 0.18);
         armToHand(actor, side, handX, handY, at, span * 0.78, "back.out(1.15)");
         armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span * 0.72, "sine.inOut");
         propToHand(actor, targetProp, handX, handY, at + span * 0.18, span * 0.68);
@@ -1504,37 +1598,25 @@
     },
     carry(actor, step, at, span) {
       const targetProp = state.props.find((p) => p.id === step.target);
-      const side = actor.face >= 0 ? "R" : "L";
+      const side = targetProp && actor.carryingPropId === targetProp.id && actor.carryingSide
+        ? actor.carryingSide : (actor.face >= 0 ? "R" : "L");
       const other = side === "R" ? "L" : "R";
-      const handX = actor.face >= 0 ? 48 : -48;
-      const handY = -176;
+      const handX = CARRY_HAND[side].x;
+      const handY = CARRY_HAND[side].y;
+      if (targetProp) {
+        actor.carryingPropId = targetProp.id;
+        actor.carryingSide = side;
+        actor.carryingBothHands = false;
+        actor.carryingHandX = handX;
+        actor.carryingHandY = handY;
+        actor.carryingFromTime = actor.carryingFromTime ?? at;
+      }
       armToHand(actor, side, handX, handY, at, span);
       armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span);
       if (step.x != null) {
         const moveAt = at + span * 0.15;
         const moveSpan = span * 0.78;
         actionFns.walk(actor, step, moveAt, moveSpan);
-        if (targetProp) {
-          const driver = {progress: 0};
-          tl.to(driver, {
-            progress: 1, duration: moveSpan, ease: "none",
-            onUpdate: () => {
-              const sway = jointState(actor.joints.sway);
-              const rootX = Number(gsap.getProperty(actor.g, "x"));
-              const rootY = Number(gsap.getProperty(actor.g, "y"));
-              const x = rootX + (Number(sway.x || 0) + handX) * actor.scale;
-              const y = rootY + (Number(sway.y || 0) - 206 + handY) * actor.scale -
-                num(targetProp.centerOffsetY, 0);
-              gsap.set(targetProp.g, {x, y});
-              targetProp.x = x;
-              targetProp.y = y;
-              targetProp.attached = true;
-            },
-          }, moveAt);
-          targetProp.x = px(step.x) + handX * actor.scale;
-        }
-      } else if (targetProp) {
-        propToHand(actor, targetProp, handX, handY, at, span * 0.5);
       }
       jointTween(actor.joints.torso, {rotation: -actor.face * 3, duration: span * 0.4, yoyo: true, repeat: 1}, at);
     },
@@ -1542,7 +1624,17 @@
       const targetProp = state.props.find((p) => p.id === step.target);
       armTo(actor, "R", -6, 35, at, span * 0.5);
       armTo(actor, "L", 6, -35, at, span * 0.5);
-      if (targetProp) tl.to(targetProp.g, {y: GROUND, duration: span * 0.45, ease: "bounce.out"}, at + span * 0.32);
+      if (targetProp) {
+        tl.to(targetProp.g, {y: GROUND, duration: span * 0.45, ease: "bounce.out"}, at + span * 0.32);
+        tl.call(() => {
+          if (actor.carryingPropId === targetProp.id) {
+            actor.carryingPropId = null;
+            actor.carryingSide = null;
+            actor.carryingBothHands = false;
+          }
+          targetProp.attached = false;
+        }, [], at + span * 0.32);
+      }
       jointTween(actor.joints.torso, {rotation: actor.face * 7, duration: span * 0.22, yoyo: true, repeat: 1}, at + span * 0.4);
     },
     climb(actor, step, at, span) {
@@ -1603,8 +1695,14 @@
       jointTween(actor.joints.head, {rotation: -actor.face * 10, duration: span * 0.45}, at);
     },
     celebrate(actor, step, at, span) {
-      armTo(actor, "R", -150, 24, at, span, "back.out(1.7)");
-      armTo(actor, "L", 150, -24, at, span, "back.out(1.7)");
+      if (actor.carryingPropId && actor.carryingSide) {
+        const held = maintainCarryArm(actor, at, span, "sine.inOut");
+        const freeX = held.freeSide === "R" ? 126 : -126;
+        armToHand(actor, held.freeSide, freeX, -286, at, span, "back.out(1.7)");
+      } else {
+        armTo(actor, "R", -150, 24, at, span, "back.out(1.7)");
+        armTo(actor, "L", 150, -24, at, span, "back.out(1.7)");
+      }
       jointTween(actor.joints.torso, {rotation: -4, duration: span * 0.22, yoyo: true, repeat: 1}, at);
       jointTween(actor.joints.head, {rotation: 4, duration: span * 0.2, yoyo: true, repeat: 1}, at);
     },
@@ -1617,12 +1715,18 @@
       let target = step.x != null ? px(step.x) : (state.props[0] ? state.props[0].x : actor.x + actor.face * 220);
       if (Math.abs(target - actor.x) < actor.scale * 70) target = actor.x + actor.face * 260;
       const sign = target >= actor.x ? 1 : -1;
-      const side = sign > 0 ? "R" : "L";
-      const other = side === "R" ? "L" : "R";
       const targetLocalX = (target - actor.x) / actor.scale;
-      const pose = solveArmPose(side, targetLocalX, -230, actor.profileMode);
-      armTo(actor, side, pose.shoulder, pose.elbow, at, span);
-      armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span, "sine.inOut");
+      if (actor.carryingPropId && actor.carryingSide) {
+        const held = maintainCarryArm(actor, at, span, "sine.inOut");
+        const pose = solveArmPose(held.freeSide, targetLocalX, -230, actor.profileMode);
+        armTo(actor, held.freeSide, pose.shoulder, pose.elbow, at, span);
+      } else {
+        const side = sign > 0 ? "R" : "L";
+        const other = side === "R" ? "L" : "R";
+        const pose = solveArmPose(side, targetLocalX, -230, actor.profileMode);
+        armTo(actor, side, pose.shoulder, pose.elbow, at, span);
+        armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span, "sine.inOut");
+      }
       jointTween(actor.joints.head, {rotation: sign * 10, duration: span * 0.62, ease: "sine.out"}, at);
     },
     push_away(actor, step, at, span) {
