@@ -425,7 +425,7 @@ def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
             {"t": 2.1, "actor": "you", "action": "give", "target": "gift", "x": 0.86},
             {"t": 3.0, "prop": "gift", "action": "show"},
         ]
-    elif re.search(r"\b(people|friends|everyone|everybody|outside opinions|judg(?:e|es|ing|ment))\b", lower):
+    elif re.search(r"\b(people|friends|everyone|everybody|outside opinions|judg(?:e|es|ing|ment))\b", lower) and not re.search(r"\b(stay(?:ing)? in|get out|leave|leaving|inside)\b", lower):
         props = [{"id": "crowd", "type": "crowd", "x": 0.78}]
         steps = [
             {"t": 0.2, "prop": "crowd", "action": "show"},
