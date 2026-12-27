@@ -529,10 +529,10 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
   const {scene, camera} = makeBaseScene(width, height);
   const rig = makeRig(scene);
   const guitar = new THREE.Group();
-  const guitarX = 0.05;
-  const restingY = 0.90;
-  const playingY = 1.52;
-  guitar.position.set(guitarX, restingY, -0.18);
+  const guitarX = -0.05;
+  const restingY = 0.96;
+  const playingY = 1.62;
+  guitar.position.set(guitarX, restingY, -0.20);
   const wood = new THREE.MeshStandardMaterial({color: "#9b6848", roughness: 0.82});
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 16), wood);
   body.scale.set(0.66, 0.94, 0.22);
@@ -587,7 +587,7 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
       const playing = lift * (1 - finish * 0.72);
       const rootX = lerp(-0.72, -0.42, lift) + Math.sin(time * 1.8) * 0.055;
       const guitarY = lerp(restingY, playingY, lift);
-      guitar.position.set(guitarX + (1 - lift) * 0.10, guitarY, -0.18);
+      guitar.position.set(guitarX + (1 - lift) * 0.10, guitarY, -0.20);
       guitar.rotation.z = lerp(-0.22, 0, lift) + Math.sin(time * 1.7) * 0.035 * playing;
 
       // Two clear chord changes during the playing section; the wrist remains
@@ -609,7 +609,7 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
       // Left hand strums across the sound-hole band with an obvious forearm
       // sweep. The bent elbow follows rather than stretching from the shoulder.
       const strumWorldX = guitar.position.x + 0.02 + Math.abs(beat) * 0.07;
-      const strumWorldY = guitarY - 0.02 + strum * 0.24;
+      const strumWorldY = guitarY - 0.02 + strum * 0.30;
       pose.leftElbow = [guitar.position.x - 0.28 - rootX, guitarY + 0.42 + strum * 0.10];
       pose.leftHand = [strumWorldX - rootX, strumWorldY];
 
