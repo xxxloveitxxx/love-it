@@ -111,7 +111,7 @@
   function actorFootStage(actor, side) {
     if (actor.renderer && actor.renderer.skeleton) {
       const resolved = actor.renderer.skeleton.resolve(actor.pose);
-      const ankle = resolved?.bones?.[\`shin.\${side}\`]?.end;
+      const ankle = resolved?.bones?.[`shin.${side}`]?.end;
       if (!ankle) return null;
       const sway = jointState(actor.joints.sway);
       const rawX = Number(gsap.getProperty(actor.g, "x"));
@@ -125,7 +125,7 @@
       };
     }
     const stage = document.getElementById("stage");
-    const ankle = actor.joints[\`footWrap\${side}\`];
+    const ankle = actor.joints[`footWrap${side}`];
     if (!stage || !ankle || typeof ankle.getCTM !== "function") return null;
     const point = stage.createSVGPoint();
     point.x = 0;
