@@ -13,6 +13,16 @@ type Pose = {
   leftKnee: Point; leftFoot: Point; rightKnee: Point; rightFoot: Point;
 };
 
+type MotionFamily = "locomotion" | "force" | "rhythmic" | "manipulation" | "recovery";
+type MotionBeat = {
+  family: MotionFamily;
+  start: number;
+  duration: number;
+  weight: number;
+  side: number;
+};
+type MotionPlan = {beats: MotionBeat[]; seed: number};
+
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 const smooth = (value: number) => {
   const t = clamp01(value);
@@ -104,7 +114,8 @@ function solveTwoBone(
   return {joint: firstError <= secondError ? first : second, end};
 }
 
-function applyPose(rig: any, pose: Pose) {
+function applyPose(rig: any, pose: Pose, time = 0) {
+  pose = applyMotionLayer(pose, rig.motion, time);
   const root = pose.x;
   const baseY = pose.y;
   const hipCenter = point(root, baseY + 0.98);
@@ -218,6 +229,173 @@ function mixPose(a: Pose, b: Pose, amount: number): Pose {
   };
 }
 
+
+function motionFamily(action: string): MotionFamily {
+  const name = String(action || "").toLowerCase().replace(/[^a-z_]/g, "");
+  if (/(fall|collapse|recover|stand_up)/.test(name)) return "recovery";
+  if (/(walk|run|move|travel|climb|step|approach|retreat)/.test(name)) return "locomotion";
+  if (/(push|pull|lift|carry|pick|raise|drag|hold|support)/.test(name)) return "force";
+  if (/(play|strum|practice|dance|perform|sing)/.test(name)) return "rhythmic";
+  return "manipulation";
+}
+
+/**
+ * Converts the planner's timed action events into a reusable body-motion score.
+ * The score is independent of the prop/scene layout; every scene uses the same
+ * full-body balance, stance, gait and secondary-motion solver.
+ */
+function makeMotionPlan(sceneData: Record<string, any>, duration: number, sceneStart: number): MotionPlan {
+  const safeDuration = Math.max(0.5, Number.isFinite(duration) ? duration : 5);
+  const visual = sceneData.visual_scene || {};
+  const objects = Array.isArray(visual.objects) ? visual.objects : [];
+  const actions = Array.isArray(visual.actions) ? visual.actions : [];
+  const beats: MotionBeat[] = [];
+
+  for (const item of actions) {
+    const action = String(item?.action || "").trim();
+    if (!action) continue;
+    const at = Number(item.at);
+    const localAt = Number.isFinite(at) ? at - sceneStart : 0;
+    const start = Math.max(0, Math.min(safeDuration * 0.82, localAt - 0.32));
+    const available = Math.max(0.45, safeDuration - start);
+    const target = objects.find((object: any) => String(object.id || "") === String(item.target || ""));
+    const side = target?.side === "left" ? -1 : target?.side === "right" ? 1 : 0;
+    beats.push({
+      family: motionFamily(action),
+      start,
+      duration: Math.min(3.6, available),
+      weight: Math.max(0.55, Math.min(1.15, Number(item.intensity) || 0.92)),
+      side,
+    });
+  }
+
+  // Some conservative planner-generated teaching beats do not yet carry a
+  // model action. Give those beats a general physical activity profile rather
+  // than leaving the character as a static prop. This only chooses a movement
+  // family; it does not prescribe a scene-specific pose.
+  if (beats.length === 0) {
+    const context = [
+      sceneData.title || "", sceneData.kicker || "", sceneData.semantic_type || "",
+      ...((Array.isArray(sceneData.steps) ? sceneData.steps : []).map((step: any) => step.text || "")),
+    ].join(" ").toLowerCase();
+    let family: MotionFamily = "manipulation";
+    if (/(guitar|instrument|strum|music|play)/.test(context)) family = "rhythmic";
+    else if (/(walk|travel|delay|decade|procrast|inaction|retreat)/.test(context)) family = "locomotion";
+    else if (/(push|lift|carry|climb|complex|attainable|obstacle)/.test(context)) family = "force";
+    beats.push({
+      family,
+      start: 0.08,
+      duration: Math.max(0.45, safeDuration * 0.86),
+      weight: 0.76,
+      side: 0,
+    });
+  }
+
+  beats.sort((a, b) => a.start - b.start);
+  return {beats, seed: (String(sceneData.title || "").length % 7) * 0.31};
+}
+
+/**
+ * Full-body procedural follow-through applied to every authored pose:
+ * planted-foot compensation, alternating gait, load/squat/release, rhythmic
+ * weight shifts, and head/torso counter-motion. The authored hand contacts
+ * remain the targets, while legs and core react to the action taking place.
+ */
+function applyMotionLayer(pose: Pose, plan: MotionPlan | undefined, time: number): Pose {
+  const out: Pose = {
+    ...pose,
+    leftElbow: [...pose.leftElbow] as Point,
+    leftHand: [...pose.leftHand] as Point,
+    rightElbow: [...pose.rightElbow] as Point,
+    rightHand: [...pose.rightHand] as Point,
+    leftKnee: [...pose.leftKnee] as Point,
+    leftFoot: [...pose.leftFoot] as Point,
+    rightKnee: [...pose.rightKnee] as Point,
+    rightFoot: [...pose.rightFoot] as Point,
+  };
+  const seed = plan?.seed || 0;
+  // Breathing and small balance corrections persist between deliberate actions.
+  out.y += Math.sin(time * 2.05 + seed) * 0.009;
+  out.headTilt += Math.sin(time * 1.35 + seed * 0.7) * 0.012;
+
+  for (const beat of plan?.beats || []) {
+    const elapsed = time - beat.start;
+    if (elapsed < 0 || elapsed > beat.duration) continue;
+    const phase = clamp01(elapsed / Math.max(0.45, beat.duration));
+    const enter = smooth(phase / 0.16);
+    const leave = 1 - smooth((phase - 0.82) / 0.18);
+    const active = enter * leave * beat.weight;
+    if (active <= 0.001) continue;
+    const effort = Math.sin(Math.PI * phase);
+    const side = beat.side || 1;
+
+    if (beat.family === "locomotion") {
+      const gait = elapsed * 7.1 + seed;
+      const stride = Math.sin(gait);
+      const leftLift = Math.max(0, Math.cos(gait));
+      const rightLift = Math.max(0, -Math.cos(gait));
+      out.leftFoot[0] += stride * 0.085 * active;
+      out.rightFoot[0] -= stride * 0.085 * active;
+      out.leftFoot[1] += leftLift * 0.12 * active;
+      out.rightFoot[1] += rightLift * 0.12 * active;
+      out.leftKnee[0] += stride * 0.045 * active;
+      out.rightKnee[0] -= stride * 0.045 * active;
+      out.leftKnee[1] += leftLift * 0.075 * active;
+      out.rightKnee[1] += rightLift * 0.075 * active;
+      out.y += Math.abs(stride) * 0.022 * active;
+      out.lean += 0.045 * active + Math.max(0, stride) * 0.018 * active;
+      out.headTilt -= 0.018 * active;
+    } else if (beat.family === "force") {
+      // Load the stance before effort, then extend through the hips and knees.
+      const load = Math.sin(Math.PI * phase);
+      const drive = smooth(phase / 0.23) * (1 - smooth((phase - 0.76) / 0.24));
+      const release = smooth((phase - 0.58) / 0.38);
+      out.leftKnee[1] -= 0.075 * load * active;
+      out.rightKnee[1] -= 0.075 * load * active;
+      out.leftFoot[0] -= 0.025 * side * drive * active;
+      out.rightFoot[0] -= 0.025 * side * drive * active;
+      out.y += -0.035 * load * active + 0.035 * release * active;
+      out.lean += side * 0.075 * drive * active;
+      out.headTilt -= side * 0.025 * drive * active;
+    } else if (beat.family === "rhythmic") {
+      const pulse = Math.sin(elapsed * 6.2 + seed);
+      const counterPulse = Math.sin(elapsed * 6.2 + seed + Math.PI);
+      out.x += pulse * 0.032 * active;
+      out.y += Math.max(0, pulse) * 0.026 * active;
+      out.lean += 0.025 * active + Math.abs(pulse) * 0.025 * active;
+      out.leftFoot[1] += Math.max(0, pulse) * 0.045 * active;
+      out.rightFoot[1] += Math.max(0, counterPulse) * 0.045 * active;
+      out.leftKnee[1] += Math.max(0, pulse) * 0.025 * active;
+      out.rightKnee[1] += Math.max(0, counterPulse) * 0.025 * active;
+      out.headTilt += pulse * 0.018 * active;
+    } else if (beat.family === "recovery") {
+      const collapse = Math.sin(Math.PI * phase);
+      const regain = smooth((phase - 0.55) / 0.4);
+      out.y -= 0.065 * collapse * active;
+      out.lean += 0.09 * (1 - regain) * active - 0.035 * regain * active;
+      out.leftKnee[1] -= 0.06 * collapse * active;
+      out.rightKnee[1] -= 0.06 * collapse * active;
+      out.headTilt += 0.035 * (1 - regain) * active;
+    } else {
+      // Generic hand-work actions: the torso counterbalances the reaching side
+      // and the supporting leg absorbs the small shifts instead of freezing.
+      const reach = Math.sin(phase * Math.PI * 2.2 + seed);
+      out.x -= reach * 0.035 * active;
+      out.lean += 0.045 * active + Math.abs(reach) * 0.018 * active;
+      out.leftKnee[0] -= reach * 0.025 * active;
+      out.rightKnee[0] -= reach * 0.025 * active;
+      out.leftFoot[0] -= reach * 0.018 * active;
+      out.rightFoot[0] -= reach * 0.018 * active;
+      out.headTilt -= 0.028 * active;
+    }
+  }
+
+  // Feet must not sink through the floor when the procedural layer crouches.
+  out.leftFoot[1] = Math.max(0.075, out.leftFoot[1]);
+  out.rightFoot[1] = Math.max(0.075, out.rightFoot[1]);
+  return out;
+}
+
 function makeCube(scene: any, size: number, x: number, y: number, color = "#8794a0") {
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(size, size, size),
@@ -252,9 +430,10 @@ function makeBaseScene(width: number, height: number) {
   return {scene, camera};
 }
 
-function makePracticeScene(width: number, height: number, duration: number): StickmanSceneBundle {
+function makePracticeScene(width: number, height: number, duration: number, motion: MotionPlan): StickmanSceneBundle {
   const {scene, camera} = makeBaseScene(width, height);
   const rig = makeRig(scene);
+  rig.motion = motion;
   const rootX = -0.98;
   const pickupX = -0.48;
   const stackX = 0.56;
@@ -315,14 +494,15 @@ function makePracticeScene(width: number, height: number, duration: number): Sti
         lerp(1.10, handY + 0.42, travel)];
       pose.rightElbow = [lerp(-0.62, rightHandX + 0.25, travel) - rootX,
         lerp(1.08, handY + 0.42, travel)];
-      applyPose(rig, pose);
+      applyPose(rig, pose, time);
     },
   };
 }
 
-function makeDelayScene(width: number, height: number, duration: number): StickmanSceneBundle {
+function makeDelayScene(width: number, height: number, duration: number, motion: MotionPlan): StickmanSceneBundle {
   const {scene, camera} = makeBaseScene(width, height);
   const rig = makeRig(scene);
+  rig.motion = motion;
   return {
     scene, camera,
     update: (time: number) => {
@@ -371,14 +551,15 @@ function makeDelayScene(width: number, height: number, duration: number): Stickm
       } else {
         pose = mixPose(recovered, committed, actionT);
       }
-      applyPose(rig, pose);
+      applyPose(rig, pose, time);
     },
   };
 }
 
-function makeTimeComparisonScene(width: number, height: number, duration: number): StickmanSceneBundle {
+function makeTimeComparisonScene(width: number, height: number, duration: number, motion: MotionPlan): StickmanSceneBundle {
   const {scene, camera} = makeBaseScene(width, height);
   const rig = makeRig(scene);
+  rig.motion = motion;
 
   // A large book is the task: he opens it, abandons it, then returns to it.
   const desk = new THREE.Mesh(
@@ -485,7 +666,7 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
         book.position.y = bookY + Math.sin(pull * Math.PI) * 0.10;
         applyBookOpen(open, firstPhase);
         const rootX = lerp(-0.34, -0.20, pull);
-        applyPose(rig, readingPose(rootX, time, open, 0.85));
+        applyPose(rig, readingPose(rootX, time, open, 0.85), time);
         return;
       }
 
@@ -507,7 +688,7 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
           leftKnee: [-0.42, 0.34], leftFoot: [-0.55, 0.12],
           rightKnee: [0.38, 0.34], rightFoot: [0.52, 0.12],
         };
-        applyPose(rig, mixPose(walking, slumped, slump));
+        applyPose(rig, mixPose(walking, slumped, slump), time);
         return;
       }
 
@@ -520,14 +701,15 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
       const pose = returnPhase < 0.24
         ? walkingPose(rootX, returnPhase * duration * 5.5)
         : readingPose(-0.50, time, open, 0.9);
-      applyPose(rig, pose);
+      applyPose(rig, pose, time);
     },
   };
 }
 
-function makeGuitarScene(width: number, height: number, duration: number): StickmanSceneBundle {
+function makeGuitarScene(width: number, height: number, duration: number, motion: MotionPlan): StickmanSceneBundle {
   const {scene, camera} = makeBaseScene(width, height);
   const rig = makeRig(scene);
+  rig.motion = motion;
   const guitar = new THREE.Group();
   const guitarX = -0.05;
   const restingY = 0.96;
@@ -630,16 +812,17 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
         lerp(pose.leftElbow[0], guitar.position.x - rootX - 0.20, finish),
         lerp(pose.leftElbow[1], 1.92, finish),
       ];
-      applyPose(rig, pose);
+      applyPose(rig, pose, time);
       strings.forEach((string, index) => {
         string.position.y = strum * 0.08 * (index % 2 ? -1 : 1);
       });
     },
   };
 }
-function makeComplexityScene(width: number, height: number, duration: number): StickmanSceneBundle {
+function makeComplexityScene(width: number, height: number, duration: number, motion: MotionPlan): StickmanSceneBundle {
   const {scene, camera} = makeBaseScene(width, height);
   const rig = makeRig(scene);
+  rig.motion = motion;
   const size = 0.62;
   const start = [[-0.28, 0.31], [0.34, 0.31], [-0.28, 0.93], [0.34, 0.93]];
   const end = [[-1.00, 0.31], [-0.45, 0.76], [0.00, 1.21], [0.45, 1.66]];
@@ -674,7 +857,7 @@ function makeComplexityScene(width: number, height: number, duration: number): S
         const approach = smooth(progress / 0.18);
         const pose = walkingPose(lerp(-1.72, -1.20, approach), time * 0.9);
         pose.lean = 0.18;
-        applyPose(rig, pose);
+        applyPose(rig, pose, time);
         return;
       }
 
@@ -696,7 +879,7 @@ function makeComplexityScene(width: number, height: number, duration: number): S
         pose.rightFoot = [0.18, 0.12];
         // Transfer body weight forward as the blocks separate.
         pose.x += pushAmount * 0.07;
-        applyPose(rig, pose);
+        applyPose(rig, pose, time);
         return;
       }
 
@@ -736,14 +919,15 @@ function makeComplexityScene(width: number, height: number, duration: number): S
         pose.leftElbow = [-0.30, 1.78];
         pose.leftHand = [-0.34, 1.44];
       }
-      applyPose(rig, pose);
+      applyPose(rig, pose, time);
     },
   };
 }
 
-function makeLiftScene(width: number, height: number, duration: number): StickmanSceneBundle {
+function makeLiftScene(width: number, height: number, duration: number, motion: MotionPlan): StickmanSceneBundle {
   const {scene, camera} = makeBaseScene(width, height);
   const rig = makeRig(scene);
+  rig.motion = motion;
   const block = makeCube(scene, 0.72, 0.2, 0.36, "#a4a49a");
   return {
     scene, camera,
@@ -762,13 +946,13 @@ function makeLiftScene(width: number, height: number, duration: number): Stickma
       pose.leftFoot = [-0.40, 0.12];
       pose.rightKnee = [0.30, lerp(0.45, 0.58, lift)];
       pose.rightFoot = [0.32, 0.12];
-      applyPose(rig, pose);
+      applyPose(rig, pose, time);
     },
   };
 }
 
 export function makeStickmanScene(
-  width: number, height: number, sceneData: Record<string, any>, sceneDuration = 5,
+  width: number, height: number, sceneData: Record<string, any>, sceneDuration = 5, sceneStart = 0,
 ): StickmanSceneBundle | null {
   const visual = sceneData.visual_scene || {};
   const objects = Array.isArray(visual.objects) ? visual.objects : [];
@@ -789,6 +973,7 @@ export function makeStickmanScene(
   const geoCount = Array.from(tokens).filter((token) => GEO_TERMS.has(token)).length;
   if (geoCount >= 2) return null;
 
+  const motion = makeMotionPlan(sceneData, sceneDuration, sceneStart);
   const actionNames = actions.map((item: any) => String(item.action || "").toLowerCase());
   const hasComplexity = tokens.has("complex") || tokens.has("attainable") ||
     actionNames.some((name: string) => ["shrink", "split", "break", "transform", "simplify"].includes(name));
@@ -800,12 +985,12 @@ export function makeStickmanScene(
 
   // The stickman is the explanatory subject. Contextual objects cannot override
   // the scene's action or relationship when selecting its animation.
-  if (hasComplexity) return makeComplexityScene(width, height, sceneDuration);
-  if (hasDelay && hasLearning) return makeTimeComparisonScene(width, height, sceneDuration);
-  if (hasDelay) return makeDelayScene(width, height, sceneDuration);
-  if (hasGuitar) return makeGuitarScene(width, height, sceneDuration);
-  if (isLift) return makeLiftScene(width, height, sceneDuration);
-  if (isWalk) return makeDelayScene(width, height, sceneDuration);
-  if (hasLearning) return makePracticeScene(width, height, sceneDuration);
-  return makePracticeScene(width, height, sceneDuration);
+  if (hasComplexity) return makeComplexityScene(width, height, sceneDuration, motion);
+  if (hasDelay && hasLearning) return makeTimeComparisonScene(width, height, sceneDuration, motion);
+  if (hasDelay) return makeDelayScene(width, height, sceneDuration, motion);
+  if (hasGuitar) return makeGuitarScene(width, height, sceneDuration, motion);
+  if (isLift) return makeLiftScene(width, height, sceneDuration, motion);
+  if (isWalk) return makeDelayScene(width, height, sceneDuration, motion);
+  if (hasLearning) return makePracticeScene(width, height, sceneDuration, motion);
+  return makePracticeScene(width, height, sceneDuration, motion);
 }
