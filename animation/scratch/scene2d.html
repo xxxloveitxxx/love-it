@@ -2250,7 +2250,8 @@
       const gap = Math.abs(prop.x - actor.x);
       const travel = clamp(gap - 235, 0, 220);
       const endX = clamp(prop.x + direction * travel, 210, W - 210);
-      tl.to(prop.g, {x: endX, duration: span * 0.82, ease: "power2.in"}, at);
+      const pressDuration = Math.max(span * 0.82, 0.55);
+      tl.to(prop.g, {x: endX, duration: pressDuration, ease: "power2.in"}, at);
       prop.x = endX;
       prop.figures.forEach((figure, i) => {
         const stagger = i * 0.08;
@@ -2263,22 +2264,25 @@
           duration: span * 0.38, transformOrigin: "50% 100%", ease: "power2.in",
         }, at + stagger);
         if (nearArm) {
-          tl.to(nearArm.line, {
-            attr: {x2: reachX, y2: reachY},
-            duration: span * 0.38, ease: "power2.in",
+          // Drive SVG line/circle attributes through a numeric proxy instead
+          // of relying on CSS interpolation of SVG geometry attributes.
+          const reachState = {x: nearArm.rest.x, y: nearArm.rest.y};
+          const updateReach = () => {
+            nearArm.line.setAttribute("x2", String(reachState.x));
+            nearArm.line.setAttribute("y2", String(reachState.y));
+            nearArm.hand.setAttribute("cx", String(reachState.x));
+            nearArm.hand.setAttribute("cy", String(reachState.y));
+          };
+          tl.to(reachState, {
+            x: reachX, y: reachY,
+            duration: pressDuration * 0.44, ease: "power2.in",
+            onUpdate: updateReach,
           }, at + stagger);
-          tl.to(nearArm.hand, {
-            attr: {cx: reachX, cy: reachY},
-            duration: span * 0.38, ease: "power2.in",
-          }, at + stagger);
-          tl.to(nearArm.line, {
-            attr: {x2: nearArm.rest.x, y2: nearArm.rest.y},
-            duration: span * 0.30, ease: "sine.out",
-          }, at + span * 0.60 + stagger);
-          tl.to(nearArm.hand, {
-            attr: {cx: nearArm.rest.x, cy: nearArm.rest.y},
-            duration: span * 0.30, ease: "sine.out",
-          }, at + span * 0.60 + stagger);
+          tl.to(reachState, {
+            x: nearArm.rest.x, y: nearArm.rest.y,
+            duration: pressDuration * 0.26, ease: "sine.out",
+            onUpdate: updateReach,
+          }, at + pressDuration * 0.74 + stagger);
         }
         tl.to(figure, {
           rotation: direction * 7, x: direction * (5 + i * 2),

@@ -599,7 +599,7 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn('actionFns.kneel(actor, {...step, leanAway: true, holdLow: true}, at, span)', self.html)
         self.assertIn('press(prop, step, at, span)', self.html)
         self.assertIn('const gap = Math.abs(prop.x - actor.x);', self.html)
-        self.assertIn('const travel = clamp(gap - 270, 0, 220);', self.html)
+        self.assertIn('const travel = clamp(gap - 235, 0, 220);', self.html)
         self.assertIn('const endX = clamp(prop.x + direction * travel, 210, W - 210);', self.html)
         self.assertIn("R: {x: 44, y: -280}", self.html)
         self.assertIn("const scaleHandleX = targetProp.x - 55;", self.html)
@@ -1332,6 +1332,7 @@ const {chromium} = require(process.argv[1]);
     };
     return {
       before: sample(0.55),
+      reaching: sample(1.05),
       pressed: sample(1.45),
       crouched: sample(1.80),
       held: sample(2.65),
@@ -1351,7 +1352,7 @@ const {chromium} = require(process.argv[1]);
             result = json.loads(run.stdout)
             self.assertIsNone(result["sceneError"], result["sceneError"])
             self.assertLess(result["pressed"]["crowdX"], result["before"]["crowdX"] - 140)
-            self.assertLess(result["pressed"]["leftCrowdArm"], result["before"]["leftCrowdArm"] - 30,
+            self.assertLess(result["reaching"]["leftCrowdArm"], result["before"]["leftCrowdArm"] - 30,
                             "the nearest crowd member must reach toward the character")
             self.assertGreater(result["crouched"]["rootY"], result["held"]["rootY"] + 16,
                                "the recoil pulse must compress the body before it settles")
