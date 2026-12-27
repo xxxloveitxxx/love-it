@@ -1496,8 +1496,13 @@ const {chromium} = require(process.argv[1]);
             for phase in ("carried", "reaching", "celebrating"):
                 self.assertLess(result[phase]["distance"], 12.0,
                                 f"weight detached during {phase}: {result[phase]}")
-                self.assertGreater(result[phase]["grip"]["x"] - result[phase]["rootX"], 120,
-                                   f"held weight must stay beside the head, not behind it: {result[phase]}")
+                grip_dx = result[phase]["grip"]["x"] - result[phase]["rootX"]
+                self.assertGreater(grip_dx, 35,
+                                   f"held weight must stay beside the carrying hand: {result[phase]}")
+                self.assertLess(grip_dx, 100,
+                                f"carry hand must stay down at the hip, not up by the head: {result[phase]}")
+                self.assertGreater(result[phase]["grip"]["y"], 850,
+                                   f"carried weight should remain below shoulder height: {result[phase]}")
             self.assertGreater(result["reaching"]["handL"]["x"],
                                result["carried"]["handL"]["x"] + 20,
                                "the free hand must reach toward the goal while the other hand carries")

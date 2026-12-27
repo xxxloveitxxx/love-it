@@ -853,8 +853,11 @@ def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
         steps = [
             {"t": 0.2, "actor": "you", "action": "walk", "x": 0.43},
             {"t": 1.0, "actor": "you", "action": "push", "target": "boulder", "x": 0.66},
-            {"t": 2.4, "actor": "you", "action": "climb", "target": "goal", "x": 0.78},
         ]
+        if re.search(r"\b(climb(?:ing|ed)?|stairs?)\b", lower):
+            steps.append({"t": 2.4, "actor": "you", "action": "climb", "target": "goal", "x": 0.78})
+        else:
+            steps.append({"t": 2.4, "actor": "you", "action": "point", "target": "goal", "x": 0.78})
     elif re.search(r"\b(doubt|uncertain|not sure|hesitat)\b", lower):
         props = [{"id": "pressure", "type": "boulder", "x": 0.58}]
         steps = [
