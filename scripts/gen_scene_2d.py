@@ -208,7 +208,8 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
     door = bool(re.search(r"\b(stay(?:ing)? in|get out|leave|leaving|inside|door|room)\b", lower))
     gift = bool(re.search(r"\b(gift|give everybody|give everyone|give them)\b", lower))
     tradeoff = bool(re.search(r"\b(trade.?offs?|sacrific(?:e|es)|balance)\b", lower))
-    desire = bool(re.search(r"\b(want|wants|wanted|wanting|desire|desiring|hope|hoping|goal|achiev(?:e|es|ed|ing)|pursu(?:e|es|ed|ing)|aim(?:ing)?|get there)\b", lower))
+    desire = bool(re.search(r"\b(want|wants|wanted|wanting|desire|desiring|hope|hoping)\b", lower))
+    goal = bool(re.search(r"\b(goal|achiev(?:e|es|ed|ing)|pursu(?:e|es|ed|ing)|aim(?:ing)?|get there)\b", lower)) or (desire and not door)
     missed_workout = workout and bool(re.search(r"\b(miss|missed|skip|skipped)\b", lower)) and not desire
     phone = bool(re.search(r"\b(phone|text|texting|sms|dm|messages?)\b", lower))
     dialogue = bool(re.search(r"\b(friends?|saying|said|asked|told|telling|talking|speaking)\b", lower))
@@ -224,7 +225,7 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
     if effort and not tradeoff and not workout: need("boulder", 120)
     if tradeoff: need("scales", 125)
     if door and not workout: need("door", 105)
-    if desire: need("goal", 95)
+    if goal: need("goal", 95)
     if phone: need("phone", 85)
 
     priority = {
@@ -237,7 +238,7 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
         "volume": volume, "crowd": people,
         "boulder": doubt or (effort and not tradeoff and not workout),
         "scales": tradeoff, "door": door and not workout,
-        "goal": desire, "gift": gift, "phone": phone,
+        "goal": goal, "gift": gift, "phone": phone,
         "stairs": bool(re.search(r"\b(stairs?|climb(?:ing)?)\b", lower)),
         "bubble": dialogue or "?" in beat_text,
         "arrow": progression,
@@ -261,6 +262,12 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
 
     # Put paired objects on distinct sides of the stage. The actor starts left
     # of them, so walking, lifting and reaching can read as separate events.
+    if len(selected) == 1:
+        prop = selected[0]
+        actor_x = float(actors[0].get("x", 0.3))
+        prop_x = float(prop.get("x", 0.72))
+        if abs(prop_x - actor_x) < 0.22:
+            prop["x"] = 0.78 if actor_x < 0.5 else 0.22
     if len(selected) == 2:
         pair_x = {
             frozenset({"dumbbell", "goal"}): {"dumbbell": 0.48, "goal": 0.82},
@@ -270,7 +277,9 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
             frozenset({"boulder", "crowd"}): {"boulder": 0.48, "crowd": 0.83},
             frozenset({"volume", "crowd"}): {"volume": 0.48, "crowd": 0.83},
             frozenset({"door", "crowd"}): {"door": 0.58, "crowd": 0.84},
-        }.get(frozenset(selected_types), {})
+        }.get(frozenset(selected_types), {
+            selected[0]["type"]: 0.48, selected[1]["type"]: 0.83,
+        })
         for prop in selected:
             if prop["type"] in pair_x:
                 prop["x"] = pair_x[prop["type"]]
@@ -314,8 +323,10 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
         for existing in steps:
             if not existing.get("actor") or existing.get("action") != action:
                 continue
-            close_in_time = abs(float(existing.get("t", -99)) - at) < 0.35
             same_target = target is None or existing.get("target") == target
+            if action not in {"walk", "run"} and same_target:
+                return
+            close_in_time = abs(float(existing.get("t", -99)) - at) < 0.35
             same_x = x is None or (existing.get("x") is not None and abs(float(existing["x"]) - x) < 0.10)
             if close_in_time and same_target and same_x:
                 return
@@ -351,7 +362,10 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
             # A missed workout is an avoidance action: do not also lift the weight.
             steps = [s for s in steps if not (
                 s.get("actor") and s.get("target") == weight and
-                s.get("action") in {"pick_up", "lift", "carry", "drop", "give", "receive"}
+                s.get("action") in {"reach", "pick_up", "lift", "carry", "drop", "give", "receive"}
+            )]
+            steps = [s for s in steps if not (
+                s.get("actor") and s.get("action") in {"nod", "shrug", "shake", "think", "slump"}
             )]
             actor_event("look", 0.25, weight)
             actor_event("turn", 0.95)
