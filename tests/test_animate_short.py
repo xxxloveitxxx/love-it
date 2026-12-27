@@ -576,8 +576,8 @@ class VisualQATests(unittest.TestCase):
                 return self.status
             def __iter__(self):
                 return iter([
-                    b'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\\n',
-                    b'data: [DONE]\\n',
+                    b'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n',
+                    b'data: [DONE]\n',
                 ])
 
         with mock.patch.dict("os.environ", {

@@ -584,7 +584,7 @@ def _poll_nim_status(
             status_url, method="GET",
             headers={
                 "Authorization": f"Bearer {api_key}",
-                "Accept": "text/event-stream, application/json",
+                "Accept": "text/event-stream",
             },
         )
         with urllib.request.urlopen(req, timeout=min(60.0, remaining)) as response:
