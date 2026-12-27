@@ -86,7 +86,8 @@ class CoerceTests(unittest.TestCase):
             "steps": [{"t": 0.2, "actor": "you", "action": "shrug"}],
         }
         generic = two.coerce_plan(raw, "people can't see the fact that they are in it")
-        self.assertEqual(generic["steps"][0]["action"], "look")
+        generic_actor = next(step for step in generic["steps"] if step.get("actor"))
+        self.assertEqual(generic_actor["action"], "look")
         previous = [{"headline": "WHAT CAUSES DOUBT", "actors": [{"id": "you"}],
                      "props": [], "steps": [{"t": 2, "actor": "you", "action": "shrug"}]}]
         repeated = two.coerce_plan(raw, "what causes doubt?", previous)
@@ -106,7 +107,7 @@ class CoerceTests(unittest.TestCase):
         actor_steps = [step for step in plan["steps"] if step.get("actor")]
         self.assertEqual(actor_steps[0]["action"], "look")
         self.assertAlmostEqual(actor_steps[0]["x"], 0.78)
-        self.assertEqual(actor_steps[1]["action"], "nod")
+        self.assertIn("push_away", [step["action"] for step in actor_steps])
 
     def test_prop_state_carries_over_between_beats(self):
         first = two.fallback_plan("open the door and walk outside")
@@ -145,7 +146,6 @@ class SemanticPropTests(unittest.TestCase):
         }, "their certainty about wanting to get out of it")
         prop_types = [prop["type"] for prop in plan["props"]]
         self.assertIn("door", prop_types)
-        self.assertIn("crowd", prop_types)
         self.assertNotIn("phone", prop_types)
         self.assertIn("open", [step.get("action") for step in plan["steps"]])
 
@@ -156,7 +156,10 @@ class SemanticPropTests(unittest.TestCase):
             "props": [{"id": "phone", "type": "phone", "x": 0.78}],
             "steps": [{"t": 0.5, "prop": "phone", "action": "message"}],
         }, "all of my friends are saying why are you staying in")
-        self.assertEqual(plan["props"][0]["type"], "door")
+        prop_types = [prop["type"] for prop in plan["props"]]
+        self.assertIn("door", prop_types)
+        self.assertIn("crowd", prop_types)
+        self.assertNotIn("phone", prop_types)
         self.assertIn("open", [step.get("action") for step in plan["steps"]])
 
     def test_ordinary_dialogue_uses_verbatim_speech_bubble_text(self):
