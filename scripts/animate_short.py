@@ -163,7 +163,10 @@ def run(args: argparse.Namespace) -> int:
 
     silent = work / "short_silent.mp4"
     anim.assemble(plan, silent, total=duration)
-    captions = episode.write_captions(windowed, duration, work)
+    captions = None
+    if not getattr(args, "no_captions", False):
+        captions = episode.write_captions(
+            windowed, duration, work, primary_color="&H00000000")
     audio = None
     if args.audio:
         audio = trim_audio(Path(args.audio).resolve(), start, duration, work)
