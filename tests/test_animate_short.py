@@ -491,6 +491,7 @@ class VisualQATests(unittest.TestCase):
         )
         self.assertEqual(strict["props"][0]["type"], "bubble")
         self.assertEqual(repaired["props"][0]["type"], "stairs")
+        self.assertIn("walk", [step["action"] for step in repaired["steps"]])
         self.assertTrue(gen_scene_2d._has_story_action(repaired))
 
     def test_visual_repair_is_coerced_to_known_actions(self):
