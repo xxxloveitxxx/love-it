@@ -439,7 +439,7 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
         book.position.x = lerp(0.62, bookX, pull);
         book.position.y = bookY + Math.sin(pull * Math.PI) * 0.10;
         applyBookOpen(open, firstPhase);
-        const rootX = lerp(-0.70, -0.50, pull);
+        const rootX = lerp(-0.34, -0.20, pull);
         applyPose(rig, readingPose(rootX, time, open, 0.85));
         return;
       }
