@@ -1858,6 +1858,8 @@
       const otherSide = supportSide === "R" ? "L" : "R";
       const driver = {progress: 0};
       const recoil = {progress: 0};
+      const burdenBaseX = burden ? Number(burden.x) : 0;
+      const burdenBaseY = burden ? Number(burden.y ?? 870) : 0;
       const baseFeet = PROFILE_STANCE_FEET;
       const updateKneel = () => {
         const progress = clamp(driver.progress, 0, 1);
@@ -1883,9 +1885,16 @@
         jointSet(actor.joints.torso, leanDirection * torsoLean * progress);
         jointSet(actor.joints.head, -leanDirection * headCounterLean * progress);
         if (burden) {
+          // Keep the heavy thought physically seated on the upper back as the
+          // torso drops. Its base follows the same vertical displacement as
+          // the actor root, so it cannot float while the knees compress.
+          const burdenY = burdenBaseY + depth;
+          gsap.set(burden.g, {x: burdenBaseX, y: burdenY});
+          burden.x = burdenBaseX;
+          burden.y = burdenY;
           const sway = jointState(actor.joints.sway);
-          const handStageY = Number(burden.y ?? 870) - 48;
-          const handStageX = Number(burden.x) - facing * 48;
+          const handStageY = burdenY - 48;
+          const handStageX = burdenBaseX - facing * 48;
           const localX = (handStageX - Number(gsap.getProperty(actor.g, "x")) -
             Number(sway.x || 0) * actor.scale) / (actor.scale * facing);
           const localY = (handStageY - rootY) / actor.scale -
