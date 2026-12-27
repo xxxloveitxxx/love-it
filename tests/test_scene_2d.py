@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -113,6 +114,30 @@ class FallbackTests(unittest.TestCase):
             self.assertTrue(two.coerce_plan(plan, text), text)
 
 
+class SubjectDirectionTests(unittest.TestCase):
+    def test_requested_subject_guides_model_without_adding_unsupported_claims(self):
+        old_key, old_enabled = two.gc.KEY, two.gc.LLM_ENABLED
+        two.gc.KEY, two.gc.LLM_ENABLED = "test-key", True
+        response = json.dumps({
+            "headline": "STARTED RUNNING",
+            "actors": [{"id": "you", "x": 0.3}],
+            "props": [],
+            "steps": [{"t": 0.2, "actor": "you", "action": "walk", "x": 0.6}],
+            "labels": [],
+        })
+        try:
+            with patch.object(two.gc, "_post", return_value=(response, "test-model")) as post:
+                plan, authored = two.plan_beat(
+                    beat("I started running today."), subject="running")
+        finally:
+            two.gc.KEY, two.gc.LLM_ENABLED = old_key, old_enabled
+        prompt = post.call_args.args[0][1]["content"]
+        self.assertTrue(authored)
+        self.assertTrue(plan["headline"])
+        self.assertIn("REQUESTED SUBJECT: 'running'", prompt)
+        self.assertIn("unsupported by the beat text", prompt)
+
+
 class TemplateContractTests(unittest.TestCase):
     def setUp(self):
         self.html = TEMPLATE.read_text(encoding="utf-8")
@@ -150,10 +175,12 @@ class ShortPipelineTests(unittest.TestCase):
             pick.write_text(json.dumps({"start": 5.5, "end": 17.0, "duration": 11.5}))
             args = argparse.Namespace(pick=str(pick), words=str(ROOT / "tests/fixtures/anim_nim_words.json"),
                                       audio="", out=str(Path(tmp) / "out.mp4"), work_dir=str(Path(tmp) / "w"),
-                                      beat_seconds=4.5, mode="2d", no_llm=True, dry_run=True)
+                                      beat_seconds=4.5, mode="2d", no_llm=True, dry_run=True,
+                                      subject="guitar practice")
             self.assertEqual(short.run(args), 0)
             plan = json.loads((Path(tmp) / "w" / "short_plan.json").read_text())
         self.assertEqual(plan["planner"], "2d-rules")
+        self.assertEqual(plan["subject"], "guitar practice")
         self.assertGreaterEqual(len(plan["beats"]), 1)
         for entry in plan["beats"]:
             self.assertEqual(entry["renderer"], "2d")

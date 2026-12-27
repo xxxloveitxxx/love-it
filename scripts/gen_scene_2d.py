@@ -252,7 +252,8 @@ def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
     return _advance_from_previous(plan, previous[-1]) if previous else plan
 
 
-def plan_beat(beat: dict, context: str = "", previous: list[dict] | None = None) -> tuple[dict, bool]:
+def plan_beat(beat: dict, context: str = "", previous: list[dict] | None = None,
+              subject: str = "") -> tuple[dict, bool]:
     if not (gc.LLM_ENABLED and gc.KEY):
         return fallback_plan(beat["text"], previous), False
     prior = "\n".join(
@@ -265,7 +266,9 @@ def plan_beat(beat: dict, context: str = "", previous: list[dict] | None = None)
         {"role": "user", "content": (
             f"BEAT TEXT: {beat['text']!r}\n"
             f"DURATION: {round(float(beat['end']) - float(beat['start']), 2)}s\n"
-            f"FULL SHORT (context): {context!r}\n"
+            + (f"REQUESTED SUBJECT: {subject!r}. Use this only to guide the visual focus; "
+               "do not add facts, labels, or actions unsupported by the beat text.\n" if subject else "")
+            + f"FULL SHORT (context): {context!r}\n"
             + (f"PREVIOUS SHOTS (do not repeat their action, keep the same world):\n{prior}\n" if prior else "")
             + "Return the JSON choreography for this beat only.")},
     ]
@@ -287,11 +290,12 @@ def scene_spec(beat: dict, plan: dict, bg: str, accent: str) -> dict:
     }
 
 
-def generate_scenes(beats: list[dict], use_llm: bool = True, context: str = "") -> tuple[list[dict], str]:
+def generate_scenes(beats: list[dict], use_llm: bool = True, context: str = "",
+                    subject: str = "") -> tuple[list[dict], str]:
     plans, used_llm = [], False
     for beat in beats:
         if use_llm:
-            plan, authored = plan_beat(beat, context, plans)
+            plan, authored = plan_beat(beat, context, plans, subject)
             used_llm = used_llm or authored
         else:
             plan = fallback_plan(beat["text"], plans)

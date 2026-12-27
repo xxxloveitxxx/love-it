@@ -1,6 +1,9 @@
+import io
 import importlib.util
+import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +81,40 @@ class PickMomentBoundaryTests(unittest.TestCase):
         sents = pick_moment.sentences(words)
         result = pick_moment.score_window(sents, 0, 2, 1.8)
         self.assertIn("needs earlier context", result["notes"])
+
+
+class PickMomentTopicTests(unittest.TestCase):
+    CANDIDATES = [{
+        "start": 2.0, "end": 20.0, "duration": 18.0, "score": 1.0,
+        "text": "Building a daily running routine makes training easier.",
+    }]
+
+    def pick(self, relevant):
+        response = {
+            "choices": [{"message": {"content": json.dumps({
+                "index": 1, "title": "Build a running routine",
+                "reason": "It discusses the requested topic.", "relevant": relevant,
+            })}}],
+        }
+        with (
+            patch.object(pick_moment, "KEY", "test-key"),
+            patch.object(pick_moment, "URL", "https://example.test/v1"),
+            patch.object(pick_moment, "MODEL", "test-model"),
+            patch("urllib.request.urlopen", return_value=io.BytesIO(json.dumps(response).encode())) as request,
+        ):
+            result = pick_moment.ask_llm(self.CANDIDATES, 18, "running")
+        payload = json.loads(request.call_args.args[0].data)
+        return result, payload["messages"][1]["content"]
+
+    def test_topic_prompt_requires_a_substantive_match(self):
+        result, prompt = self.pick(True)
+        self.assertIsNotNone(result)
+        self.assertIn("requested subject is 'running'", prompt)
+        self.assertIn("loose thematic connection", prompt)
+
+    def test_topic_selection_rejects_a_nonmatching_candidate(self):
+        result, _ = self.pick(False)
+        self.assertIsNone(result)
 
 
 if __name__ == "__main__":

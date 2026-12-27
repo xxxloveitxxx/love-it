@@ -106,10 +106,12 @@ def run(args: argparse.Namespace) -> int:
     use_llm = not args.no_llm and not args.dry_run
     codes: list[str | None] = [None] * len(beats)
     plans: list[dict | None] = [None] * len(beats)
+    subject = str(getattr(args, "subject", "") or "").strip()
     if getattr(args, "mode", "2d") == "2d":
         specs, _ = gen.generate_specs(beats, use_llm=False)
         context = " ".join(beat["text"] for beat in beats)
-        plans, planner = gen_scene_2d.generate_scenes(beats, use_llm=use_llm, context=context)
+        plans, planner = gen_scene_2d.generate_scenes(
+            beats, use_llm=use_llm, context=context, subject=subject)
     elif getattr(args, "mode", "2d") == "code":
         specs, _ = gen.generate_specs(beats, use_llm=False)
         hints = [{"bg": s["bg"] if isinstance(s.get("bg"), str) else "#0a0a0f",
@@ -156,6 +158,7 @@ def run(args: argparse.Namespace) -> int:
 
     (work / "short_plan.json").write_text(
         json.dumps({"start": start, "end": end, "duration": duration, "planner": planner,
+                    "subject": subject,
                     "beats": plan}, indent=2), encoding="utf-8")
     if args.dry_run:
         print(f"wrote {work / 'short_plan.json'} (dry run)")
@@ -181,6 +184,7 @@ def main() -> int:
     ap.add_argument("--out", default="short_animated.mp4")
     ap.add_argument("--work-dir", default="anim_short")
     ap.add_argument("--beat-seconds", type=float, default=4.5)
+    ap.add_argument("--subject", default="", help="user-requested subject to guide scene direction")
     ap.add_argument("--mode", choices=("2d", "code", "spec"), default="2d",
                     help="code = NIM-authored GSAP scene per beat (default); spec = fixed element vocabulary")
     ap.add_argument("--no-llm", action="store_true", help="use the deterministic fallback only")

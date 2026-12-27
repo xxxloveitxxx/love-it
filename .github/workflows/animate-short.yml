@@ -8,14 +8,21 @@ on:
   workflow_dispatch:
     inputs:
       source_url:
-        description: "Direct video URL (defaults to the Alex Hormozi test source; replace for other videos)"
-        default: "https://github.com/xxxloveitxxx/love-it/releases/download/v0.0.0.0.0.0.0.0.0.1/How.to.Quickly.Go.From.Average.to.Insanely.Competent.-.Alex.Hormozi.mp4"
+        description: "Direct, publicly accessible video URL with audio"
+        required: true
+        type: string
+      subject:
+        description: "Subject to focus on; the source transcript must discuss it"
+        required: true
+        type: string
       seconds:
         description: "Short length the picker targets"
         default: "18"
+        type: string
       beat_seconds:
         description: "Seconds per generated scene"
         default: "4.5"
+        type: string
   push:
     branches: [idea, main]
     paths:
@@ -27,6 +34,7 @@ on:
       - "animation/scratch/**"
       - "tests/test_animate_short.py"
       - "tests/test_scene_2d.py"
+      - "tests/test_pick_moment_boundaries.py"
       - ".github/workflows/animate-short.yml"
 
 permissions:
@@ -39,6 +47,10 @@ env:
   EXPLAIN_LLM: "1"
   GEN_SCENES_LLM: "1"
   NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+  PICK_LLM_BASE_URL: https://integrate.api.nvidia.com/v1
+  PICK_LLM_MODEL: nvidia/nemotron-3.5-super-vl-120b-a12b
+  PICK_LLM_KEY: ${{ secrets.NVIDIA_API_KEY }}
+  PICK_LLM: "1"
 
 jobs:
   animate:
@@ -109,19 +121,32 @@ jobs:
       - name: Pick the short
         env:
           TARGET: ${{ inputs.seconds }}
+          PICK_TOPIC: ${{ inputs.subject }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            test -n "$PICK_TOPIC" || { echo "::error::A subject is required."; exit 1; }
+            test -n "$PICK_LLM_KEY" || { echo "::error::NVIDIA_API_KEY is required for subject matching."; exit 1; }
+          fi
           python scripts/pick_moment.py words.json "${TARGET:-18}" pick.json
           python - <<'PY'
           import json
+          import os
           p = json.load(open("pick.json"))
           print(f"picked {p['start']:.1f}-{p['end']:.1f}s ({p['duration']:.1f}s) {p.get('title','')!r}")
+          subject = os.environ.get("PICK_TOPIC", "").strip()
+          if subject:
+              assert p.get("requested_subject") == subject and p.get("subject_match"), \
+                  "Picker did not confirm a segment about the requested subject"
+              print(f"subject match: {subject}")
           assert p["end"] > p["start"], p
           PY
 
       - name: Generate the animation from scratch
         env:
           BEAT: ${{ inputs.beat_seconds || '4.5' }}
+          SUBJECT: ${{ inputs.subject }}
         run: |
           set -euo pipefail
           test -n "$NVIDIA_API_KEY" || { echo "::error::NVIDIA_API_KEY is missing; refusing deterministic fallback."; exit 1; }
@@ -129,12 +154,16 @@ jobs:
           timeout 2400 python scripts/animate_short.py \
             --pick pick.json --words words.json --audio "$AUDIO" \
             --out short_animated.mp4 --work-dir anim_short \
-            --beat-seconds "$BEAT" --mode 2d
+            --beat-seconds "$BEAT" --mode 2d --subject "$SUBJECT"
           python - <<'PY'
           import json, subprocess
+          import os
           plan = json.load(open("anim_short/short_plan.json"))
           print("planner:", plan["planner"], "beats:", len(plan["beats"]))
           assert plan["planner"] == "2d", "Nemotron did not choreograph every beat; refusing fallback output"
+          subject = os.environ.get("SUBJECT", "").strip()
+          if subject:
+              assert plan.get("subject") == subject, "Scene plan did not retain the requested subject"
           assert all(beat["renderer"] == "2d" and beat.get("plan") for beat in plan["beats"]), "A beat used a non-LLM fallback choreography"
           assert all(beat["plan"].get("steps") for beat in plan["beats"]), "A beat has no choreography steps"
           print("headlines:", [beat["plan"]["headline"].replace("\n", " / ") for beat in plan["beats"]])

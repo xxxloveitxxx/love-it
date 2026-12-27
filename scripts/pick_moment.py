@@ -317,15 +317,22 @@ def headline(text: str, limit: int = 60) -> str:
     return " ".join(words).rstrip(" ,.;:-")
 
 
-def ask_llm(cands: list[dict], target: float) -> dict | None:
+def ask_llm(cands: list[dict], target: float, topic: str = "") -> dict | None:
     lines = []
     for i, c in enumerate(cands, 1):
         lines.append(f"CANDIDATE {i} [{c['start']:.1f}s-{c['end']:.1f}s]\n{c['text']}\n")
+    topic_request = ""
+    if topic:
+        topic_request = (
+            f"The requested subject is {topic!r}. Select a candidate that substantively "
+            "discusses this subject, not one with only a loose thematic connection. "
+            "If none match, return index 0 and relevant false. Do not invent a match.\n\n"
+        )
     prompt = (
         f"You are choosing the moment to cut a {target:.0f} second vertical short "
-        "from a longer podcast. The candidates below are all about the right "
-        "length and start on a sentence boundary.\n\n"
-        "Pick the one that works best as a standalone clip for someone scrolling: "
+        "from a longer video. The candidates below are sentence-aligned windows.\n\n"
+        + topic_request
+        + "Pick the one that works best as a standalone clip for someone scrolling: "
         "it should open with something that stops the thumb - a question, a "
         "surprising claim, a number, a 'most people think' - and it should land "
         "a complete idea by the end. Prefer concrete and self-contained over "
@@ -336,6 +343,8 @@ def ask_llm(cands: list[dict], target: float) -> dict | None:
         "first frame, so make it say what the viewer gets or what they are "
         "doing wrong, in eight words at most, plain - not a teaser and not a "
         "topic label."
+        + (' Include "relevant": true only when the candidate discusses the requested subject.'
+           if topic else "")
     )
     body = json.dumps({
         "model": MODEL,
@@ -356,14 +365,20 @@ def ask_llm(cands: list[dict], target: float) -> dict | None:
         content = re.sub(r"^```(?:json)?|```$", "", content.strip(), flags=re.M).strip()
         data = json.loads(content[content.find("{"):])
         idx = int(data.get("index", 0))
+        if topic and data.get("relevant") is not True:
+            return None
         if not 1 <= idx <= len(cands):
             return None
         return {"candidate": cands[idx - 1], "title": headline(data.get("title", "")),
                 "reason": str(data.get("reason", ""))[:200]}
     except urllib.error.HTTPError as exc:
         print(f"pick: LLM choice failed ({exc})", file=sys.stderr)
+        if topic:
+            raise SystemExit("pick: subject matching failed because the LLM request failed") from exc
     except Exception as exc:  # noqa: BLE001
         print(f"pick: LLM choice failed ({exc})", file=sys.stderr)
+        if topic:
+            raise SystemExit("pick: subject matching failed because the LLM response was unusable") from exc
     return None
 
 
@@ -418,8 +433,13 @@ def main() -> None:
         raise SystemExit("usage: pick_moment.py words.json seconds [out.json]")
     words = load_words(sys.argv[1])
     target = float(sys.argv[2])
+    topic = os.environ.get("PICK_TOPIC", "").strip()
     if target <= 0:
         raise SystemExit("pick: target length must be greater than 0 seconds")
+    if len(topic) > 200:
+        raise SystemExit("pick: requested subject must be 200 characters or fewer")
+    if topic and not USE_LLM:
+        raise SystemExit("pick: subject-directed selection requires PICK_LLM_KEY and PICK_LLM=1")
     dst = sys.argv[3] if len(sys.argv) > 3 else "pick.json"
 
     if not words:
@@ -435,10 +455,22 @@ def main() -> None:
             raise SystemExit("pick: source has no terminal punctuation; cannot choose a complete clip")
         words = words[:last_terminal + 1]
         total = words[-1]["e"] - words[0]["s"]
-        result = {"start": words[0]["s"], "end": words[-1]["e"],
-                  "duration": total, "score": 0.0,
-                  "title": ask_title(" ".join(w["w"] for w in words)),
-                  "reason": "source is shorter than the target", "candidates": []}
+        text = " ".join(w["w"] for w in words)
+        if topic:
+            candidate = {"start": words[0]["s"], "end": words[-1]["e"],
+                         "duration": total, "score": 0.0, "text": text}
+            picked = ask_llm([candidate], target, topic)
+            if not picked:
+                raise SystemExit(f"pick: source does not contain a confirmed segment about {topic!r}")
+            result = {"start": words[0]["s"], "end": words[-1]["e"],
+                      "duration": total, "score": 0.0, "title": picked["title"],
+                      "reason": picked["reason"], "chosen_by": "llm",
+                      "requested_subject": topic, "subject_match": True, "candidates": []}
+        else:
+            result = {"start": words[0]["s"], "end": words[-1]["e"],
+                      "duration": total, "score": 0.0,
+                      "title": ask_title(text),
+                      "reason": "source is shorter than the target", "candidates": []}
         with open(dst, "w", encoding="utf-8") as fh:
             json.dump(result, fh, indent=1)
         print(f"pick: source is {total:.1f}s, shorter than {target:.0f}s - using all of it",
@@ -462,14 +494,18 @@ def main() -> None:
     if not cands:
         raise SystemExit("pick: could not build a window")
 
-    short = shortlist(cands, SHORTLIST)
+    short = shortlist(cands, max(SHORTLIST, 10) if topic else SHORTLIST)
     chosen = short[0]
     title, reason, by = "", "highest score", "rules"
     if USE_LLM:
-        picked = ask_llm(short, target)
+        picked = ask_llm(short, target, topic)
         if picked:
             chosen = picked["candidate"]
             title, reason, by = picked["title"], picked["reason"], "llm"
+        elif topic:
+            raise SystemExit(f"pick: no candidate matched the requested subject {topic!r}")
+    elif topic:
+        raise SystemExit(f"pick: no candidate matched the requested subject {topic!r}")
     if not title:
         title = spoken_title(chosen["text"])
         if title:
@@ -483,6 +519,7 @@ def main() -> None:
         "title": title,
         "reason": reason,
         "chosen_by": by,
+        **({"requested_subject": topic, "subject_match": by == "llm"} if topic else {}),
         "candidates": [
             {"start": round(c["start"], 2), "end": round(c["end"], 2),
              "score": round(c["score"], 2), "notes": c["notes"],
