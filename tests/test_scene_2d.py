@@ -225,7 +225,16 @@ class FallbackTests(unittest.TestCase):
                       {"t": 2, "actor": "you", "action": "shake"}],
         }, "what does it matter if you miss your workout?")
         self.assertIsNotNone(plan)
-        self.assertFalse(two._has_story_action(plan))
+        self.assertIn("dumbbell", [prop["type"] for prop in plan["props"]])
+        self.assertTrue(any(step.get("action") == "walk" and step.get("x") is not None
+                            for step in plan["steps"]))
+        self.assertTrue(two._has_story_action(plan))
+        raw_gestures = {"props": [], "steps": [
+            {"actor": "you", "action": "nod"},
+            {"actor": "you", "action": "turn"},
+            {"actor": "you", "action": "shake"},
+        ]}
+        self.assertFalse(two._has_story_action(raw_gestures))
 
     def test_staying_in_with_friends_uses_a_door_not_a_phone(self):
         plan = two.fallback_plan("all of my friends are saying, why are you staying in")
