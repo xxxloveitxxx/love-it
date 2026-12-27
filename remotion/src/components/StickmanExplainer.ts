@@ -529,9 +529,10 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
   const {scene, camera} = makeBaseScene(width, height);
   const rig = makeRig(scene);
   const guitar = new THREE.Group();
-  const guitarX = 0.10;
-  const guitarY = 1.18;
-  guitar.position.set(guitarX, guitarY, -0.24);
+  const guitarX = -0.15;
+  const restingY = 0.82;
+  const playingY = 1.30;
+  guitar.position.set(guitarX, restingY, 0.24);
   const wood = new THREE.MeshStandardMaterial({color: "#9b6848", roughness: 0.82});
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 16), wood);
   body.scale.set(0.66, 0.94, 0.22);
@@ -581,45 +582,61 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
     scene, camera,
     update: (time: number) => {
       const progress = clamp01(time / Math.max(1, duration));
-      const rootX = -0.05;
-      const beat = Math.sin(time * 6.8);
-      const strum = 0.5 + 0.5 * beat;
-      const chord = 0.5 - 0.5 * Math.cos(progress * Math.PI * 4.0);
-      const bodyBob = Math.sin(time * 4.2) * 0.07;
-      const weightShift = Math.sin(time * 3.4) * 0.10;
+      const lift = smooth(progress / 0.22);
+      const finish = smooth((progress - 0.86) / 0.14);
+      const playing = lift * (1 - finish * 0.72);
+      const rootX = lerp(-0.66, -0.30, lift) + Math.sin(time * 1.8) * 0.055;
+      const guitarY = lerp(restingY, playingY, lift);
+      guitar.position.set(guitarX + (1 - lift) * 0.10, guitarY, 0.24);
+      guitar.rotation.z = lerp(-0.22, 0, lift) + Math.sin(time * 1.7) * 0.035 * playing;
+
+      // Two clear chord changes during the playing section; the wrist remains
+      // on the fretboard rather than hovering beside the guitar.
+      const chord = smooth(0.5 + 0.5 * Math.sin(progress * Math.PI * 3.2 - 0.8));
+      const beat = Math.sin(time * 4.8);
+      const strumEnvelope = playing * smooth((progress - 0.15) / 0.10);
+      const strum = beat * strumEnvelope;
       const pose = standingPose(rootX, time);
-      pose.y = Math.max(0, bodyBob);
-      pose.x += weightShift;
-      pose.lean = 0.18 + Math.sin(time * 2.4) * 0.10;
-      pose.headTilt = 0.12 + Math.sin(time * 3.4) * 0.10;
+      pose.x += Math.sin(time * 1.8) * 0.045;
+      pose.y = Math.max(0, Math.sin(time * 3.6) * 0.055 * playing);
+      pose.lean = 0.12 + Math.sin(time * 2.1) * 0.08 + Math.abs(strum) * 0.07;
+      pose.headTilt = 0.10 + Math.sin(time * 2.6) * 0.08;
+      pose.leftKnee = [-0.28, 0.53 + Math.max(0, Math.sin(time * 3.6)) * 0.12];
+      pose.rightKnee = [0.26, 0.53 + Math.max(0, Math.cos(time * 3.6)) * 0.12];
+      pose.leftFoot = [-0.38, 0.12 + Math.max(0, Math.sin(time * 3.6)) * 0.06];
+      pose.rightFoot = [0.36, 0.12 + Math.max(0, Math.cos(time * 3.6)) * 0.06];
 
-      // Fretting hand reaches the neck; elbow bends back toward the chest.
-      const fretWorldX = guitarX + 0.26 + chord * 0.10;
-      const fretWorldY = guitarY + 0.78 + chord * 0.34;
-      pose.leftElbow = [0.08 - rootX, 1.80 + chord * 0.05];
-      pose.leftHand = [fretWorldX - rootX, fretWorldY];
+      // Left hand strums across the sound-hole band with an obvious forearm
+      // sweep. The bent elbow follows rather than stretching from the shoulder.
+      const strumWorldX = guitar.position.x + 0.02 + Math.abs(beat) * 0.07;
+      const strumWorldY = guitarY - 0.02 + strum * 0.31;
+      pose.leftElbow = [guitar.position.x - 0.28 - rootX, guitarY + 0.42 + strum * 0.10];
+      pose.leftHand = [strumWorldX - rootX, strumWorldY];
 
-      // A full down/up strum: wrist travels across the sound-hole band,
-      // forearm follows, shoulder rotates, and the torso reacts on the beat.
-      const strumWorldX = guitarX + 0.04 + Math.abs(beat) * 0.16;
-      const strumWorldY = guitarY - 0.05 + beat * 0.42;
-      pose.rightElbow = [guitarX - 0.14 - rootX + Math.abs(beat) * 0.08,
-        guitarY + 0.48 + beat * 0.13];
-      pose.rightHand = [strumWorldX - rootX, strumWorldY];
+      // Right hand presses the frets. Chord changes move it along the neck
+      // while its elbow stays bent toward the character's chest.
+      const fretWorldX = guitar.position.x + 0.31 + chord * 0.10;
+      const fretWorldY = guitarY + 0.83 + chord * 0.22;
+      pose.rightElbow = [guitar.position.x + 0.08 - rootX, guitarY + 0.76 + chord * 0.08];
+      pose.rightHand = [fretWorldX - rootX, fretWorldY];
 
-      pose.leftKnee = [-0.24, 0.54 + Math.max(0, Math.sin(time * 4.2)) * 0.14];
-      pose.rightKnee = [0.24, 0.54 + Math.max(0, Math.cos(time * 4.2)) * 0.14];
-      pose.leftFoot = [-0.36, 0.12];
-      pose.rightFoot = [0.36, 0.12];
+      // On the final beat the strumming arm lifts away and the character
+      // straightens while keeping the instrument held in playing position.
+      pose.leftHand = [
+        lerp(pose.leftHand[0], guitar.position.x - rootX - 0.10, finish),
+        lerp(pose.leftHand[1], 1.78, finish),
+      ];
+      pose.leftElbow = [
+        lerp(pose.leftElbow[0], guitar.position.x - rootX - 0.20, finish),
+        lerp(pose.leftElbow[1], 1.92, finish),
+      ];
       applyPose(rig, pose);
-      guitar.rotation.z = Math.sin(time * 2.2) * 0.04;
       strings.forEach((string, index) => {
-        string.position.y = beat * 0.055 * (index % 2 ? -1 : 1);
+        string.position.y = strum * 0.05 * (index % 2 ? -1 : 1);
       });
     },
   };
 }
-
 function makeComplexityScene(width: number, height: number, duration: number): StickmanSceneBundle {
   const {scene, camera} = makeBaseScene(width, height);
   const rig = makeRig(scene);
