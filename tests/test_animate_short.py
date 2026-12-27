@@ -524,7 +524,12 @@ class VisualQATests(unittest.TestCase):
         self.assertEqual(revised["props"][0]["type"], "crowd")
         crowd_steps = [step for step in revised["steps"] if step.get("prop") == "crowd"]
         self.assertEqual(len(crowd_steps), 1)
-        self.assertEqual(crowd_steps[0]["action"], "show")
+        self.assertIn("show", [step["action"] for step in crowd_steps])
+        self.assertIn("press", [step["action"] for step in crowd_steps])
+        self.assertTrue(any(
+            step.get("target") == "crowd" and step["action"] == "overwhelm"
+            for step in revised["steps"]
+        ))
         self.assertTrue(gen_scene_2d._has_story_action(revised))
 
     def test_visual_repair_is_coerced_to_known_actions(self):
