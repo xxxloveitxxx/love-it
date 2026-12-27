@@ -351,7 +351,7 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
                 continue
         if step.get("actor"):
             action = step.get("action")
-            if action == "walk":
+            if action == "walk" and not step.get("target"):
                 continue
             if action == "push_away" and not ({"crowd", "boulder"} & selected_types):
                 continue
