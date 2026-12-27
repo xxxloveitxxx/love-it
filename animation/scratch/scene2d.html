@@ -1711,7 +1711,10 @@
     },
     enter(actor, step, at, span) {
       const target = px(step.x ?? 0.5);
-      gsap.set(actor.g, {x: target, y: GROUND + 12, opacity: 0});
+      // A scene can contain an exit and a later entrance. Schedule the hidden
+      // reset on the timeline; an immediate gsap.set would hide the actor
+      // from the first frame of the beat, before the exit has happened.
+      tl.set(actor.g, {x: target, y: GROUND + 12, opacity: 0}, at);
       tl.to(actor.g, {opacity: 1, y: GROUND, duration: span * 0.5, ease: "back.out(1.4)"}, at);
       actor.x = target;
       actor.y = GROUND;
