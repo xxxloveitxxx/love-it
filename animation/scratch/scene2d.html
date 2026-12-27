@@ -921,14 +921,55 @@
       x: profileMode ? (side === "R" ? 20 : -20) : (side === "R" ? 30 : -30),
       y: -164,
     };
-    const target = {x: Number(requestedX), y: Number(requestedY)};
+    const upper = 88, lower = 76;
+    let dx = requestedX - shoulder.x;
+    let dy = requestedY - shoulder.y;
+    let distance = Math.hypot(dx, dy);
+    if (distance < 1e-6) {
+      dx = side === "R" ? 1 : -1;
+      dy = 0;
+      distance = 1;
+    }
+    const minReach = Math.abs(upper - lower) + 4;
+    const maxReach = upper + lower - 8;
+    const clampedDistance = Math.max(minReach, Math.min(maxReach, distance));
+    if (Math.abs(clampedDistance - distance) > 1e-6) {
+      const ratio = clampedDistance / distance;
+      dx *= ratio;
+      dy *= ratio;
+      distance = clampedDistance;
+    }
+    const target = {x: shoulder.x + dx, y: shoulder.y + dy};
+    const along = (upper * upper - lower * lower + distance * distance) / (2 * distance);
+    const height = Math.sqrt(Math.max(0, upper * upper - along * along));
+    const ux = dx / distance, uy = dy / distance;
+    const candidates = [];
+    for (const bend of [-1, 1]) {
+      const elbowX = shoulder.x + along * ux - bend * uy * height;
+      const elbowY = shoulder.y + along * uy + bend * ux * height;
+      const shoulderAngle = Math.atan2(-(elbowX - shoulder.x), elbowY - shoulder.y) * 180 / Math.PI;
+      const forearmAngle = Math.atan2(-(target.x - elbowX), target.y - elbowY) * 180 / Math.PI;
+      const elbowAngle = ((forearmAngle - shoulderAngle + 180) % 360 + 360) % 360 - 180;
+      const outward = (elbowX - shoulder.x) * (side === "R" ? 1 : -1);
+      const raised = target.y < shoulder.y && elbowY < shoulder.y ? 45 : 0;
+      candidates.push({score: outward + raised, shoulder: shoulderAngle, elbow: elbowAngle});
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    return candidates[0];
+  }
+
+  function solveInteractionArmPose(side, requestedX, requestedY, profileMode = false) {
+    const shoulder = {
+      x: profileMode ? (side === "R" ? 20 : -20) : (side === "R" ? 30 : -30),
+      y: -164,
+    };
     const candidates = [1, -1].map((bend) =>
-      InteractionPhysics.solveTwoBoneIK(shoulder, target, 88, 76, bend)
+      InteractionPhysics.solveTwoBoneIK(shoulder, {x: requestedX, y: requestedY}, 88, 76, bend)
     );
     candidates.sort((a, b) => {
       const score = (candidate) => {
         const outward = (candidate.elbow.x - shoulder.x) * (side === "R" ? 1 : -1);
-        const raised = target.y < shoulder.y && candidate.elbow.y < shoulder.y ? 45 : 0;
+        const raised = requestedY < shoulder.y && candidate.elbow.y < shoulder.y ? 45 : 0;
         return outward + raised;
       };
       return score(b) - score(a);
@@ -1336,7 +1377,7 @@
 
   function setArmAtStagePoint(actor, side, point) {
     const local = stagePointToActorLocal(actor, point);
-    const pose = solveArmPose(side, local.x, local.y, actor.profileMode);
+    const pose = solveInteractionArmPose(side, local.x, local.y, actor.profileMode);
     Object.assign(jointState(actor.joints[`arm${side}`]), {rotation: pose.shoulder});
     Object.assign(jointState(actor.joints[`fore${side}`]), {rotation: pose.elbow});
   }
@@ -1372,39 +1413,29 @@
     const response = InteractionPhysics.responseForBounds(initialBounds);
     const objectDirection = mode === "push" ? direction : -direction;
     const available = objectDirection > 0
-      ? W - initialBounds.right - 36
-      : initialBounds.left - 36;
-    const travel = Math.max(0, Math.min(response.travel, available));
-    const actorTravel = travel * (mode === "push" ? 0.70 : 0.48);
+      ? W - initialBounds.right - 24
+      : initialBounds.left - 24;
+    // Force is bounded by available stage space and object-size-derived mass.
+    const travel = Math.max(0, Math.min(240 / response.mass, 180, available));
+    const actorDirection = mode === "push" ? direction : -direction;
+    const actorTravel = travel * (mode === "push" ? 0.70 : 0.62);
     const startGsapX = Number(gsap.getProperty(targetProp.g, "x")) || 0;
     const startGsapY = Number(gsap.getProperty(targetProp.g, "y")) || 0;
     const phaseAt = at + approachDuration;
-    const interactionDuration = Math.max(0.38, span * 0.62);
-    const telemetryEntry = [...state.interactions].reverse().find((entry) =>
-      entry.actorId === actor.id && entry.targetId === targetProp.id &&
-      entry.action === String(step.action || "").toLowerCase() && Math.abs(entry.at - at) < 0.01
-    );
-    if (telemetryEntry) {
-      telemetryEntry.duration = Math.max(telemetryEntry.duration, approachDuration + interactionDuration);
-    }
-    const driver = {progress: 0};
+    const interactionDuration = Math.max(0.48, span * 0.68);
+    const rootEndX = contactRootX + actorDirection * actorTravel;
+    const rootEndY = GROUND - 5;
     const feet = {
       R: contactRootX + PROFILE_STANCE_FEET.R.x * actor.scale * direction,
       L: contactRootX + PROFILE_STANCE_FEET.L.x * actor.scale * direction,
     };
 
     const updateInteraction = () => {
-      const progress = InteractionPhysics.easeInOut(driver.progress);
-      const propDX = objectDirection * travel * progress;
-      const actorDirection = mode === "push" ? direction : -direction;
-      const rootX = contactRootX + actorDirection * actorTravel * progress;
-      const rootY = GROUND - 5 * progress;
-      gsap.set(targetProp.g, {x: startGsapX + propDX, y: startGsapY});
-      targetProp.x = initialBounds.centerX + propDX;
-      gsap.set(actor.g, {x: rootX, y: rootY});
-      actor.x = rootX;
-      actor.y = rootY;
-
+      const rootX = Number(gsap.getProperty(actor.g, "x"));
+      const rootY = Number(gsap.getProperty(actor.g, "y"));
+      const progress = clamp(
+        Math.abs(rootX - contactRootX) / Math.max(1, actorTravel), 0, 1
+      );
       const bounds = InteractionPhysics.svgBounds(targetProp.g);
       if (!bounds) return;
       const contact = InteractionPhysics.contactPoint(bounds, rootX, 0.43);
@@ -1417,9 +1448,9 @@
         x: contact.x, y: clamp(contact.y + handGap, bounds.top + 8, bounds.bottom - 8),
       };
 
-      const pelvisX = actorDirection * 13 * progress;
-      const pelvisY = 6 * progress;
-      const pelvisAngle = actorDirection * 5.5 * progress;
+      const pelvisX = actorDirection * 18 * progress;
+      const pelvisY = 8 * progress;
+      const pelvisAngle = actorDirection * 6.5 * progress;
       const targets = {
         R: {
           x: (feet.R - rootX - pelvisX * actor.scale) / (actor.scale * direction),
@@ -1432,21 +1463,31 @@
       };
       applyLegPoseFrame(actor, targets, pelvisAngle, pelvisX, pelvisY, {
         mode: "twoBone", profileMode: true,
-        kneeDirectionBySide: {R: direction, L: direction}, kneeBias: 38,
+        kneeDirectionBySide: {R: direction, L: direction}, kneeBias: 44,
       });
-      Object.assign(jointState(actor.joints.torso), {rotation: actorDirection * (7 + 7 * progress)});
-      Object.assign(jointState(actor.joints.head), {rotation: -actorDirection * 4 * progress});
+      Object.assign(jointState(actor.joints.torso), {rotation: actorDirection * (8 + 7 * progress)});
+      Object.assign(jointState(actor.joints.head), {rotation: -actorDirection * 5 * progress});
       setArmAtStagePoint(actor, "R", rightTarget);
       setArmAtStagePoint(actor, "L", leftTarget);
       renderThirdPartyActor(actor);
     };
 
-    updateInteraction();
-    tl.to(driver, {
-      progress: 1, duration: interactionDuration, ease: "none", onUpdate: updateInteraction,
+    // The root and object move as explicit, synchronized timeline tracks;
+    // pose updates are derived from their measured world transforms.
+    armTo(actor, "R", direction > 0 ? -84 : 84, direction > 0 ? 25 : -25,
+      phaseAt, interactionDuration * 0.50, "power2.inOut");
+    armTo(actor, "L", direction > 0 ? -78 : 78, direction > 0 ? 20 : -20,
+      phaseAt, interactionDuration * 0.50, "power2.inOut");
+    tl.to(targetProp.g, {
+      x: startGsapX + objectDirection * travel, y: startGsapY,
+      duration: interactionDuration, ease: "power2.inOut",
     }, phaseAt);
-    actor.x = contactRootX + (mode === "push" ? direction : -direction) * actorTravel;
-    actor.y = GROUND - 5;
+    tl.to(actor.g, {
+      x: rootEndX, y: rootEndY, duration: interactionDuration, ease: "power2.inOut",
+      onUpdate: updateInteraction,
+    }, phaseAt);
+    actor.x = rootEndX;
+    actor.y = rootEndY;
     targetProp.x = initialBounds.centerX + objectDirection * travel;
   }
 

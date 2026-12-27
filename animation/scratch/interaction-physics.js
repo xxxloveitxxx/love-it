@@ -64,7 +64,7 @@
     const width=Math.max(1,Number(bounds&&bounds.width)||1);
     const height=Math.max(1,Number(bounds&&bounds.height)||1);
     const mass=clamp(Math.sqrt(width*height)/100,0.55,4.8);
-    return {mass,travel:clamp(108/mass,24,120)};
+    return {mass,travel:clamp(240/mass,30,180)};
   }
   function easeInOut(value) { const t=clamp(Number(value)||0,0,1); return t*t*(3-2*t); }
   function evaluateInteraction(action,metrics={}) {
