@@ -562,7 +562,7 @@ class VisualQATests(unittest.TestCase):
         self.assertEqual(model, "backup-nemotron-omni")
         self.assertEqual(post.call_count, 2)
 
-    def test_visual_review_uses_fast_instruct_mode_for_nemotron_omni(self):
+    def test_visual_review_uses_gemini_compatible_streaming_request(self):
         from unittest import mock
 
         class FakeResponse:
@@ -580,51 +580,27 @@ class VisualQATests(unittest.TestCase):
                     b'data: [DONE]\\n',
                 ])
 
-        with mock.patch.dict("os.environ", {"VISUAL_QA_FALLBACK_TIMEOUT": "234"}), \\
+        with mock.patch.dict("os.environ", {"VISUAL_QA_TIMEOUT": "234"}), \\
              mock.patch.object(visual_qa.urllib.request, "urlopen",
                                return_value=FakeResponse()) as post:
             content, finish = visual_qa._post_for_model(
                 [{"role": "user", "content": "inspect"}],
-                "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+                "gemini-3.5-flash-lite",
             )
-        payload = json.loads(post.call_args.args[0].data.decode())
-        self.assertEqual(post.call_args.args[0].get_header("Accept"), "text/event-stream")
-        self.assertEqual(payload["chat_template_kwargs"], {"enable_thinking": False})
-        self.assertEqual(payload["top_k"], 1)
-        self.assertNotIn("reasoning_budget", payload)
-        self.assertEqual(payload["max_tokens"], 1024)
+        request = post.call_args.args[0]
+        payload = json.loads(request.data.decode())
+        self.assertIn("generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                      request.full_url)
+        self.assertEqual(request.get_header("Accept"), "text/event-stream")
+        self.assertEqual(payload["model"], "gemini-3.5-flash-lite")
+        self.assertNotIn("chat_template_kwargs", payload)
+        self.assertNotIn("top_k", payload)
+        self.assertNotIn("reasoning_effort", payload)
+        self.assertEqual(payload["max_tokens"], 1200)
         self.assertTrue(payload["stream"])
         self.assertEqual(content, "ok")
         self.assertEqual(finish, "stop")
         self.assertEqual(post.call_args.kwargs["timeout"], 234)
-
-    def test_visual_review_disables_reasoning_on_super_vl(self):
-        from unittest import mock
-
-        class FakeResponse:
-            status = 200
-            headers = {"Content-Type": "text/event-stream"}
-            def __enter__(self):
-                return self
-            def __exit__(self, *_):
-                return False
-            def getcode(self):
-                return self.status
-            def __iter__(self):
-                return iter([
-                    b'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\\n',
-                    b'data: [DONE]\\n',
-                ])
-
-        with mock.patch.object(visual_qa.urllib.request, "urlopen",
-                               return_value=FakeResponse()) as post:
-            visual_qa._post_for_model(
-                [{"role": "user", "content": "inspect"}],
-                "nvidia/nemotron-3.5-super-vl-120b-a12b",
-            )
-        payload = json.loads(post.call_args.args[0].data.decode())
-        self.assertEqual(payload["reasoning_effort"], "none")
-        self.assertNotIn("chat_template_kwargs", payload)
 
     def test_nvidia_202_response_polls_status_until_complete(self):
         from unittest import mock
