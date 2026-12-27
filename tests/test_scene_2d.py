@@ -77,6 +77,29 @@ class CoerceTests(unittest.TestCase):
         self.assertIn("exit", [s["action"] for s in plan["steps"]])
         self.assertEqual(plan["headline"], "WHY ARE YOU\nSTAYING IN")
 
+    def test_literal_chair_beat_overrides_stairs_and_requires_a_seated_result(self):
+        raw = {
+            "headline": "PULL UP A CHAIR AND SIT DOWN",
+            "actors": [{"id": "you", "x": 0.30}],
+            "props": [{"id": "chair", "type": "stairs", "x": 0.70}],
+            "steps": [
+                {"t": 0.2, "actor": "you", "action": "walk", "x": 0.5},
+                {"t": 1.5, "actor": "you", "action": "pull", "target": "chair"},
+                {"t": 2.8, "actor": "you", "action": "kneel"},
+            ],
+        }
+        plan = two.coerce_plan(
+            raw, "go, then pull up a chair and sit down.", enforce_semantics=False
+        )
+        self.assertEqual(plan["props"], [{"id": "chair", "type": "chair", "x": 0.7}])
+        self.assertEqual(
+            [step["action"] for step in plan["steps"]], ["walk", "reach", "pull", "sit"]
+        )
+        self.assertTrue(two._has_story_action(plan))
+        fallback = two.fallback_plan("pull up a chair and sit down")
+        self.assertEqual(fallback["props"][0]["type"], "chair")
+        self.assertIn("sit", [step["action"] for step in fallback["steps"]])
+
     def test_drops_unknown_verbs_and_props(self):
         self.assertIsNone(two.coerce_plan({
             "headline": "A TRUCK ARRIVES",
@@ -556,7 +579,7 @@ class TemplateContractTests(unittest.TestCase):
 
     def test_semantic_props_have_dedicated_renderers_and_interactions(self):
         for prop in ("dumbbell", "barbell", "goal", "boulder", "crowd", "volume",
-                     "gift", "scales", "stairs"):
+                     "gift", "scales", "stairs", "chair"):
             self.assertIn(f"function make{prop.capitalize()}", self.html)
         prop_body = self.html.split("const propFns = {", 1)[1]
         for action in ("turn_down", "turn_up", "lift", "drop"):
@@ -711,7 +734,7 @@ class TemplateContractTests(unittest.TestCase):
 
     def test_global_leg_physics_profiles_cover_every_actor_action(self):
         profiles = self.html.split("const LEG_PHYSICS_PROFILES", 1)[1].split("function legLoadDirection", 1)[0]
-        for action in ("stand", "idle", "walk", "exit", "jump", "point", "push", "pull", "kneel", "shrug",
+        for action in ("stand", "idle", "walk", "exit", "jump", "point", "push", "pull", "kneel", "sit", "shrug",
                        "nod", "shake", "slump", "raise_hand", "turn", "enter", "look", "think"):
             with self.subTest(action=action):
                 self.assertRegex(profiles, rf"\b{action}:")
@@ -918,6 +941,7 @@ class SemanticActionRuntimeTests(unittest.TestCase):
             {"id": "gift", "type": "gift", "x": 0.72},
             {"id": "scale", "type": "scales", "x": 0.62},
             {"id": "stairs", "type": "stairs", "x": 0.78},
+            {"id": "chair", "type": "chair", "x": 0.70},
         ]
         spec = {
             "duration": 6.0,
@@ -936,6 +960,7 @@ class SemanticActionRuntimeTests(unittest.TestCase):
                     {"t": 3.2, "actor": "you", "action": "cover_ears", "target": "crowd"},
                     {"t": 4.0, "actor": "you", "action": "give", "target": "gift", "x": 0.88},
                     {"t": 4.8, "actor": "you", "action": "climb", "target": "stairs", "x": 0.82},
+                    {"t": 5.3, "actor": "you", "action": "sit", "target": "chair"},
                 ],
                 "labels": [],
             },
@@ -966,6 +991,7 @@ const {chromium} = require(process.argv[1]);
       error: window.__scene2d.sceneError,
       props: window.__scene2d.props.map((prop) => prop.type).sort(),
       actors: window.__scene2d.actors.length,
+      sittingDrop: window.__scene2d.actors[0].joints.sway.__jointState.y,
       timeline: window.__timelines.main.time(),
     };
   });
@@ -984,6 +1010,8 @@ const {chromium} = require(process.argv[1]);
             self.assertEqual(result["actors"], 1)
             self.assertEqual(len(result["props"]), len(props))
             self.assertIn("volume", result["props"])
+            self.assertIn("chair", result["props"])
+            self.assertGreater(result["sittingDrop"], 0)
             self.assertAlmostEqual(result["timeline"], 5.6, delta=0.02)
 
 
