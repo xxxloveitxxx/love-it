@@ -43,6 +43,8 @@ env:
   NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
   VISUAL_QA_MAX_REPAIRS: "2"
   VISUAL_QA_API_RETRIES: "3"
+  VISUAL_QA_MODEL: nvidia/nemotron-3.5-super-vl-120b-a12b
+  VISUAL_QA_FALLBACK_MODEL: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
 
 jobs:
   animate:

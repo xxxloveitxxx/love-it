@@ -13,6 +13,7 @@ import os
 import subprocess
 import time
 import urllib.error
+import urllib.request
 from pathlib import Path
 
 import gen_scene_2d as choreography
@@ -141,36 +142,114 @@ def parse_review(content: str) -> dict:
     }
 
 
-def request_review(messages: list[dict], attempts: int | None = None) -> tuple[dict, str]:
-    """Call the vision model with bounded retries for transient service failures."""
-    total = attempts or max(1, min(5, int(os.environ.get("VISUAL_QA_API_RETRIES", "3"))))
-    last_error: Exception | None = None
-    for index in range(total):
-        try:
-            content, finish = nim._post(messages, 1800)
-            report = parse_review(content or "")
-            return report, finish
-        except urllib.error.HTTPError as exc:
-            retryable = exc.code in {408, 425, 429} or exc.code >= 500
-            if not retryable or index + 1 >= total:
-                raise
-            last_error = exc
+def _post_for_model(messages: list[dict], model: str) -> tuple[str | None, str]:
+    """OpenAI-compatible NVIDIA NIM chat request with an explicit model ID."""
+    body = json.dumps({
+        "model": model,
+        "temperature": 0.2,
+        "top_p": 0.9,
+        "max_tokens": 1800,
+        "stream": False,
+        "messages": messages,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        f"{nim.URL}/chat/completions",
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {nim.KEY}",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=nim.TIMEOUT) as response:
+        payload = json.load(response)
+    choice = payload["choices"][0]
+    content = choice["message"].get("content")
+    if isinstance(content, list):
+        content = "".join(
+            part.get("text", "") for part in content if isinstance(part, dict)
+        )
+    return content, str(choice.get("finish_reason") or "")
+
+
+def _retry_delay(error: Exception, attempt: int) -> float:
+    """Honor Retry-After when NVIDIA supplies it; otherwise use capped backoff."""
+    if isinstance(error, urllib.error.HTTPError):
+        retry_after = error.headers.get("Retry-After") if error.headers else None
+        if retry_after:
+            try:
+                return max(0.0, min(30.0, float(retry_after)))
+            except (TypeError, ValueError):
+                pass
+    return float(min(2 ** attempt, 16))
+
+
+def request_review(
+    messages: list[dict],
+    attempts: int | None = None,
+) -> tuple[dict, str, str]:
+    """Review with the primary Nemotron VL model, then an NVIDIA VLM fallback.
+
+    The second model is still NVIDIA Nemotron and accepts the same OpenAI-style
+    image_url data URI. This prevents an outage in one hosted model endpoint
+    from blocking all visual QA.
+    """
+    total = attempts if attempts is not None else max(
+        1, min(8, int(os.environ.get("VISUAL_QA_API_RETRIES", "3")))
+    )
+    primary = os.environ.get("VISUAL_QA_MODEL", nim.MODEL).strip()
+    fallback = os.environ.get(
+        "VISUAL_QA_FALLBACK_MODEL",
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+    ).strip()
+    models = list(dict.fromkeys(model for model in (primary, fallback) if model))
+    if not models:
+        raise RuntimeError("No NVIDIA visual QA model is configured")
+
+    failures: list[str] = []
+    for model_index, model in enumerate(models):
+        for index in range(total):
+            try:
+                content, finish = _post_for_model(messages, model)
+                report = parse_review(content or "")
+                return report, finish, model
+            except urllib.error.HTTPError as exc:
+                # Invalid credentials are global to the key; switching models
+                # cannot fix them. All 5xx and rate-limit/timeouts are transient.
+                if exc.code in {401, 403}:
+                    raise
+                retryable = exc.code in {408, 425, 429} or exc.code >= 500
+                if not retryable:
+                    failures.append(f"{model}: HTTP {exc.code}")
+                    break
+                failures.append(f"{model}: HTTP {exc.code}")
+                if index + 1 < total:
+                    delay = _retry_delay(exc, index)
+                    print(
+                        f"visual QA: {model} returned HTTP {exc.code}; "
+                        f"retry {index + 1}/{total - 1} in {delay:.0f}s",
+                        flush=True,
+                    )
+                    time.sleep(delay)
+            except (urllib.error.URLError, TimeoutError, ConnectionError, ValueError) as exc:
+                failures.append(f"{model}: {type(exc).__name__}: {exc}")
+                if index + 1 < total:
+                    delay = _retry_delay(exc, index)
+                    print(
+                        f"visual QA: {model} review failed ({exc}); "
+                        f"retry {index + 1}/{total - 1} in {delay:.0f}s",
+                        flush=True,
+                    )
+                    time.sleep(delay)
+        if model_index + 1 < len(models):
             print(
-                f"visual QA: transient NVIDIA NIM HTTP {exc.code}; "
-                f"retry {index + 1}/{total - 1}",
+                f"visual QA: {model} unavailable after {total} attempt(s); "
+                f"switching to NVIDIA fallback {models[model_index + 1]}",
                 flush=True,
             )
-        except (urllib.error.URLError, TimeoutError, ConnectionError, ValueError) as exc:
-            if index + 1 >= total:
-                raise
-            last_error = exc
-            print(
-                f"visual QA: transient review error ({exc}); "
-                f"retry {index + 1}/{total - 1}",
-                flush=True,
-            )
-        time.sleep(min(2 ** index, 8))
-    raise RuntimeError(f"visual QA request failed after {total} attempts: {last_error}")
+    raise RuntimeError(
+        "All configured NVIDIA visual QA models failed: " + "; ".join(failures)
+    )
 
 
 def review_render(
@@ -206,8 +285,9 @@ def review_render(
             }},
         ]},
     ]
-    report, finish = request_review(messages)
+    report, finish, model_used = request_review(messages)
     report["finish_reason"] = finish
+    report["model_used"] = model_used
     report["contact_sheet"] = str(sheet)
     return report
 

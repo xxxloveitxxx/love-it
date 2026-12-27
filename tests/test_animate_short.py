@@ -523,14 +523,44 @@ class VisualQATests(unittest.TestCase):
         transient = urllib.error.HTTPError(
             "https://example.invalid", 503, "Service Unavailable", {}, None
         )
-        with mock.patch.object(visual_qa.nim, "_post",
+        env = {
+            "VISUAL_QA_MODEL": "primary-nemotron-vl",
+            "VISUAL_QA_FALLBACK_MODEL": "backup-nemotron-omni",
+        }
+        with mock.patch.dict("os.environ", env), \
+             mock.patch.object(visual_qa, "_post_for_model",
                                side_effect=[transient, (response, "stop")]) as post, \
              mock.patch.object(visual_qa.time, "sleep") as sleep:
-            report, finish = visual_qa.request_review([{"role": "user", "content": "test"}])
+            report, finish, model = visual_qa.request_review(
+                [{"role": "user", "content": "test"}], attempts=2
+            )
         self.assertEqual(report["verdict"], "pass")
         self.assertEqual(finish, "stop")
+        self.assertEqual(model, "primary-nemotron-vl")
         self.assertEqual(post.call_count, 2)
         sleep.assert_called_once_with(1)
+
+    def test_visual_review_falls_back_to_second_nemotron_model(self):
+        from unittest import mock
+        import urllib.error
+
+        response = '{"verdict":"pass","score":92,"issues":[],"revised_plan":null}'
+        unavailable = urllib.error.HTTPError(
+            "https://example.invalid", 503, "Service Unavailable", {}, None
+        )
+        env = {
+            "VISUAL_QA_MODEL": "primary-nemotron-vl",
+            "VISUAL_QA_FALLBACK_MODEL": "backup-nemotron-omni",
+        }
+        with mock.patch.dict("os.environ", env), \
+             mock.patch.object(visual_qa, "_post_for_model",
+                               side_effect=[unavailable, (response, "stop")]) as post:
+            report, finish, model = visual_qa.request_review(
+                [{"role": "user", "content": "test"}], attempts=1
+            )
+        self.assertEqual(report["verdict"], "pass")
+        self.assertEqual(model, "backup-nemotron-omni")
+        self.assertEqual(post.call_count, 2)
 
 
 

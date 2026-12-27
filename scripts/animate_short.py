@@ -158,11 +158,42 @@ def run(args: argparse.Namespace) -> int:
                     render_scene2d(scene_plan, entry["scene_spec"], out_path, work)
                     if not qa_enabled:
                         break
-                    report = visual_qa.review_render(
-                        out_path, beat, scene_plan, context,
-                        qa_dir / f"beat_{i:03d}_attempt_{qa_attempt}.jpg",
-                        qa_attempt,
-                    )
+                    contact_sheet = qa_dir / f"beat_{i:03d}_attempt_{qa_attempt}.jpg"
+                    try:
+                        report = visual_qa.review_render(
+                            out_path, beat, scene_plan, context,
+                            contact_sheet, qa_attempt,
+                        )
+                    except Exception as exc:
+                        report = {
+                            "verdict": "unavailable",
+                            "score": 0,
+                            "issues": [{
+                                "severity": "high",
+                                "category": "service",
+                                "evidence": f"{type(exc).__name__}: {exc}"[:600],
+                            }],
+                            "revised_plan": None,
+                            "attempt": qa_attempt,
+                            "contact_sheet": str(contact_sheet),
+                        }
+                        qa_records.append(report)
+                        (qa_dir / f"beat_{i:03d}_attempt_{qa_attempt}.json").write_text(
+                            json.dumps(report, indent=2), encoding="utf-8"
+                        )
+                        (qa_dir / "summary.json").write_text(
+                            json.dumps({
+                                "status": "review_unavailable",
+                                "failed_beat": i,
+                                "completed_beats": all_qa_records,
+                                "failed_attempts": qa_records,
+                            }, indent=2),
+                            encoding="utf-8",
+                        )
+                        raise SystemExit(
+                            f"Visual QA unavailable for beat {i}; the rendered clip and review "
+                            f"contact sheet were saved. {type(exc).__name__}: {exc}"
+                        ) from exc
                     report["attempt"] = qa_attempt
                     qa_records.append(report)
                     (qa_dir / f"beat_{i:03d}_attempt_{qa_attempt}.json").write_text(
