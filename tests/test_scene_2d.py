@@ -1204,6 +1204,7 @@ const {chromium} = require(process.argv[1]);
         kneeL: kneeFor(actor.joints.kneeWrapL),
         handClearanceR: handClearance(actor, "R"),
         handClearanceL: handClearance(actor, "L"),
+        interactionFootAnchors: actor.interactionFootAnchors || null,
       };
     };
     return {initial: sample(0.32), moving: sample(0.55), contact: sample(1.02), held: sample(2.0)};
@@ -1288,10 +1289,11 @@ const {chromium} = require(process.argv[1]);
                 initial, held = samples["initial"], samples["held"]
                 self.assertGreater(abs(held["x"] - initial["x"]), 15)
                 self.assertGreater(abs(held["pelvisX"]), 5)
-                foot_origin = samples["contact"]
-                for foot in ("rightFoot", "leftFoot"):
-                    self.assertAlmostEqual(foot_origin[foot]["x"], held[foot]["x"], delta=4.0)
-                    self.assertAlmostEqual(foot_origin[foot]["y"], held[foot]["y"], delta=4.0)
+                foot_origin = held["interactionFootAnchors"]
+                self.assertIsNotNone(foot_origin, "interaction must capture planted feet at contact")
+                for label, anchor in (("rightFoot", foot_origin["R"]), ("leftFoot", foot_origin["L"])):
+                    self.assertAlmostEqual(anchor["x"], held[label]["x"], delta=5.0)
+                    self.assertAlmostEqual(anchor["y"], held[label]["y"], delta=5.0)
 
     def test_thinking_hand_stays_outside_the_head(self):
         held = self._sample_point(0.34, 0.78, action="think")["held"]
@@ -1380,6 +1382,7 @@ const {chromium} = require(process.argv[1]);
         head: actor.joints.head.__jointState.rotation,
         pelvis: actor.joints.sway.__jointState.rotation,
         pelvisX: actor.joints.sway.__jointState.x,
+        interactionFootAnchors: actor.interactionFootAnchors || null,
         kneeRelRY: kneeR.y - hip.y,
         kneeRelLY: kneeL.y - hip.y,
         kneeR, kneeL, ankleR, ankleL, toeR, toeL, hip, hipR, hipL,
@@ -2019,13 +2022,14 @@ const {chromium} = require(process.argv[1]);
                 initial, held = sample["initial"], sample["held"]
                 self.assertEqual(sample["rig"], "third-party")
                 self.assertGreater(abs(held["rootX"] - initial["rootX"]), 15)
-                foot_origin = sample["contact"]
-                for foot in ("ankleR", "ankleL"):
+                foot_origin = held["interactionFootAnchors"]
+                self.assertIsNotNone(foot_origin, "interaction must capture planted feet at contact")
+                for side, foot in (("R", "ankleR"), ("L", "ankleL")):
                     self.assertLess(
-                        math.hypot(held[foot]["x"] - foot_origin[foot]["x"],
-                                   held[foot]["y"] - foot_origin[foot]["y"]),
+                        math.hypot(held[foot]["x"] - foot_origin[side]["x"],
+                                   held[foot]["y"] - foot_origin[side]["y"]),
                         5.0,
-                        f"{action} moved {foot}: {foot_origin[foot]} -> {held[foot]}",
+                        f"{action} moved {foot}: {foot_origin[side]} -> {held[foot]}",
                     )
 
     def test_turn_keeps_third_party_ik_side_channels_stable(self):

@@ -76,6 +76,7 @@
       if(travel<18)return {ok:false,failureLayer:"renderer",reason:"target object did not respond to applied force"};
       if(contact<0.12)return {ok:false,failureLayer:"renderer",reason:"hands did not maintain visible contact during the interaction"};
       if(actorTravel<3)return {ok:false,failureLayer:"renderer",reason:"character body did not transfer weight during the interaction"};
+      if((Number(metrics.footDriftPx)||0)>12)return {ok:false,failureLayer:"renderer",reason:"planted feet slid during the interaction"};
     }else if(["pick_up","lift"].includes(kind)){
       if(vertical<14&&travel<14)return {ok:false,failureLayer:"renderer",reason:"held object did not visibly move with the character"};
       if(contact<0.08)return {ok:false,failureLayer:"renderer",reason:"grip was not maintained while the object moved"};

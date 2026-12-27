@@ -33,6 +33,7 @@ async function main() {
           objectVerticalTravelPx: Math.abs((end.centerY || 0) - (start.centerY || 0)),
           actorTravelPx: Math.hypot((entry.lastActorX || entry.startActorX || 0) - (entry.startActorX || 0),
             (entry.lastActorY || entry.startActorY || 0) - (entry.startActorY || 0)),
+          footDriftPx: Number(entry.maxFootDriftPx) || 0,
           samples: entry.samples || 0,
         };
         return {action: entry.action, targetId: entry.targetId, metrics, ...physics.evaluateInteraction(entry.action, metrics)};

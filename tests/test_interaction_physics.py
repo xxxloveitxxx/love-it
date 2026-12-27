@@ -54,13 +54,19 @@ const p = require({json.dumps(str(MODULE))});
 const failed = p.evaluateInteraction("push", {{
  targetId:"weight", objectTravelPx:0, contactRatio:0.7, actorTravelPx:30
 }});
+const slipping = p.evaluateInteraction("push", {{
+ targetId:"weight", objectTravelPx:40, contactRatio:0.7, actorTravelPx:30, footDriftPx:30
+}});
 const missing = p.evaluateInteraction("push", {{
  targetId:null, objectTravelPx:0, contactRatio:0, actorTravelPx:0
 }});
-console.log(JSON.stringify({{failed,missing}}));
+console.log(JSON.stringify({{failed,slipping,missing}}));
 """)
         self.assertFalse(result["failed"]["ok"])
         self.assertEqual(result["failed"]["failureLayer"], "renderer")
+        self.assertFalse(result["slipping"]["ok"])
+        self.assertEqual(result["slipping"]["failureLayer"], "renderer")
+        self.assertIn("feet slid", result["slipping"]["reason"])
         self.assertEqual(result["missing"]["failureLayer"], "scene_plan")
 
     def test_renderer_uses_shared_physics_and_records_interactions(self):
