@@ -42,6 +42,7 @@ env:
   GEN_SCENES_LLM: "1"
   NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
   VISUAL_QA_MAX_REPAIRS: "2"
+  VISUAL_QA_API_RETRIES: "3"
 
 jobs:
   animate:

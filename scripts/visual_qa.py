@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import subprocess
+import time
+import urllib.error
 from pathlib import Path
 
 import gen_scene_2d as choreography
@@ -138,6 +141,38 @@ def parse_review(content: str) -> dict:
     }
 
 
+def request_review(messages: list[dict], attempts: int | None = None) -> tuple[dict, str]:
+    """Call the vision model with bounded retries for transient service failures."""
+    total = attempts or max(1, min(5, int(os.environ.get("VISUAL_QA_API_RETRIES", "3"))))
+    last_error: Exception | None = None
+    for index in range(total):
+        try:
+            content, finish = nim._post(messages, 1800)
+            report = parse_review(content or "")
+            return report, finish
+        except urllib.error.HTTPError as exc:
+            retryable = exc.code in {408, 425, 429} or exc.code >= 500
+            if not retryable or index + 1 >= total:
+                raise
+            last_error = exc
+            print(
+                f"visual QA: transient NVIDIA NIM HTTP {exc.code}; "
+                f"retry {index + 1}/{total - 1}",
+                flush=True,
+            )
+        except (urllib.error.URLError, TimeoutError, ConnectionError, ValueError) as exc:
+            if index + 1 >= total:
+                raise
+            last_error = exc
+            print(
+                f"visual QA: transient review error ({exc}); "
+                f"retry {index + 1}/{total - 1}",
+                flush=True,
+            )
+        time.sleep(min(2 ** index, 8))
+    raise RuntimeError(f"visual QA request failed after {total} attempts: {last_error}")
+
+
 def review_render(
     video: Path,
     beat: dict,
@@ -171,8 +206,7 @@ def review_render(
             }},
         ]},
     ]
-    content, finish = nim._post(messages, 1800)
-    report = parse_review(content or "")
+    report, finish = request_review(messages)
     report["finish_reason"] = finish
     report["contact_sheet"] = str(sheet)
     return report

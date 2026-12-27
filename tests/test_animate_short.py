@@ -515,5 +515,24 @@ class VisualQATests(unittest.TestCase):
         self.assertIn("lift", [step["action"] for step in revised["steps"]])
 
 
+    def test_visual_review_retries_transient_nim_503(self):
+        from unittest import mock
+        import urllib.error
+
+        response = '{"verdict":"pass","score":92,"issues":[],"revised_plan":null}'
+        transient = urllib.error.HTTPError(
+            "https://example.invalid", 503, "Service Unavailable", {}, None
+        )
+        with mock.patch.object(visual_qa.nim, "_post",
+                               side_effect=[transient, (response, "stop")]) as post, \
+             mock.patch.object(visual_qa.time, "sleep") as sleep:
+            report, finish = visual_qa.request_review([{"role": "user", "content": "test"}])
+        self.assertEqual(report["verdict"], "pass")
+        self.assertEqual(finish, "stop")
+        self.assertEqual(post.call_count, 2)
+        sleep.assert_called_once_with(1)
+
+
+
 if __name__ == "__main__":
     unittest.main()
