@@ -494,6 +494,39 @@ class VisualQATests(unittest.TestCase):
         self.assertIn("walk", [step["action"] for step in repaired["steps"]])
         self.assertTrue(gen_scene_2d._has_story_action(repaired))
 
+    def test_visual_repair_converts_typed_crowd_actor_into_prop(self):
+        current = gen_scene_2d.fallback_plan(
+            "What causes doubt? Other people make you doubt yourself."
+        )
+        report = {
+            "revised_plan": {
+                "headline": "WHAT CAUSES DOUBT",
+                "actors": [
+                    {"id": "you", "x": 0.2},
+                    {"id": "crowd", "type": "crowd", "x": 0.7},
+                ],
+                "props": [],
+                "steps": [
+                    {"t": 0.2, "actor": "you", "action": "walk", "x": 0.4},
+                    {"t": 1.5, "actor": "you", "action": "think", "x": 0.4},
+                    {"t": 2.5, "actor": "crowd", "action": "show"},
+                    {"t": 3.5, "actor": "you", "action": "shrug", "x": 0.4},
+                ],
+                "labels": [],
+            }
+        }
+        revised = visual_qa.repair_plan(
+            report, "What causes doubt? Other people make you doubt yourself.",
+            [], current,
+        )
+        self.assertIsNotNone(revised)
+        self.assertEqual(revised["props"][0]["id"], "crowd")
+        self.assertEqual(revised["props"][0]["type"], "crowd")
+        crowd_steps = [step for step in revised["steps"] if step.get("prop") == "crowd"]
+        self.assertEqual(len(crowd_steps), 1)
+        self.assertEqual(crowd_steps[0]["action"], "show")
+        self.assertTrue(gen_scene_2d._has_story_action(revised))
+
     def test_visual_repair_is_coerced_to_known_actions(self):
         current = gen_scene_2d.fallback_plan("he tries to lift a dumbbell")
         report = {
