@@ -690,7 +690,12 @@ def _has_story_action(plan: dict) -> bool:
                                                   "push_away", "cover_ears", "shield", "climb",
                                                   "jump", "exit", "enter"}
                           for step in actor_steps)
-    return bool(has_actor_event or (semantic_props and actor_interacts) or has_interaction)
+    purposeful_walk = semantic_props and any(
+        step.get("action") == "walk" and step.get("x") is not None
+        for step in actor_steps
+    )
+    return bool(has_actor_event or (semantic_props and actor_interacts) or
+                purposeful_walk or has_interaction)
 
 
 def plan_beat(beat: dict, context: str = "", previous: list[dict] | None = None) -> tuple[dict, bool]:
