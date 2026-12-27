@@ -335,38 +335,92 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
   const {scene, camera} = makeBaseScene(width, height);
   const rig = makeRig(scene);
 
-  // The character physically starts the task, backs away, then returns to continue.
-  const platform = new THREE.Mesh(
-    new THREE.BoxGeometry(1.12, 0.16, 0.62),
+  // A large book is the task: he opens it, abandons it, then returns to it.
+  const desk = new THREE.Mesh(
+    new THREE.BoxGeometry(1.72, 0.16, 0.62),
     new THREE.MeshStandardMaterial({color: "#46535c", roughness: 0.92}),
   );
-  const stackX = 0.78;
-  const pickupX = 0.04;
-  platform.position.set(stackX, 0.08, -0.22);
-  scene.add(platform);
-  const placed = makeCube(scene, 0.34, stackX, 0.33, "#9ba6ad");
-  placed.visible = false;
-  const carried = makeCube(scene, 0.34, pickupX, 0.34, "#d0c6ad");
-  const spare = makeCube(scene, 0.34, pickupX - 0.38, 0.34, "#88959e");
+  desk.position.set(0.25, 0.62, -0.22);
+  scene.add(desk);
+  [-0.45, 0.95].forEach((x) => {
+    const leg = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.58, 0.42),
+      new THREE.MeshStandardMaterial({color: "#34414a", roughness: 0.94}),
+    );
+    leg.position.set(x, 0.30, -0.25);
+    scene.add(leg);
+  });
 
-  const reachPose = (
-    rootX: number, blockX: number, blockY: number,
-    time: number, crouch: number, effort: number,
-  ): Pose => {
+  const book = new THREE.Group();
+  const bookX = 0.20;
+  const bookY = 1.18;
+  const coverMaterial = new THREE.MeshStandardMaterial({color: "#87949d", roughness: 0.88});
+  const pageMaterial = new THREE.MeshStandardMaterial({color: "#e5e0d3", roughness: 0.96});
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.78, 0.10), coverMaterial);
+  book.add(spine);
+
+  const leftHinge = new THREE.Group();
+  leftHinge.position.set(-0.045, 0, 0);
+  const leftCover = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.74, 0.075), coverMaterial);
+  leftCover.position.x = -0.22;
+  leftHinge.add(leftCover);
+  const leftPages = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.68, 0.045), pageMaterial);
+  leftPages.position.set(-0.22, 0, 0.055);
+  leftHinge.add(leftPages);
+  book.add(leftHinge);
+
+  const rightHinge = new THREE.Group();
+  rightHinge.position.set(0.045, 0, 0);
+  const rightCover = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.74, 0.075), coverMaterial);
+  rightCover.position.x = 0.22;
+  rightHinge.add(rightCover);
+  const rightPages = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.68, 0.045), pageMaterial);
+  rightPages.position.set(0.22, 0, 0.055);
+  rightHinge.add(rightPages);
+  book.add(rightHinge);
+
+  const pageLines: any[] = [];
+  const lineMaterial = new THREE.LineBasicMaterial({color: "#a6a49a"});
+  for (let row = 0; row < 4; row += 1) {
+    const y = 0.22 - row * 0.14;
+    for (const side of [-1, 1]) {
+      const x = side * 0.22;
+      const geometry = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(x - 0.12, y, 0.086),
+        new THREE.Vector3(x + 0.12, y, 0.086),
+      ]);
+      const line = new THREE.Line(geometry, lineMaterial);
+      book.add(line);
+      pageLines.push(line);
+    }
+  }
+  book.position.set(bookX, bookY, 0.08);
+  scene.add(book);
+
+  const applyBookOpen = (amount: number, flip: number) => {
+    const open = smooth(amount);
+    leftHinge.rotation.y = -0.78 * open;
+    rightHinge.rotation.y = 0.78 * open;
+    rightHinge.rotation.z = Math.sin(flip * Math.PI) * 0.06;
+  };
+
+  const readingPose = (rootX: number, time: number, open: number, reach: number): Pose => {
     const pose = standingPose(rootX, time);
-    pose.lean = 0.12 + crouch * 0.24 + effort * 0.08;
-    pose.headTilt = -0.08 - crouch * 0.08;
-    pose.leftKnee = [-0.30, 0.53 - crouch * 0.18];
-    pose.rightKnee = [0.27, 0.53 - crouch * 0.18];
-    pose.leftFoot = [-0.37, 0.12];
+    pose.lean = 0.18 + reach * 0.18 + Math.sin(time * 2.2) * 0.025;
+    pose.headTilt = -0.10 - open * 0.12;
+    pose.leftKnee = [-0.28, 0.52 - reach * 0.10];
+    pose.rightKnee = [0.25, 0.52 - reach * 0.10];
+    pose.leftFoot = [-0.36, 0.12];
     pose.rightFoot = [0.34, 0.12];
-    const leftHandX = blockX - 0.16;
-    const rightHandX = blockX + 0.16;
-    const handY = blockY + 0.03;
-    pose.leftHand = [leftHandX - rootX, handY];
-    pose.rightHand = [rightHandX - rootX, handY];
-    pose.leftElbow = [blockX - 0.34 - rootX, handY + 0.30 + crouch * 0.08];
-    pose.rightElbow = [blockX + 0.34 - rootX, handY + 0.30 + crouch * 0.08];
+
+    // Hands hold the outer lower corners of the open book; elbows remain bent.
+    const leftWorldX = book.position.x - 0.40;
+    const rightWorldX = book.position.x + 0.40;
+    const handY = book.position.y - 0.12 + reach * 0.08;
+    pose.leftHand = [leftWorldX - rootX, handY];
+    pose.rightHand = [rightWorldX - rootX, handY];
+    pose.leftElbow = [leftWorldX - rootX - 0.18, handY + 0.48];
+    pose.rightElbow = [rightWorldX - rootX - 0.22, handY + 0.46];
     return pose;
   };
 
@@ -378,68 +432,50 @@ function makeTimeComparisonScene(width: number, height: number, duration: number
       const delayPhase = clamp01((progress - 0.28) / 0.44);
       const returnPhase = clamp01((progress - 0.72) / 0.28);
 
-      // First 20-hour attempt: carry and place the first block.
-      const firstTravel = smooth((firstPhase - 0.10) / 0.72);
-      const firstArc = Math.sin(firstTravel * Math.PI);
-      const firstX = lerp(pickupX, stackX, firstTravel);
-      const firstY = 0.34 + firstArc * 0.22;
-      carried.visible = progress < 0.28;
-      carried.position.set(firstX, firstY, 0.16);
-      if (progress >= 0.28) {
-        placed.visible = true;
-        placed.position.set(stackX, 0.33, 0.10);
-        carried.visible = false;
-      }
-
+      // Initial practice: pull the book closer and open it to study.
       if (progress < 0.28) {
-        const rootX = lerp(-0.62, 0.08, firstTravel);
-        const crouch = 1 - smooth((firstPhase - 0.04) / 0.45);
-        applyPose(rig, reachPose(rootX, firstX, firstY, time, crouch, 0.7));
+        const open = smooth((firstPhase - 0.12) / 0.58);
+        const pull = smooth(firstPhase / 0.60);
+        book.position.x = lerp(0.62, bookX, pull);
+        book.position.y = bookY + Math.sin(pull * Math.PI) * 0.10;
+        applyBookOpen(open, firstPhase);
+        const rootX = lerp(-0.70, -0.50, pull);
+        applyPose(rig, readingPose(rootX, time, open, 0.85));
         return;
       }
 
-      // Decade of delay: he walks away from the unfinished task and slumps.
+      // Decade of delay: the book closes, he walks away, and slumps.
       if (progress < 0.72) {
         const retreat = smooth(delayPhase / 0.28);
         const slump = smooth((delayPhase - 0.24) / 0.18);
-        const retreatX = lerp(0.08, -1.18, retreat);
-        const walk = walkingPose(retreatX, delayPhase * duration * 5.2);
+        applyBookOpen(1 - smooth(delayPhase / 0.16), 0);
+        book.position.set(bookX, bookY, 0.08);
+        const walking = walkingPose(lerp(-0.50, -1.18, retreat),
+          delayPhase * duration * 5.2);
         const slumped: Pose = {
           ...standingPose(-1.18, time),
-          y: -0.10,
-          lean: 0.92,
-          headTilt: 0.66,
-          leftElbow: [-0.42, 1.20], leftHand: [-0.30, 0.88],
-          rightElbow: [0.40, 1.18], rightHand: [0.28, 0.86],
-          leftKnee: [-0.42, 0.36], leftFoot: [-0.55, 0.12],
-          rightKnee: [0.38, 0.36], rightFoot: [0.52, 0.12],
+          y: -0.06,
+          lean: 0.98,
+          headTilt: 0.70,
+          leftElbow: [-0.42, 1.18], leftHand: [-0.30, 0.84],
+          rightElbow: [0.40, 1.16], rightHand: [0.28, 0.82],
+          leftKnee: [-0.42, 0.34], leftFoot: [-0.55, 0.12],
+          rightKnee: [0.38, 0.34], rightFoot: [0.52, 0.12],
         };
-        applyPose(rig, mixPose(walk, slumped, slump));
+        applyPose(rig, mixPose(walking, slumped, slump));
         return;
       }
 
-      // He finally returns, picks up the next block and puts it on the stack.
+      // Return to the work: he re-opens the book and resumes reading.
       const walkBack = smooth(returnPhase / 0.24);
-      const carry = smooth((returnPhase - 0.20) / 0.66);
-      const secondX = lerp(pickupX - 0.38, stackX, carry);
-      const secondY = lerp(0.34, 0.67, carry) + Math.sin(carry * Math.PI) * 0.20;
-      spare.visible = returnPhase < 0.98;
-      spare.position.set(secondX, secondY, 0.16);
-      const rootX = lerp(-1.18, -0.62, walkBack);
-      const carryingRootX = lerp(-0.62, 0.08, carry);
-      const currentRootX = returnPhase < 0.24 ? rootX : carryingRootX;
-      const crouch = (1 - smooth((returnPhase - 0.20) / 0.36)) * 0.8;
+      const open = smooth((returnPhase - 0.18) / 0.44);
+      const rootX = lerp(-1.18, -0.50, walkBack);
+      book.position.set(bookX, bookY, 0.08);
+      applyBookOpen(open, returnPhase);
       const pose = returnPhase < 0.24
         ? walkingPose(rootX, returnPhase * duration * 5.5)
-        : reachPose(currentRootX, secondX, secondY, time, crouch, 0.8);
+        : readingPose(-0.50, time, open, 0.9);
       applyPose(rig, pose);
-      if (returnPhase >= 0.98) {
-        spare.visible = true;
-        spare.position.set(stackX, 0.67, 0.10);
-        const finish = standingPose(0.08, time);
-        finish.lean = -0.06;
-        applyPose(rig, finish);
-      }
     },
   };
 }
@@ -448,8 +484,8 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
   const {scene, camera} = makeBaseScene(width, height);
   const rig = makeRig(scene);
   const guitar = new THREE.Group();
-  const guitarX = 0.35;
-  const guitarY = 1.20;
+  const guitarX = 0.10;
+  const guitarY = 1.18;
   guitar.position.set(guitarX, guitarY, -0.24);
   const wood = new THREE.MeshStandardMaterial({color: "#9b6848", roughness: 0.82});
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 16), wood);
@@ -500,38 +536,40 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
     scene, camera,
     update: (time: number) => {
       const progress = clamp01(time / Math.max(1, duration));
-      const rootX = -0.20;
-      const beat = Math.sin(time * 8.2);
+      const rootX = -0.05;
+      const beat = Math.sin(time * 6.8);
+      const strum = 0.5 + 0.5 * beat;
       const chord = 0.5 - 0.5 * Math.cos(progress * Math.PI * 4.0);
-      const bodyBob = Math.sin(time * 4.1) * 0.045;
+      const bodyBob = Math.sin(time * 4.2) * 0.07;
+      const weightShift = Math.sin(time * 3.4) * 0.10;
       const pose = standingPose(rootX, time);
       pose.y = Math.max(0, bodyBob);
-      pose.lean = 0.16 + Math.sin(time * 2.4) * 0.08;
-      pose.headTilt = 0.14 + Math.sin(time * 4.1) * 0.09;
+      pose.x += weightShift;
+      pose.lean = 0.18 + Math.sin(time * 2.4) * 0.10;
+      pose.headTilt = 0.12 + Math.sin(time * 3.4) * 0.10;
 
-      // Fretting arm bends and shifts along the neck for changing chords.
-      const fretWorldX = guitarX + 0.26 + chord * 0.12;
-      const fretWorldY = guitarY + 0.72 + chord * 0.38;
-      pose.leftElbow = [guitarX - 0.23 - rootX + chord * 0.03,
-        guitarY + 0.78 + chord * 0.10];
+      // Fretting hand reaches the neck; elbow bends back toward the chest.
+      const fretWorldX = guitarX + 0.26 + chord * 0.10;
+      const fretWorldY = guitarY + 0.78 + chord * 0.34;
+      pose.leftElbow = [0.08 - rootX, 1.80 + chord * 0.05];
       pose.leftHand = [fretWorldX - rootX, fretWorldY];
 
-      // Keep the fretting wrist inside the neck reach; the strumming hand
-      // must cross the sound-hole band by a clearly visible amount each beat.
-      const strumWorldX = guitarX + 0.02 + Math.abs(beat) * 0.12;
-      const strumWorldY = guitarY + 0.02 + beat * 0.22;
-      pose.rightElbow = [guitarX - 0.13 - rootX + Math.abs(beat) * 0.05,
-        guitarY + 0.45 + beat * 0.06];
+      // A full down/up strum: wrist travels across the sound-hole band,
+      // forearm follows, shoulder rotates, and the torso reacts on the beat.
+      const strumWorldX = guitarX + 0.04 + Math.abs(beat) * 0.16;
+      const strumWorldY = guitarY - 0.05 + beat * 0.42;
+      pose.rightElbow = [guitarX - 0.14 - rootX + Math.abs(beat) * 0.08,
+        guitarY + 0.48 + beat * 0.13];
       pose.rightHand = [strumWorldX - rootX, strumWorldY];
 
-      pose.leftKnee = [-0.22, 0.54 + Math.max(0, Math.sin(time * 4.1)) * 0.10];
-      pose.rightKnee = [0.22, 0.54 + Math.max(0, Math.cos(time * 4.1)) * 0.10];
-      pose.leftFoot = [-0.32, 0.12];
-      pose.rightFoot = [0.32, 0.12];
+      pose.leftKnee = [-0.24, 0.54 + Math.max(0, Math.sin(time * 4.2)) * 0.14];
+      pose.rightKnee = [0.24, 0.54 + Math.max(0, Math.cos(time * 4.2)) * 0.14];
+      pose.leftFoot = [-0.36, 0.12];
+      pose.rightFoot = [0.36, 0.12];
       applyPose(rig, pose);
-      guitar.rotation.z = Math.sin(time * 2.0) * 0.03;
+      guitar.rotation.z = Math.sin(time * 2.2) * 0.04;
       strings.forEach((string, index) => {
-        string.position.y = beat * 0.025 * (index % 2 ? -1 : 1);
+        string.position.y = beat * 0.055 * (index % 2 ? -1 : 1);
       });
     },
   };
@@ -582,13 +620,14 @@ function makeComplexityScene(width: number, height: number, duration: number): S
         const pushAmount = smooth((progress - 0.18) / 0.38);
         const rootX = -1.20 + pushAmount * 0.06;
         const pose = standingPose(rootX, time);
-        pose.lean = 0.78 + Math.sin(time * 5.5) * 0.045;
-        pose.headTilt = -0.18;
-        // Hands visibly press into the left face of the packed obstacle.
-        pose.leftElbow = [-0.98 - rootX, 1.56];
-        pose.leftHand = [-0.55 - rootX, 1.10];
-        pose.rightElbow = [-0.94 - rootX, 1.03];
-        pose.rightHand = [-0.55 - rootX, 0.72];
+        pose.lean = 0.98 + Math.sin(time * 5.5) * 0.06;
+        pose.headTilt = -0.22;
+        // Both palms press into the left face. The elbows stay flexed while
+        // the torso and bent legs transfer weight into the obstacle.
+        pose.leftElbow = [-0.94 - rootX, 1.72];
+        pose.leftHand = [-0.42 - rootX, 1.34];
+        pose.rightElbow = [-0.92 - rootX, 1.24];
+        pose.rightHand = [-0.42 - rootX, 0.94];
         pose.leftKnee = [-0.42, 0.54];
         pose.leftFoot = [-0.50, 0.12];
         pose.rightKnee = [0.26, 0.48];
@@ -609,8 +648,25 @@ function makeComplexityScene(width: number, height: number, duration: number): S
       const baseY = lerp(from.y, to.y, segmentProgress);
       const gaitTime = Math.max(0, progress - 0.56) * duration * 3.2;
       const pose = walkingPose(rootX, gaitTime, baseY);
-      pose.lean = 0.14 + Math.sin(gaitTime * 0.5) * 0.025;
-      pose.headTilt = -0.04;
+      pose.lean = 0.24 + Math.sin(gaitTime * 0.5) * 0.04;
+      pose.headTilt = -0.08;
+      const grabPhase = (climb * 4.4) % 1;
+      const reachingRight = grabPhase < 0.5;
+      const reachPulse = smooth((grabPhase % 0.5) / 0.32);
+      const nextHandX = to.x - rootX + 0.12;
+      const reachX = lerp(0.28, nextHandX, reachPulse);
+      const reachY = lerp(1.36, 1.88, reachPulse);
+      if (reachingRight) {
+        pose.rightElbow = [0.34, 1.78];
+        pose.rightHand = [reachX, reachY];
+        pose.leftElbow = [-0.12, 1.72];
+        pose.leftHand = [0.02, 1.34];
+      } else {
+        pose.leftElbow = [-0.34, 1.78];
+        pose.leftHand = [-reachX, reachY];
+        pose.rightElbow = [0.14, 1.72];
+        pose.rightHand = [0.10, 1.34];
+      }
       if (climb > 0.92) {
         const success = smooth((climb - 0.92) / 0.08);
         pose.rightElbow = [0.24, 2.00];
