@@ -260,7 +260,8 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
     ))
     dialogue_theme = bool(re.search(r"\b(friends?|saying|said|asked|told|telling)\b", lower_text))
     preferred_type = "door" if door_theme else ("phone" if explicit_phone else ("bubble" if dialogue_theme else None))
-    if props and preferred_type:
+    generic_prop_types = {"door", "phone", "bubble", "arrow"}
+    if props and preferred_type and props[0]["type"] in generic_prop_types:
         props = props[:1]
         props[0]["type"] = preferred_type
     elif props and props[0]["type"] == "phone" and not explicit_phone:
@@ -408,7 +409,7 @@ def _advance_from_previous(plan: dict, previous: dict) -> dict:
 def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
     """A literal plan built from the words, used when the model returns nothing usable."""
     lower = beat_text.lower()
-    if re.search(r"\\b(turn down|volume|loud|noise|sound)\\b", lower):
+    if re.search(r"\b(turn down|volume|loud|noise|sound)\b", lower):
         props = [{"id": "volume", "type": "volume", "x": 0.76}]
         steps = [
             {"t": 0.2, "actor": "you", "action": "walk", "x": 0.52},
@@ -416,7 +417,7 @@ def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
             {"t": 1.9, "actor": "you", "action": "turn", "target": "volume"},
             {"t": 2.5, "prop": "volume", "action": "turn_down"},
         ]
-    elif re.search(r"\\b(gift|give everybody|give everyone|give them)\\b", lower):
+    elif re.search(r"\b(gift|give everybody|give everyone|give them)\b", lower):
         props = [{"id": "gift", "type": "gift", "x": 0.72}]
         steps = [
             {"t": 0.2, "actor": "you", "action": "walk", "x": 0.49},
@@ -424,7 +425,7 @@ def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
             {"t": 2.1, "actor": "you", "action": "give", "target": "gift", "x": 0.86},
             {"t": 3.0, "prop": "gift", "action": "show"},
         ]
-    elif re.search(r"\\b(people|friends|everyone|everybody|outside opinions|judg(?:e|es|ing|ment))\\b", lower):
+    elif re.search(r"\b(people|friends|everyone|everybody|outside opinions|judg(?:e|es|ing|ment))\b", lower):
         props = [{"id": "crowd", "type": "crowd", "x": 0.78}]
         steps = [
             {"t": 0.2, "prop": "crowd", "action": "show"},
@@ -432,9 +433,9 @@ def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
             {"t": 1.7, "actor": "you", "action": "shield", "target": "crowd"},
             {"t": 2.7, "actor": "you", "action": "push_away", "target": "crowd", "x": 0.56},
         ]
-    elif re.search(r"\\b(workout|work out|gym|exercise|training|dumbbell|barbell|weight lifting)\\b", lower):
+    elif re.search(r"\b(workout|work out|gym|exercise|training|dumbbell|barbell|weight lifting)\b", lower):
         props = [{"id": "weight", "type": "dumbbell", "x": 0.75}]
-        if re.search(r"\\b(miss|skip|missed)\\b", lower):
+        if re.search(r"\b(miss|skip|missed)\b", lower):
             steps = [
                 {"t": 0.2, "actor": "you", "action": "look", "target": "weight"},
                 {"t": 1.1, "actor": "you", "action": "turn", "x": 0.22},
@@ -446,7 +447,7 @@ def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
                 {"t": 1.1, "actor": "you", "action": "pick_up", "target": "weight"},
                 {"t": 2.0, "actor": "you", "action": "lift", "target": "weight"},
             ]
-    elif re.search(r"\\b(effort|sacrifice|trade.?off|hard thing|challenge|obstacle|difficult)\\b", lower):
+    elif re.search(r"\b(effort|sacrifice|trade.?off|hard thing|challenge|obstacle|difficult)\b", lower):
         props = [{"id": "boulder", "type": "boulder", "x": 0.59},
                  {"id": "goal", "type": "goal", "x": 0.85}]
         steps = [
@@ -454,7 +455,7 @@ def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
             {"t": 1.0, "actor": "you", "action": "push", "target": "boulder", "x": 0.66},
             {"t": 2.4, "actor": "you", "action": "climb", "target": "goal", "x": 0.78},
         ]
-    elif re.search(r"\\b(doubt|uncertain|not sure|hesitat)\\b", lower):
+    elif re.search(r"\b(doubt|uncertain|not sure|hesitat)\b", lower):
         props = [{"id": "pressure", "type": "boulder", "x": 0.58}]
         steps = [
             {"t": 0.2, "actor": "you", "action": "look", "target": "pressure"},
