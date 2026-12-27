@@ -323,8 +323,8 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
     # Drop steps aimed at objects that did not survive the grounding check;
     # also discard model-invented action/prop combinations that make no sense.
     target_actions = {
-        "dumbbell": {"look", "point", "reach", "pick_up", "lift", "carry", "drop", "give", "receive"},
-        "barbell": {"look", "point", "reach", "pick_up", "lift", "carry", "drop", "give", "receive"},
+        "dumbbell": {"look", "point", "walk", "run", "reach", "pick_up", "lift", "carry", "drop", "give", "receive"},
+        "barbell": {"look", "point", "walk", "run", "reach", "pick_up", "lift", "carry", "drop", "give", "receive"},
         "goal": {"look", "point", "reach", "climb", "celebrate", "walk", "run", "enter", "exit"},
         "boulder": {"look", "point", "push", "pull", "push_away", "shield", "walk", "run", "climb"},
         "crowd": {"look", "point", "shield", "overwhelm", "cover_ears", "push_away", "walk", "run", "turn"},
@@ -1159,6 +1159,7 @@ def plan_beat(beat: dict, context: str = "", previous: list[dict] | None = None)
 def scene_spec(beat: dict, plan: dict, bg: str, accent: str) -> dict:
     return {
         "duration": round(float(beat["end"]) - float(beat["start"]), 3),
+        "actorRig": "third-party",
         "accent": accent,
         "ink": "#f4ead8",
         "headline": plan.get("headline", ""),
