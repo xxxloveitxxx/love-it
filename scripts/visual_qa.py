@@ -51,7 +51,7 @@ names: stand, walk, run, point, push, pull, push_away, shrug, nod, shake, slump,
 raise_hand, turn, idle, enter, exit, look, think, jump, reach, pick_up, lift, carry,
 drop, climb, give, receive, cover_ears, shield, overwhelm, celebrate, kneel.
 Use only these prop types: door, phone, bubble, arrow, dumbbell, barbell, goal, boulder,
-crowd, volume, gift, scales, stairs.
+crowd, volume, gift, scales, stairs, chair.
 Prop actions: open, close, message, show, hide, lift, drop, turn_down, turn_up, shake, press.
 
 Do not invent facts, names, labels or numbers. Keep all scene elements grounded in the
