@@ -240,7 +240,10 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
         "scales": tradeoff, "door": door and not workout,
         "goal": goal, "gift": gift, "phone": phone,
         "stairs": bool(re.search(r"\b(stairs?|climb(?:ing)?)\b", lower)),
-        "bubble": dialogue or "?" in beat_text,
+        "bubble": (dialogue or "?" in beat_text or any(
+            prop.get("type") == "bubble" and _verbatim(beat_text, prop.get("text", ""))
+            for prop in props
+        )),
         "arrow": progression,
     }
     candidates: dict[str, dict] = {}
