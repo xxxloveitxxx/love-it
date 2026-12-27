@@ -663,10 +663,10 @@
     } else if (type === "gift") {
       g.setAttribute("transform", `translate(${x},${GROUND})`);
       rect(-112, -168, 224, 158, 12, "#33495f", ACCENT, 8);
-      rect(-128, -185, 256, 36, 8, "#536579", INK, 7);
+      const lid = rect(-128, -185, 256, 36, 8, "#536579", INK, 7);
       rect(-20, -185, 40, 175, 4, ACCENT, ACCENT, 2);
       g.appendChild(el("path", {d:"M 0 -185 C -92 -250 -105 -160 0 -170 C 105 -160 92 -250 0 -185 Z", fill:"none", stroke:INK, "stroke-width":10}));
-      g.__lid = g.lastChild;
+      g.__lid = lid;
     } else if (type === "scales") {
       g.setAttribute("transform", `translate(${x},${GROUND})`);
       line(0,-350,0,-12,15,INK);
