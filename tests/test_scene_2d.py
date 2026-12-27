@@ -1232,6 +1232,102 @@ const {chromium} = require(process.argv[1]);
                             f"dumbbell must follow the hand through the lift: {result['lifted']}")
             self.assertAlmostEqual(result["lifted"]["rootY"], 1250, delta=3.0)
 
+    def test_weight_stays_in_hand_after_doorway_exit_and_gym_reentry(self):
+        spec = {
+            "duration": 5.0,
+            "actorRig": "third-party",
+            "headline": "LEAVE FOR THE GYM",
+            "plan": {
+                "headline": "LEAVE FOR THE GYM",
+                "actors": [{"id": "you", "x": 0.24}],
+                "props": [
+                    {"id": "door", "type": "door", "x": 0.48},
+                    {"id": "weight", "type": "dumbbell", "x": 0.82},
+                ],
+                "steps": [
+                    {"t": 0.25, "actor": "you", "action": "walk", "target": "door", "x": 0.40},
+                    {"t": 1.05, "prop": "door", "action": "open"},
+                    {"t": 1.55, "actor": "you", "action": "exit", "target": "door", "x": 0.58},
+                    {"t": 2.05, "actor": "you", "action": "enter", "x": 0.62},
+                    {"t": 2.35, "actor": "you", "action": "walk", "target": "weight", "x": 0.78},
+                    {"t": 2.95, "actor": "you", "action": "pick_up", "target": "weight"},
+                    {"t": 3.60, "actor": "you", "action": "lift", "target": "weight"},
+                ],
+                "labels": [],
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "work"
+            anim.prepare(TEMPLATE, spec, 5.0, work)
+            script = r"""
+const path = require("path");
+const {chromium} = require(process.argv[1]);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
+  page.on("pageerror", (error) => console.error("PAGEERROR:", error.stack || error));
+  page.on("console", (message) => {
+    if (message.type() === "error") console.error("PAGECONSOLE:", message.text());
+  });
+  await page.goto("file://" + path.resolve(process.argv[2]));
+  let ready = false;
+  for (let attempt = 0; attempt < 80 && !ready; attempt++) {
+    ready = await page.evaluate(() => Boolean(window.__sceneReady));
+    if (!ready) await page.waitForTimeout(50);
+  }
+  if (!ready) throw new Error("doorway-to-gym scene did not initialize");
+  const result = await page.evaluate(() => {
+    const actor = window.__scene2d.actors[0];
+    const prop = window.__scene2d.props.find((item) => item.id === "weight");
+    const tl = window.__timelines.main;
+    const svg = document.getElementById("stage");
+    const sample = (time) => {
+      tl.progress(0, true);
+      tl.time(time);
+      const resolved = actor.renderer.skeleton.resolve(actor.pose);
+      const sway = actor.joints.sway.__jointState;
+      const rootX = Number(gsap.getProperty(actor.g, "x"));
+      const rootY = Number(gsap.getProperty(actor.g, "y"));
+      const toStage = (point) => ({
+        x: rootX + sway.x * actor.scale + point.x * actor.scale,
+        y: rootY + (sway.y - 206) * actor.scale + point.y * actor.scale,
+      });
+      const gripPoint = svg.createSVGPoint();
+      gripPoint.x = 0;
+      gripPoint.y = -44;
+      const grip = gripPoint.matrixTransform(prop.g.getCTM());
+      const hand = toStage(resolved.bones["hand.R"].start);
+      return {
+        distance: Math.hypot(hand.x - grip.x, hand.y - grip.y),
+        rootX,
+        opacity: Number(gsap.getProperty(actor.g, "opacity")),
+        propX: Number(gsap.getProperty(prop.g, "x")),
+        propY: Number(gsap.getProperty(prop.g, "y")),
+      };
+    };
+    return {carried: sample(3.45), lifted: sample(4.35)};
+  });
+  await browser.close();
+  process.stdout.write(JSON.stringify(result));
+})().catch((error) => { console.error(error); process.exit(1); });
+"""
+            playwright = ROOT / "animation" / "kit" / "node_modules" / "playwright"
+            run = subprocess.run(
+                [NODE, "-e", script, str(playwright), str(work / "index.html")],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            result = json.loads(run.stdout)
+            self.assertGreater(result["carried"]["opacity"], 0.95, result["carried"])
+            self.assertGreater(result["lifted"]["opacity"], 0.95, result["lifted"])
+            self.assertLess(result["carried"]["distance"], 18.0,
+                            f"weight must remain attached after the approach and pickup: {result['carried']}")
+            self.assertLess(result["lifted"]["distance"], 18.0,
+                            f"weight must remain attached through the lift after re-entry: {result['lifted']}")
+            self.assertGreater(result["lifted"]["propY"], 0)
+            self.assertGreater(result["lifted"]["rootX"], 650)
+
+
     def test_third_party_skeleton_is_driven_by_global_ik(self):
         sample = self._sample("point")
         self.assertIsNone(sample["sceneError"], sample["sceneError"])
