@@ -214,8 +214,9 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
     if volume: need("volume", 135)
     if gift and not volume: need("gift", 92)
     if people: need("crowd", 105)
-    if doubt or effort: need("boulder", 115)
-    if tradeoff: need("scales", 90)
+    if doubt: need("boulder", 125)
+    if effort and not tradeoff: need("boulder", 115)
+    if tradeoff: need("scales", 120)
     if door and not workout: need("door", 95)
     if goal and not workout: need("goal", 88)
     if re.search(r"\b(phone|text|texting|sms|dm|messages?)\b", lower): need("phone", 82)
@@ -284,7 +285,8 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
         elif doubt:
             actor_event("shield", 0.85, "crowd")
         elif people:
-            actor_event("push_away", 1.55, "crowd", 0.56)
+            actor_event("walk", 0.65, "crowd", 0.55)
+            actor_event("push_away", 1.75, "crowd", 0.60)
 
     if "dumbbell" in selected_types or "barbell" in selected_types:
         weight = next(p["id"] for p in selected if p["type"] in {"dumbbell", "barbell"})
@@ -320,7 +322,8 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
     if "boulder" in selected_types:
         rock_id = next(p["id"] for p in selected if p["type"] == "boulder")
         prop_event("boulder", "show", 0.15)
-        actor_event("push", 1.25, rock_id, 0.66)
+        actor_event("walk", 0.55, rock_id, 0.43)
+        actor_event("push", 1.45, rock_id, 0.62)
         if "goal" in selected_types:
             goal_id = next(p["id"] for p in selected if p["type"] == "goal")
             actor_event("climb", 2.5, goal_id, 0.78)
@@ -328,13 +331,15 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
     if "scales" in selected_types:
         scale_id = next(p["id"] for p in selected if p["type"] == "scales")
         prop_event("scales", "show", 0.15)
-        actor_event("carry", 1.4, scale_id, 0.62)
+        actor_event("walk", 0.55, scale_id, 0.48)
+        actor_event("carry", 1.6, scale_id, 0.62)
 
     if "goal" in selected_types:
         goal_id = next(p["id"] for p in selected if p["type"] == "goal")
         prop_event("goal", "show", 0.15)
-        actor_event("reach", 1.35, goal_id)
-        actor_event("celebrate", 2.65, goal_id)
+        actor_event("walk", 0.55, goal_id, 0.54)
+        actor_event("reach", 1.65, goal_id)
+        actor_event("celebrate", 2.75, goal_id)
 
     steps.sort(key=lambda item: item["t"])
     # Keep the model's best contextual gestures but remove neutral filler when
