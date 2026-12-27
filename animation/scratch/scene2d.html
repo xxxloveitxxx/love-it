@@ -1047,7 +1047,7 @@
     exit:      {mode: "gait"},
     jump:      {mode: "air"},
     point:     {direction: "target", strength: 0.9, torsoBalance: true},
-    push:      {direction: "target", strength: 1.0, durationScale: 1, ease: "power2.inOut"},
+    push:      {mode: "authored"},
     kneel:     {mode: "authored"},
     pull:      {direction: "oppositeTarget", strength: 0.95, durationScale: 1, ease: "power2.inOut"},
     shrug:     {direction: "face", strength: 0.6},
@@ -1060,7 +1060,7 @@
     look:      {direction: "target", strength: 0.65, torsoBalance: true},
     think:     {direction: "face", strength: 0.55, torsoBalance: true},
     run:       {mode: "gait"},
-    push_away:{direction: "target", strength: 1.0, durationScale: 1, ease: "power2.inOut"},
+    push_away:{mode: "authored"},
     reach:     {direction: "target", strength: 0.55, torsoBalance: true},
     pick_up:   {mode: "authored"},
     lift:      {mode: "authored"},
@@ -1872,18 +1872,19 @@
       actionFns.push(actor, step, at, span);
     },
     push(actor, step, at, span) {
+      const startX = Number(actor.x ?? gsap.getProperty(actor.g, "x"));
       const requestedX = step.x != null ? px(step.x) : null;
       const targetProp = state.props.find((p) => p.id === step.target) ||
         (requestedX == null ? null : state.props.reduce((nearest, prop) =>
           !nearest || Math.abs(prop.x - requestedX) < Math.abs(nearest.x - requestedX)
             ? prop : nearest, null));
       const target = targetProp ? targetProp.x :
-        (requestedX != null ? requestedX : (state.props[0] ? state.props[0].x : actor.x + actor.face * 180));
-      const sign = target >= actor.x ? 1 : -1;
+        (requestedX != null ? requestedX : (state.props[0] ? state.props[0].x : startX + actor.face * 180));
+      const sign = target >= startX ? 1 : -1;
       actor.face = sign;
       actor.profileMode = true;
       actor.dynamicMotion = true;
-      const sway = jointState(actor.joints.sway);
+
       if (targetProp) {
         const propStartX = targetProp.x;
         const contactInset = targetProp.type === "boulder" ? 148
@@ -1895,17 +1896,20 @@
           contactStageX - sign * desiredArmReach * actor.scale,
           112, W - 112,
         );
-        const approachLocalX = (contactStageX - approachRootX -
-          Number(sway.x || 0) * actor.scale) / (actor.scale * sign);
-        const distanceToContact = Math.abs(approachRootX - actor.x);
-        const approachDuration = Math.min(span * 0.30, distanceToContact > 12 ? span * 0.30 : 0);
-        const approachAt = at;
-        const pushAt = at + approachDuration;
+        const distanceToContact = Math.abs(approachRootX - startX);
+        const approachDuration = distanceToContact > 12
+          ? Math.min(span * 0.66, Math.max(0.70, distanceToContact / 250)) : 0;
+
         if (approachDuration > 0) {
-          tl.to(actor.g, {
-            x: approachRootX, y: GROUND, duration: approachDuration, ease: "power2.out",
-          }, approachAt);
+          // Walk into reachable contact before applying force; do not slide
+          // the character's root toward a distant prop.
+          actionFns.walk(actor, {x: approachRootX / W}, at, approachDuration);
         }
+        const contactRootX = approachDuration > 0 ? approachRootX : startX;
+        const sway = jointState(actor.joints.sway);
+        const contactLocalX = (contactStageX - contactRootX -
+          Number(sway.x || 0) * actor.scale) / (actor.scale * sign);
+
         let travel = targetProp.type === "boulder" ? 150
           : targetProp.type === "crowd" ? 82 : 58;
         if (targetProp.type === "boulder") {
@@ -1920,45 +1924,79 @@
         travel = Math.min(travel, Math.max(0, available));
         const actorTravel = Math.min(86, travel * 0.55);
         const propEndX = propStartX + sign * travel;
-        const rootEndX = approachRootX + sign * actorTravel;
-        const endLocalX = (propEndX - sign * contactInset - rootEndX -
-          Number(sway.x || 0) * actor.scale) / (actor.scale * sign);
+        const rootEndX = contactRootX + sign * actorTravel;
+        const endLocalX = (propEndX - sign * contactInset - rootEndX) /
+          (actor.scale * sign);
+        const pushAt = at + approachDuration;
+        const pushDuration = span * 0.60;
         const handY = targetProp.type === "boulder" ? -96 : -124;
-        const approachSpan = Math.max(0.24, span * 0.30);
-        armToHand(actor, "R", approachLocalX, handY, approachAt, approachSpan, "power2.inOut");
-        armToHand(actor, "L", approachLocalX - 18, handY + 6, approachAt, approachSpan, "power2.inOut");
+
+        // Reach during the final part of the approach, then keep the two hands
+        // on the same contact line while body and obstacle move together.
+        armToHand(actor, "R", contactLocalX, handY,
+          at + approachDuration * 0.52, Math.max(0.35, span * 0.42), "power2.inOut");
+        armToHand(actor, "L", contactLocalX - 18, handY + 6,
+          at + approachDuration * 0.52, Math.max(0.35, span * 0.42), "power2.inOut");
         armToHand(actor, "R", endLocalX, handY - 3,
-          pushAt + span * 0.04, span * 0.58, "power2.out");
+          pushAt + span * 0.04, pushDuration * 0.92, "power2.out");
         armToHand(actor, "L", endLocalX - 18, handY + 3,
-          pushAt + span * 0.04, span * 0.58, "power2.out");
+          pushAt + span * 0.04, pushDuration * 0.92, "power2.out");
+
         tl.to(targetProp.g, {
-          x: propEndX, duration: span * 0.60, ease: "power2.inOut",
+          x: propEndX, duration: pushDuration, ease: "power2.inOut",
         }, pushAt + span * 0.04);
         targetProp.x = propEndX;
         tl.to(actor.g, {
-          x: rootEndX, y: GROUND - 10, duration: span * 0.60, ease: "power2.inOut",
+          x: rootEndX, y: GROUND - 10, duration: pushDuration, ease: "power2.inOut",
         }, pushAt + span * 0.04);
         actor.x = rootEndX;
         actor.y = GROUND - 10;
+
+        // Approach gait has ended. Now lock both soles to their contact
+        // positions while the legs brace and the arms transmit force.
+        const footAnchors = {
+          R: contactRootX + PROFILE_STANCE_FEET.R.x * actor.scale * sign,
+          L: contactRootX + PROFILE_STANCE_FEET.L.x * actor.scale * sign,
+        };
+        const brace = {progress: 0};
+        const updateBrace = () => {
+          const progress = clamp(brace.progress, 0, 1);
+          const rootX = Number(gsap.getProperty(actor.g, "x"));
+          const rootY = Number(gsap.getProperty(actor.g, "y"));
+          const pelvisX = sign * 18 * progress;
+          const pelvisY = 10 * progress;
+          const pelvisAngle = sign * 4.8 * progress;
+          const targets = {
+            R: {
+              x: (footAnchors.R - rootX) / (actor.scale * sign),
+              y: 206 + (GROUND - rootY) / actor.scale,
+            },
+            L: {
+              x: (footAnchors.L - rootX) / (actor.scale * sign),
+              y: 206 + (GROUND - rootY) / actor.scale,
+            },
+          };
+          applyLegPoseFrame(actor, targets, pelvisAngle, pelvisX, pelvisY, {
+            mode: "twoBone", profileMode: true,
+            kneeDirectionBySide: {R: sign, L: sign}, kneeBias: 48,
+          });
+          jointSet(actor.joints.torso, sign * (7 + 7 * progress));
+          jointSet(actor.joints.head, -sign * 5 * progress);
+        };
+        tl.to(brace, {
+          progress: 1, duration: pushDuration, ease: "none", onUpdate: updateBrace,
+        }, pushAt + span * 0.04);
       } else {
+        const sway = jointState(actor.joints.sway);
         const shoulder = sign > 0 ? -104 : 104;
         const elbow = sign > 0 ? 27 : -27;
         armTo(actor, "R", shoulder, elbow, at, span);
         armTo(actor, "L", sign > 0 ? -91 : 91, sign > 0 ? 20 : -20, at, span);
-        const rootEndX = actor.x + sign * 36;
+        const rootEndX = startX + sign * 36;
         tl.to(actor.g, {x: rootEndX, y: GROUND - 8, duration: span * 0.62, ease: "power2.inOut"}, at);
         actor.x = rootEndX;
         actor.y = GROUND - 8;
       }
-      jointTween(actor.joints.torso, {
-        rotation: sign * 14, duration: span * 0.30, ease: "power2.in",
-      }, at);
-      jointTween(actor.joints.torso, {
-        rotation: sign * 7, duration: span * 0.38, ease: "power2.out",
-      }, at + span * 0.56);
-      jointTween(actor.joints.head, {
-        rotation: -sign * 5, duration: span * 0.36, ease: "power2.out",
-      }, at + span * 0.16);
     },
     pull(actor, step, at, span) {
       const targetProp = state.props.find((p) => p.id === step.target);

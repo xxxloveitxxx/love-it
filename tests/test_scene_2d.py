@@ -532,6 +532,8 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("const actorTravel = Math.min(86, travel * 0.55);", push_body)
         self.assertIn("state.props.reduce((nearest, prop)", push_body)
         self.assertIn("const approachRootX = clamp(", push_body)
+        self.assertIn("actionFns.walk(actor, {x: approachRootX / W}, at, approachDuration)", push_body)
+        self.assertIn("const footAnchors = {", push_body)
         self.assertIn("const maxReach = upper + lower - 8;", self.html)
         self.assertIn("const along = (upper * upper - lower * lower + distance * distance) / (2 * distance);", self.html)
         self.assertIn("jointTween(actor.joints[", self.html)
@@ -979,7 +981,7 @@ const {chromium} = require(process.argv[1]);
         handClearanceL: handClearance(actor, "L"),
       };
     };
-    return {initial: sample(0.32), moving: sample(0.55), held: sample(2.0)};
+    return {initial: sample(0.32), moving: sample(0.55), contact: sample(1.02), held: sample(2.0)};
   });
   await browser.close();
   process.stdout.write(JSON.stringify(out));
@@ -1048,9 +1050,10 @@ const {chromium} = require(process.argv[1]);
                 initial, held = samples["initial"], samples["held"]
                 self.assertGreater(abs(held["x"] - initial["x"]), 15)
                 self.assertGreater(abs(held["pelvisX"]), 5)
+                contact = samples["contact"]
                 for foot in ("rightFoot", "leftFoot"):
-                    self.assertAlmostEqual(initial[foot]["x"], held[foot]["x"], delta=4.0)
-                    self.assertAlmostEqual(initial[foot]["y"], held[foot]["y"], delta=4.0)
+                    self.assertAlmostEqual(contact[foot]["x"], held[foot]["x"], delta=4.0)
+                    self.assertAlmostEqual(contact[foot]["y"], held[foot]["y"], delta=4.0)
 
     def test_thinking_hand_stays_outside_the_head(self):
         held = self._sample_point(0.34, 0.78, action="think")["held"]
@@ -1157,6 +1160,7 @@ const {chromium} = require(process.argv[1]);
       boneCount: actor.renderer.skeleton.bones.length,
       before: sample(0.25),
       initial: sample(0.32),
+      contact: sample(1.02),
       air: sample(0.65),
       jumpPose: sample(0.95),
       moving: sample(0.85),
@@ -1503,12 +1507,13 @@ const {chromium} = require(process.argv[1]);
                 initial, held = sample["initial"], sample["held"]
                 self.assertEqual(sample["rig"], "third-party")
                 self.assertGreater(abs(held["rootX"] - initial["rootX"]), 15)
+                foot_origin = sample["contact"] if action == "push" else initial
                 for foot in ("ankleR", "ankleL"):
                     self.assertLess(
-                        math.hypot(held[foot]["x"] - initial[foot]["x"],
-                                   held[foot]["y"] - initial[foot]["y"]),
+                        math.hypot(held[foot]["x"] - foot_origin[foot]["x"],
+                                   held[foot]["y"] - foot_origin[foot]["y"]),
                         5.0,
-                        f"{action} moved {foot}: {initial[foot]} -> {held[foot]}",
+                        f"{action} moved {foot}: {foot_origin[foot]} -> {held[foot]}",
                     )
 
     def test_turn_keeps_third_party_ik_side_channels_stable(self):
