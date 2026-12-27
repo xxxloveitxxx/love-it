@@ -1358,8 +1358,9 @@ const {chromium} = require(process.argv[1]);
       const rootX = Number(gsap.getProperty(actor.g, "x"));
       const rootY = Number(gsap.getProperty(actor.g, "y"));
       const scale = actor.scale;
+      const facing = actor.profileMode && actor.face < 0 ? -1 : 1;
       const toStage = (p) => ({
-        x: rootX + sway.x * scale + p.x * scale,
+        x: rootX + sway.x * scale + p.x * scale * facing,
         y: rootY + (sway.y - 206) * scale + p.y * scale,
       });
       const bones = resolved.bones;

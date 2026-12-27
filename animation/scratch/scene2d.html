@@ -77,7 +77,11 @@
   const num = (value, fallback) => (Number.isFinite(Number(value)) ? Number(value) : fallback);
   const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
   const px = (fraction) => clamp(num(fraction, 0.5), 0.02, 0.98) * W;
-  function actorFacing(actor) { return actor.profileMode && actor.face < 0 ? -1 : 1; }
+  function actorFacing(actor) {
+    // The third-party renderer mirrors its skeleton in profile mode; the
+    // native SVG rig remains in its authored coordinate orientation.
+    return actor.rig === "third-party" && actor.profileMode && actor.face < 0 ? -1 : 1;
+  }
 
   const tl = gsap.timeline({paused: true});
   window.__timelines = window.__timelines || {};
