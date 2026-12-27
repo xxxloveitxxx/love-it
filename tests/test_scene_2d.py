@@ -408,6 +408,10 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("armToHand(actor, side, localX, localY", self.html)
         self.assertIn("propToHand(actor, targetProp, handX, handY", self.html)
         self.assertIn("const centerOffsetY = (type === \"dumbbell\" || type === \"barbell\")", self.html)
+        self.assertIn("const rawRootX = planned.rootX ?? actor.x ?? gsap.getProperty(actor.g, \"x\")", self.html)
+        self.assertIn("const rawRootY = planned.rootY ?? actor.plannedRootY ?? actor.y ?? gsap.getProperty(actor.g, \"y\")", self.html)
+        self.assertIn("const rawRootX = actor.x ?? gsap.getProperty(actor.g, \"x\")", self.html)
+        self.assertIn("const rawRootY = actor.plannedRootY ?? actor.y ?? gsap.getProperty(actor.g, \"y\")", self.html)
         enter_body = self.html.split("    enter(actor, step, at, span) {", 1)[1].split("    look(actor", 1)[0]
         self.assertIn("tl.set(actor.g", enter_body)
         self.assertNotIn("gsap.set(actor.g", enter_body)
