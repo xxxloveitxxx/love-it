@@ -87,6 +87,8 @@
     const torso = el("g", {class: "joint"});
     hip.appendChild(torso);
     torso.appendChild(el("line", {x1: 0, y1: 0, x2: 0, y2: -150, stroke: INK, "stroke-width": 10, "stroke-linecap": "round"}));
+    torso.appendChild(el("line", {x1: -24, y1: -142, x2: 24, y2: -142, stroke: INK, "stroke-width": 9, "stroke-linecap": "round"}));
+    torso.appendChild(el("line", {x1: -20, y1: 0, x2: 20, y2: 0, stroke: INK, "stroke-width": 9, "stroke-linecap": "round"}));
     const headWrap = el("g", {transform: "translate(0,-150)"});
     const head = el("g", {class: "joint"});
     head.appendChild(el("circle", {cx: 0, cy: -33, r: 32, fill: "none", stroke: INK, "stroke-width": 7}));
@@ -110,8 +112,8 @@
       torso.appendChild(wrap);
       return {root, joint};
     };
-    const armR = limb(16, -142, 78, 70, 10);
-    const armL = limb(-16, -142, 78, 70, 10);
+    const armR = limb(22, -142, 78, 70, 10);
+    const armL = limb(-22, -142, 78, 70, 10);
     const leg = (x, mirror) => {
       const wrap = el("g", {transform: `translate(${x},0)`});
       const root = el("g", {class: "joint"});
@@ -126,8 +128,8 @@
       hip.appendChild(wrap);
       return {root, joint};
     };
-    const legR = leg(14, 1);
-    const legL = leg(-14, -1);
+    const legR = leg(12, 1);
+    const legL = leg(-12, -1);
     scaler.appendChild(hip);
     scene.appendChild(g);
 
