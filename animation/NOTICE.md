@@ -29,3 +29,12 @@ Upstream credits (from its README): renders with HyperFrames by HeyGen; draws
 with three.js; animates with GSAP; runs headless Chrome via Playwright. Fonts
 are Inter, Inter Tight, Poppins, JetBrains Mono, Montserrat, Pixelify Sans,
 Newsreader and Archivo Black, all under the SIL Open Font License 1.1.
+
+The `stickman-studio/src/` renderer core is vendored from
+[atharv01h/Stickman-Studio](https://github.com/atharv01h/Stickman-Studio),
+MIT licensed (see `stickman-studio/LICENSE`), pinned at
+`93bbf3960042053b9078e9e59a3eeaa587d89209`. Its procedural stick figure,
+pose engine and style pack are used as the animated character layer; the
+existing SVG canvas still renders the scene, props and headline.
+The happy-face accent sparkle is disabled in this adaptation to keep the
+requested plain stick-figure look.

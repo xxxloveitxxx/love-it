@@ -76,6 +76,7 @@
   function makeActor(cfg) {
     const scale = num(cfg.scale, 1.42);
     const g = el("g");
+    if (SPEC.studioCharacters) g.setAttribute("visibility", "hidden");
     g.appendChild(el("ellipse", {cx: 0, cy: -5, rx: 54, ry: 9, fill: "#e5e5e5"}));
     const scaler = el("g", {transform: `scale(${scale})`});
     g.appendChild(scaler);

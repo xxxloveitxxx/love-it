@@ -62,6 +62,14 @@ class CaptionTests(unittest.TestCase):
         self.assertIn("[Events]", text)
         self.assertIn("Dialogue:", text)
 
+    def test_caption_primary_color_can_be_overridden_for_white_scenes(self):
+        limit = ae.episode_duration(WORDS, None)
+        with tempfile.TemporaryDirectory() as tmp:
+            ass = ae.write_captions(
+                WORDS, limit, Path(tmp), primary_color="&H00000000")
+            text = ass.read_text(encoding="utf-8")
+        self.assertIn(",&H00000000,", text)
+
 
 if __name__ == "__main__":
     unittest.main()

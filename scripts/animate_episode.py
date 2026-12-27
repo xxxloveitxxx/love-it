@@ -111,13 +111,16 @@ def plan_episode(words: list[dict], spans: list[dict], limit: float,
     return plan
 
 
-def write_captions(words: list[dict], limit: float, work: Path) -> Path:
+def write_captions(words: list[dict], limit: float, work: Path,
+                   primary_color: str | None = None) -> Path:
     trimmed = [w for w in words if float(w.get("s", 0)) < limit]
     words_path = work / "words.json"
     words_path.write_text(json.dumps(trimmed), encoding="utf-8")
     ass_path = work / "captions.ass"
     env = dict(os.environ)
     env.update({"OUT_W": "1080", "OUT_H": "1920", "DUR": f"{limit:g}"})
+    if primary_color is not None:
+        env["PRIMARY"] = primary_color
     subprocess.run([sys.executable, str(SCRIPTS / "words_to_ass.py"), str(words_path), str(ass_path)],
                    check=True, env=env)
     return ass_path

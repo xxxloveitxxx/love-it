@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import animate_short as short  # noqa: E402
 import gen_scene_2d as two  # noqa: E402
+import stickman_studio_render as studio  # noqa: E402
 
 TEMPLATE = ROOT / "animation" / "scratch" / "scene2d.html"
 
@@ -199,6 +200,33 @@ class SpecTests(unittest.TestCase):
         self.assertEqual(spec["duration"], 4.5)
         self.assertIs(spec["plan"], plan)
         self.assertEqual(spec["headline"], plan["headline"])
+        self.assertEqual(spec["ink"], "#111111")
+
+
+class StudioRendererTests(unittest.TestCase):
+    def test_schedule_uses_the_same_scene_step_timing(self):
+        steps = studio.schedule_steps({
+            "steps": [
+                {"t": 0.3, "actor": "you", "action": "walk", "x": 0.6},
+                {"t": 1.4, "actor": "you", "action": "shrug"},
+            ],
+        }, 4.0)
+        self.assertEqual(steps[0][1], 0.3)
+        self.assertAlmostEqual(steps[0][2], 0.88)
+        self.assertEqual(steps[1][1], 1.4)
+
+    def test_walk_moves_and_then_returns_to_a_standing_pose(self):
+        actor = {"id": "you", "x": 0.3}
+        schedule = studio.schedule_steps({
+            "steps": [{"t": 0.2, "actor": "you", "action": "walk", "x": 0.6}],
+        }, 4.0)
+        halfway = studio.character_state(actor, schedule, 0.4)
+        arrived = studio.character_state(actor, schedule, 1.0)
+        self.assertGreater(halfway["x"], 0.3 * studio.WIDTH)
+        self.assertEqual(halfway["facing"], "right")
+        self.assertEqual(halfway["pose"], "WALK_RIGHT")
+        self.assertEqual(arrived["x"], round(0.6 * studio.WIDTH))
+        self.assertEqual(arrived["pose"], "STAND_BREATHE")
 
 
 class ShortPipelineTests(unittest.TestCase):
