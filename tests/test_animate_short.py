@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "animation" / "scratch"))
 import gen_scene_specs as gen  # noqa: E402
+import gen_scene_2d  # noqa: E402
 import gen_scene_code as gen_code  # noqa: E402
 import animate_short as short  # noqa: E402
 import build_code  # noqa: E402

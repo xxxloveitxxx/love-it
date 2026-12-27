@@ -133,6 +133,7 @@ def run(args: argparse.Namespace) -> int:
     print(f"short: {duration:.1f}s, {len(beats)} beat(s), planner={planner}")
 
     plan = []
+    all_qa_records = []
     for i, (beat, spec) in enumerate(zip(beats, specs)):
         out_path = scenes / f"beat_{i:03d}.mp4"
         code = codes[i] if i < len(codes) else None
@@ -169,7 +170,9 @@ def run(args: argparse.Namespace) -> int:
                     )
                     (qa_dir / "summary.json").write_text(
                         json.dumps({"status": "in_progress", "beats_reviewed": i,
-                                    "current_beat": i, "attempts": qa_records}, indent=2),
+                                    "current_beat": i,
+                                    "completed_beats": all_qa_records,
+                                    "current_attempts": qa_records}, indent=2),
                         encoding="utf-8",
                     )
                     print(
@@ -208,9 +211,13 @@ def run(args: argparse.Namespace) -> int:
                         "status": "passed", "attempts": qa_records,
                         "repairs": max(0, len(qa_records) - 1),
                     }
+                    all_qa_records.append({
+                        "beat_index": i, "beat_text": beat["text"],
+                        "status": "passed", "attempts": qa_records,
+                    })
                     (qa_dir / "summary.json").write_text(
-                        json.dumps({"status": "passed", "beats_reviewed": i + 1,
-                                    "attempts": qa_records}, indent=2),
+                        json.dumps({"status": "in_progress", "beats_reviewed": i + 1,
+                                    "completed_beats": all_qa_records}, indent=2),
                         encoding="utf-8",
                     )
             elif code:
@@ -224,6 +231,14 @@ def run(args: argparse.Namespace) -> int:
     (work / "short_plan.json").write_text(
         json.dumps({"start": start, "end": end, "duration": duration, "planner": planner,
                     "beats": plan}, indent=2), encoding="utf-8")
+    if getattr(args, "visual_qa", False):
+        qa_dir = work / "visual_qa"
+        qa_dir.mkdir(parents=True, exist_ok=True)
+        (qa_dir / "summary.json").write_text(
+            json.dumps({"status": "passed", "beats_reviewed": len(all_qa_records),
+                        "completed_beats": all_qa_records}, indent=2),
+            encoding="utf-8",
+        )
     if args.dry_run:
         print(f"wrote {work / 'short_plan.json'} (dry run)")
         return 0
