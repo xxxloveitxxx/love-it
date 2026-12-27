@@ -160,8 +160,13 @@ class SemanticPropTests(unittest.TestCase):
             "props": [
                 {"id": "crowd", "type": "crowd", "x": 0.78},
                 {"id": "phone", "type": "phone", "x": 0.76},
+                {"id": "weight", "type": "dumbbell", "x": 0.72},
             ],
-            "steps": [{"t": 0.2, "actor": "you", "action": "shake"}],
+            "steps": [
+                {"t": 0.2, "actor": "you", "action": "shake"},
+                {"t": 0.5, "actor": "you", "action": "pick_up", "target": "weight"},
+                {"t": 0.9, "actor": "you", "action": "lift", "target": "weight"},
+            ],
         }, "all of my friends are saying why are you staying in because you want to go to the gym in the morning")
         by_type = {prop["type"]: prop for prop in plan["props"]}
         self.assertEqual(set(by_type), {"door", "dumbbell"})
@@ -174,6 +179,14 @@ class SemanticPropTests(unittest.TestCase):
         self.assertIn("lift", actions)
         self.assertLess(actions.index("open"), actions.index("exit"))
         self.assertLess(actions.index("exit"), actions.index("pick_up"))
+        step_by_action = {
+            (step.get("action"), step.get("target")): step
+            for step in plan["steps"]
+        }
+        self.assertLess(step_by_action[("walk", "door")]["t"], step_by_action[("exit", "door")]["t"])
+        self.assertLess(step_by_action[("exit", "door")]["t"], step_by_action[("walk", "weight")]["t"])
+        self.assertLess(step_by_action[("walk", "weight")]["t"], step_by_action[("pick_up", "weight")]["t"])
+        self.assertLess(step_by_action[("pick_up", "weight")]["t"], step_by_action[("lift", "weight")]["t"])
 
     def test_staying_in_dialogue_prioritizes_a_door_over_a_phone(self):
         plan = two.coerce_plan({
