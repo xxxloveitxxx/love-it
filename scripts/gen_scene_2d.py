@@ -40,7 +40,7 @@ MOVES = {
 STORY_ACTIONS = {
     "run", "push", "pull", "push_away", "jump", "reach", "pick_up",
     "lift", "carry", "drop", "climb", "give", "receive", "cover_ears",
-    "shield", "celebrate", "kneel", "enter", "exit",
+    "shield", "celebrate", "kneel", "enter", "exit", "raise_hand",
 }
 
 SYSTEM = """You are the physical-action storyboard director for a podcast-to-animation short.
@@ -256,6 +256,12 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
     ranked = sorted(candidates.values(),
                     key=lambda prop: priority.get(prop["type"], 10),
                     reverse=True)
+    if not ranked:
+        # For a beat that contains no concrete event noun, represent the
+        # actual spoken line as dialogue rather than silently dropping it.
+        excerpt = _bubble_excerpt(beat_text)
+        if excerpt:
+            ranked = [{"id": "speech", "type": "bubble", "x": 0.78, "text": excerpt}]
     selected = ranked[:2]
     selected_ids = {prop["id"] for prop in selected}
     selected_types = {prop["type"] for prop in selected}
@@ -299,7 +305,7 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
         "gift": {"look", "point", "reach", "pick_up", "carry", "give", "receive", "drop"},
         "phone": {"look", "point", "reach", "walk", "turn", "think"},
         "stairs": {"look", "point", "walk", "run", "climb", "reach"},
-        "bubble": {"look", "point", "think", "nod", "walk", "turn"},
+        "bubble": {"look", "point", "think", "nod", "walk", "turn", "raise_hand"},
         "arrow": {"look", "point", "walk", "turn", "think"},
     }
     cleaned_steps = []
@@ -421,6 +427,12 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
             goal_id = next(p["id"] for p in selected if p["type"] == "goal")
             actor_event("reach", 3.05, goal_id)
             actor_event("celebrate", 3.90, goal_id)
+
+    if "bubble" in selected_types:
+        bubble = next(p for p in selected if p["type"] == "bubble")
+        bubble.setdefault("text", _bubble_excerpt(beat_text))
+        prop_event("bubble", "show", 0.8)
+        actor_event("raise_hand", 0.35)
 
     if "goal" in selected_types:
         goal_id = next(p["id"] for p in selected if p["type"] == "goal")
