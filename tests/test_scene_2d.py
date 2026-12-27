@@ -577,7 +577,7 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("const scaleHandleX = targetProp.x - 55;", self.html)
         self.assertIn("g.__figures = figures", self.html)
         self.assertIn("const supportPose = solveArmPose(supportSide, localX, localY, true)", self.html)
-        self.assertIn("progress: 0.28, duration: span * 0.20", self.html)
+        self.assertIn("progress: step.holdLow ? 0.78 : 0.28", self.html)
         self.assertIn('prop.type === "scales" && prop.balance', self.html)
         self.assertIn('if (targetProp?.type === "scales")', self.html)
         self.assertIn('kneel:     {mode: "authored"}', self.html)
