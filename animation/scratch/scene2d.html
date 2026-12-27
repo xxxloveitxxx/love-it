@@ -1985,12 +1985,14 @@
       const updateSeatedPose = () => {
         const progress = clamp(driver.progress, 0, 1);
         const drop = pelvisDrop * progress;
+        const plantedFootY = 206 - drop;
         const targets = {
-          R: {x: facing * 76, y: 206},
-          L: {x: facing * 98, y: 206},
+          R: {x: facing * 76, y: plantedFootY},
+          L: {x: facing * 98, y: plantedFootY},
         };
-        // The pelvis lowers onto the chair while both feet remain locked to
-        // the floor. Two-bone IK bends the knees forward into a seated profile.
+        // Compensate the pelvis drop in both IK targets so the ankles stay at
+        // the original ground line throughout the seated transition. The
+        // knees fold forward while the hips lower onto the chair.
         applyLegPoseFrame(actor, targets, -facing * 2.5 * progress, 0, drop, {
           mode: "twoBone", profileMode: true,
           kneeDirectionBySide: {R: facing, L: facing},
