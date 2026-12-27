@@ -24,15 +24,15 @@ ACTOR_ACTIONS = {
     "stand", "walk", "run", "point", "push", "pull", "push_away", "shrug", "nod", "shake",
     "slump", "raise_hand", "turn", "idle", "enter", "exit", "look", "think", "jump",
     "reach", "pick_up", "lift", "carry", "drop", "climb", "give", "receive",
-    "cover_ears", "shield", "celebrate", "kneel",
+    "cover_ears", "shield", "overwhelm", "celebrate", "kneel",
 }
 PROP_TYPES = {
     "door", "phone", "bubble", "arrow", "dumbbell", "barbell", "goal",
     "boulder", "crowd", "volume", "gift", "scales", "stairs",
 }
-PROP_ACTIONS = {"open", "close", "message", "show", "hide", "lift", "drop", "turn_down", "turn_up", "shake"}
+PROP_ACTIONS = {"open", "close", "message", "show", "hide", "lift", "drop", "turn_down", "turn_up", "shake", "press"}
 MOVES = {
-    "walk", "run", "push", "pull", "push_away", "shrug", "shake", "slump",
+    "walk", "run", "push", "pull", "push_away", "overwhelm", "shrug", "shake", "slump",
     "raise_hand", "turn", "enter", "exit", "point", "look", "think", "jump",
     "reach", "pick_up", "lift", "carry", "drop", "climb", "give", "receive",
     "cover_ears", "shield", "celebrate", "kneel",
@@ -40,7 +40,7 @@ MOVES = {
 STORY_ACTIONS = {
     "run", "push", "pull", "push_away", "jump", "reach", "pick_up",
     "lift", "carry", "drop", "climb", "give", "receive", "cover_ears",
-    "shield", "celebrate", "kneel", "enter", "exit", "raise_hand",
+    "shield", "overwhelm", "celebrate", "kneel", "enter", "exit", "raise_hand",
 }
 
 SYSTEM = """You are the physical-action storyboard director for a podcast-to-animation short.
@@ -53,7 +53,7 @@ understand the beat from the character's body action and the objects they intera
 Available character actions:
   stand, walk, run, point, push, pull, push_away, shrug, nod, shake, slump,
   raise_hand, turn, enter, exit, look, think, jump, reach, pick_up, lift,
-  carry, drop, climb, give, receive, cover_ears, shield, celebrate, kneel.
+  carry, drop, climb, give, receive, cover_ears, shield, overwhelm, celebrate, kneel.
 
 Available props:
   door, phone, bubble, arrow, dumbbell, barbell, goal, boulder, crowd,
@@ -203,6 +203,9 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
     workout = bool(re.search(r"\b(workout|work out|gym|exercise|training|weights?)\b", lower))
     volume = bool(re.search(r"\b(turn down|volume|loud|noise|sound)\b", lower))
     people = bool(re.search(r"\b(people|friends|everyone|everybody|outside|opinions|judg(?:e|es|ing|ment)|critics)\b", lower))
+    diminished = bool(re.search(
+        r"\b(diminish(?:ed|es|ing)?|undermin(?:e|es|ed|ing)|weaken(?:ed|s|ing)?)\b", lower
+    ))
     doubt = bool(re.search(r"\b(doubt|uncertain|uncertainty|hesitat(?:e|ion)|not sure)\b", lower))
     effort = bool(re.search(r"\b(efforts?|sacrific(?:e|es)|trade.?offs?|hard thing|challenges?|obstacles?|difficult(?:y)?)\b", lower))
     door = bool(re.search(r"\b(stay(?:ing)? in|get out|leave|leaving|door|room)\b", lower))
@@ -311,7 +314,7 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
         "barbell": {"look", "point", "reach", "pick_up", "lift", "carry", "drop", "give", "receive"},
         "goal": {"look", "point", "reach", "climb", "celebrate", "walk", "run", "enter", "exit"},
         "boulder": {"look", "point", "push", "pull", "push_away", "shield", "walk", "run", "climb"},
-        "crowd": {"look", "point", "shield", "cover_ears", "push_away", "walk", "run", "turn"},
+        "crowd": {"look", "point", "shield", "overwhelm", "cover_ears", "push_away", "walk", "run", "turn"},
         "volume": {"look", "point", "reach", "turn", "cover_ears", "walk"},
         "scales": {"look", "point", "reach", "carry", "push", "pull", "walk"},
         "door": {"look", "point", "walk", "run", "push", "pull", "enter", "exit"},
@@ -398,6 +401,17 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
             actor_event("cover_ears", 0.45, "crowd")
         elif door:
             actor_event("shield", 0.65, "crowd")
+        elif people and diminished:
+            # Here the narration says the crowd reduces somebody's certainty.
+            # Let the crowd press inward while the character recoils and folds;
+            # do not reuse the opposite action of pushing the crowd away.
+            steps = [s for s in steps if not (
+                s.get("actor") and s.get("action") in {
+                    "point", "walk", "push_away", "push", "shield", "look",
+                } and s.get("target") in {None, "crowd"}
+            )]
+            prop_event("crowd", "press", 0.90)
+            actor_event("overwhelm", 1.15, "crowd")
         elif people:
             # Social pressure is an external force: the crowd itself approaches
             # and the actor pushes it away. push_away performs its own measured
@@ -820,12 +834,19 @@ def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
         ]
     elif re.search(r"\b(people|friends|everyone|everybody|outside opinions|judg(?:e|es|ing|ment))\b", lower) and not re.search(r"\b(stay(?:ing)? in|get out|leave|leaving|inside)\b", lower):
         props = [{"id": "crowd", "type": "crowd", "x": 0.78}]
-        steps = [
-            {"t": 0.2, "prop": "crowd", "action": "show"},
-            {"t": 0.7, "actor": "you", "action": "look", "target": "crowd"},
-            {"t": 1.7, "actor": "you", "action": "shield", "target": "crowd"},
-            {"t": 2.7, "actor": "you", "action": "push_away", "target": "crowd", "x": 0.56},
-        ]
+        if re.search(r"\b(diminish(?:ed|es|ing)?|undermin(?:e|es|ed|ing)|weaken(?:ed|s|ing)?)\b", lower):
+            steps = [
+                {"t": 0.2, "prop": "crowd", "action": "show"},
+                {"t": 0.9, "prop": "crowd", "action": "press"},
+                {"t": 1.2, "actor": "you", "action": "overwhelm", "target": "crowd"},
+            ]
+        else:
+            steps = [
+                {"t": 0.2, "prop": "crowd", "action": "show"},
+                {"t": 0.7, "actor": "you", "action": "look", "target": "crowd"},
+                {"t": 1.7, "actor": "you", "action": "shield", "target": "crowd"},
+                {"t": 2.7, "actor": "you", "action": "push_away", "target": "crowd", "x": 0.56},
+            ]
     elif re.search(r"\b(workout|work out|gym|exercise|training|dumbbell|barbell|weight lifting)\b", lower):
         props = [{"id": "weight", "type": "dumbbell", "x": 0.75}]
         if re.search(r"\b(miss|skip|missed)\b", lower):

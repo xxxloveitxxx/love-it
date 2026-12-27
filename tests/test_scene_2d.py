@@ -165,6 +165,23 @@ class SemanticPropTests(unittest.TestCase):
                             for step in plan["steps"]))
         self.assertNotIn("boulder", [prop["type"] for prop in plan["props"]])
 
+    def test_diminished_certainty_uses_a_pressing_crowd_and_recoil(self):
+        plan = two.coerce_plan({
+            "headline": "DIMINISHED BY PEOPLE",
+            "actors": [{"id": "you", "x": 0.3}],
+            "props": [{"id": "crowd", "type": "crowd", "x": 0.78}],
+            "steps": [
+                {"t": 0.2, "actor": "you", "action": "look", "target": "crowd"},
+                {"t": 1.2, "actor": "you", "action": "push_away", "target": "crowd"},
+            ],
+        }, "their certainty is diminished by people who cannot see they are in it")
+        self.assertIn("crowd", [prop["type"] for prop in plan["props"]])
+        self.assertTrue(any(step.get("action") == "overwhelm" and step.get("target") == "crowd"
+                            for step in plan["steps"]))
+        self.assertFalse(any(step.get("action") == "push_away" for step in plan["steps"]))
+        self.assertTrue(any(step.get("prop") == "crowd" and step.get("action") == "press"
+                            for step in plan["steps"]))
+
     def test_getting_out_overrides_an_irrelevant_phone(self):
         plan = two.coerce_plan({
             "headline": "GETTING OUT",
@@ -552,6 +569,10 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("function solveArmPose(side, requestedX, requestedY, profileMode = false)", self.html)
         self.assertIn("function actorFacing(actor)", self.html)
         self.assertIn("R: {x: 48, y: -20}", self.html)
+        self.assertIn('overwhelm: {mode: "authored"}', self.html)
+        self.assertIn('actionFns.kneel(actor, {...step, leanAway: true, holdLow: true}, at, span)', self.html)
+        self.assertIn('press(prop, step, at, span)', self.html)
+        self.assertIn('const endX = clamp(prop.x + direction * travel, 210, W - 210);', self.html)
         self.assertIn("R: {x: 44, y: -280}", self.html)
         self.assertIn("const scaleHandleX = targetProp.x - 55;", self.html)
         self.assertIn("g.__figures = figures", self.html)

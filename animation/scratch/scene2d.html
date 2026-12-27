@@ -1075,6 +1075,7 @@
     point:     {direction: "target", strength: 0.9, torsoBalance: true},
     push:      {mode: "authored"},
     kneel:     {mode: "authored"},
+    overwhelm: {mode: "authored"},
     pull:      {direction: "oppositeTarget", strength: 0.95, durationScale: 1, ease: "power2.inOut"},
     shrug:     {direction: "face", strength: 0.6},
     nod:       {direction: "face", strength: 0.35, torsoBalance: true},
@@ -1863,8 +1864,9 @@
             kneeDirectionBySide: {R: actor.face, L: actor.face},
             kneeBias: 54,
           });
-        jointSet(actor.joints.torso, facing * 14 * progress);
-        jointSet(actor.joints.head, -facing * 9 * progress);
+        const leanDirection = step.leanAway ? -facing : facing;
+        jointSet(actor.joints.torso, leanDirection * 14 * progress);
+        jointSet(actor.joints.head, -leanDirection * 9 * progress);
         if (burden) {
           const sway = jointState(actor.joints.sway);
           const handStageY = Number(burden.y ?? 870) - 48;
@@ -1897,9 +1899,17 @@
         onUpdate: updateKneel,
       }, at + span * 0.38);
       tl.to(driver, {
-        progress: 0.28, duration: span * 0.20, ease: "sine.out",
+        progress: step.holdLow ? 0.78 : 0.28,
+        duration: span * 0.20, ease: "sine.out",
         onUpdate: updateKneel,
       }, at + span * 0.80);
+    },
+    overwhelm(actor, step, at, span) {
+      const crowd = state.props.find((prop) => prop.id === step.target && prop.type === "crowd");
+      if (crowd) actor.face = crowd.x >= actor.x ? 1 : -1;
+      actor.dynamicMotion = true;
+      actor.profileMode = true;
+      actionFns.kneel(actor, {...step, leanAway: true, holdLow: true}, at, span);
     },
     point(actor, step, at, span) {
       let target = step.x != null ? px(step.x) :
@@ -2206,6 +2216,27 @@
     turn_up(prop, step, at, span) {
       if (prop.knob) tl.to(prop.knob, {rotation: 55, transformOrigin: "50% 50%", duration: span * 0.7, ease: "power2.inOut"}, at);
       for (const wave of prop.waves || []) tl.to(wave, {opacity: 1, scale: 1.16, transformOrigin: "50% 50%", duration: span * 0.7}, at);
+    },
+    press(prop, step, at, span) {
+      if (prop.type !== "crowd" || !prop.figures?.length) return;
+      const actor = state.actors[0];
+      if (!actor) return;
+      const direction = actor.x < prop.x ? -1 : 1;
+      const travel = Math.min(96, Math.max(58, Math.abs(prop.x - actor.x) * 0.22));
+      const endX = clamp(prop.x + direction * travel, 210, W - 210);
+      tl.to(prop.g, {x: endX, duration: span * 0.82, ease: "power2.in"}, at);
+      prop.x = endX;
+      prop.figures.forEach((figure, i) => {
+        const stagger = i * 0.08;
+        tl.to(figure, {
+          rotation: direction * 11, x: direction * (8 + i * 3),
+          duration: span * 0.38, transformOrigin: "50% 100%", ease: "power2.in",
+        }, at + stagger);
+        tl.to(figure, {
+          rotation: direction * 7, x: direction * (5 + i * 2),
+          duration: span * 0.28, transformOrigin: "50% 100%", ease: "power2.out",
+        }, at + span * 0.46 + stagger);
+      });
     },
     shake(prop, step, at, span) {
       if (prop.type === "scales" && prop.balance) {
