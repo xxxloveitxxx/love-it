@@ -328,6 +328,12 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
             continue
         cleaned_steps.append(step)
     steps = cleaned_steps
+    if selected_types & {"dumbbell", "barbell", "door", "boulder", "crowd", "volume",
+                         "scales", "goal", "gift", "stairs"}:
+        generic_filler = {"stand", "idle", "nod", "shake", "shrug", "think", "slump", "turn"}
+        steps = [step for step in steps if not (
+            step.get("actor") and step.get("action") in generic_filler
+        )]
 
     def actor_event(action: str, at: float, target: str | None = None,
                     x: float | None = None) -> None:
@@ -431,7 +437,7 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
     if "boulder" in selected_types:
         rock_id = next(p["id"] for p in selected if p["type"] == "boulder")
         prop_event("boulder", "show", 0.15)
-        actor_event("walk", 0.55, rock_id, 0.40)
+        actor_event("walk", 0.55, rock_id, 0.30)
         actor_event("push", 1.45, rock_id, 0.62)
         if "goal" in selected_types:
             goal_id = next(p["id"] for p in selected if p["type"] == "goal")
