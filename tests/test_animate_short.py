@@ -524,10 +524,10 @@ class VisualQATests(unittest.TestCase):
         self.assertEqual(revised["props"][0]["type"], "crowd")
         crowd_steps = [step for step in revised["steps"] if step.get("prop") == "crowd"]
         self.assertEqual(
-            {step["action"] for step in crowd_steps}, {"show", "press"}
+            {step["action"] for step in crowd_steps}, {"show", "shake"}
         )
         self.assertTrue(any(
-            step.get("target") == "crowd" and step["action"] == "overwhelm"
+            step.get("target") == "crowd" and step["action"] == "push_away"
             for step in revised["steps"]
         ))
         self.assertTrue(gen_scene_2d._has_story_action(revised))
