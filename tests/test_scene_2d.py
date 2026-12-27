@@ -150,6 +150,28 @@ class SemanticPropTests(unittest.TestCase):
         self.assertNotIn("phone", prop_types)
         self.assertIn("open", [step.get("action") for step in plan["steps"]])
 
+    def test_staying_in_to_go_to_gym_shows_door_then_weight(self):
+        plan = two.coerce_plan({
+            "headline": "WHY ARE YOU STAYING IN",
+            "actors": [{"id": "you", "x": 0.34}],
+            "props": [
+                {"id": "crowd", "type": "crowd", "x": 0.78},
+                {"id": "phone", "type": "phone", "x": 0.76},
+            ],
+            "steps": [{"t": 0.2, "actor": "you", "action": "shake"}],
+        }, "all of my friends are saying why are you staying in because you want to go to the gym in the morning")
+        by_type = {prop["type"]: prop for prop in plan["props"]}
+        self.assertEqual(set(by_type), {"door", "dumbbell"})
+        self.assertAlmostEqual(by_type["door"]["x"], 0.48)
+        self.assertAlmostEqual(by_type["dumbbell"]["x"], 0.82)
+        actions = [step.get("action") for step in plan["steps"]]
+        self.assertIn("open", actions)
+        self.assertIn("exit", actions)
+        self.assertIn("pick_up", actions)
+        self.assertIn("lift", actions)
+        self.assertLess(actions.index("open"), actions.index("exit"))
+        self.assertLess(actions.index("exit"), actions.index("pick_up"))
+
     def test_staying_in_dialogue_prioritizes_a_door_over_a_phone(self):
         plan = two.coerce_plan({
             "headline": "FRIENDS ARE SAYING",
@@ -339,12 +361,14 @@ class TemplateContractTests(unittest.TestCase):
         for verb in sorted(two.ACTOR_ACTIONS):
             self.assertRegex(body, rf"\n    {verb}\(", verb)
 
-    def test_lifted_props_use_absolute_stage_coordinates(self):
-        self.assertIn("x: heldX, y: GROUND - 105", self.html)
-        self.assertIn("x: heldX, y: GROUND - 225", self.html)
-        self.assertIn("y: GROUND - 155", self.html)
-        self.assertIn("y: GROUND - 150", self.html)
-        self.assertIn("y: GROUND, duration:", self.html)
+    def test_lifted_props_follow_the_solved_hand_position(self):
+        self.assertIn("function armToHand(actor, side, localX, localY", self.html)
+        self.assertIn("function propToHand(actor, prop, localX, localY", self.html)
+        self.assertIn("const x = actor.x + localX * actor.scale", self.html)
+        self.assertIn("const y = actor.y + localY * actor.scale - num(prop.centerOffsetY, 0)", self.html)
+        self.assertIn("armToHand(actor, side, localX, localY", self.html)
+        self.assertIn("propToHand(actor, targetProp, handX, handY", self.html)
+        self.assertIn("const centerOffsetY = (type === \"dumbbell\" || type === \"barbell\")", self.html)
 
     def test_semantic_props_have_dedicated_renderers_and_interactions(self):
         for prop in ("dumbbell", "barbell", "goal", "boulder", "crowd", "volume",
