@@ -2195,16 +2195,41 @@
       tl.to(actor.g, {x: target + 5, duration: span * 0.25, yoyo: true, repeat: 1}, at + span * 0.15);
     },
     look(actor, step, at, span) {
-      let target = step.x != null ? px(step.x) : (state.props[0] ? state.props[0].x : actor.x + actor.face * 220);
-      if (Math.abs(target - actor.x) < actor.scale * 70) target = actor.x + actor.face * 260;
-      const sign = target >= actor.x ? 1 : -1;
-      const side = sign > 0 ? "R" : "L";
-      const other = side === "R" ? "L" : "R";
-      const pose = solveArmPose(side, sign * 42, -250, actor.profileMode);
-      armTo(actor, side, pose.shoulder, pose.elbow, at, span * 0.72, "power2.out");
-      armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span * 0.8, "sine.inOut");
-      jointTween(actor.joints.head, {rotation: sign * 18, duration: span * 0.32, ease: "power2.out"}, at);
-      jointTween(actor.joints.head, {rotation: sign * 14, duration: span * 0.28, ease: "sine.out"}, at + span * 0.32);
+      const targetProp = step.target
+        ? state.props.find((prop) => prop.id === step.target) : null;
+      const target = targetProp ? targetProp.x :
+        (step.x != null ? px(step.x) : (state.props[0] ? state.props[0].x : actor.x + actor.face * 220));
+      const worldDirection = target >= actor.x ? 1 : -1;
+      const localDirection = worldDirection * actorFacing(actor);
+
+      // Looking is a gaze action, not a pointing pose. Turn the head first,
+      // let the torso follow slightly, and keep both hands relaxed so they do
+      // not rise across the face or point away from the object.
+      jointTween(actor.joints.head, {
+        rotation: localDirection * 22, duration: span * 0.24, ease: "power2.out",
+      }, at);
+      jointTween(actor.joints.head, {
+        rotation: localDirection * 16, duration: span * 0.28, ease: "sine.out",
+      }, at + span * 0.24);
+      jointTween(actor.joints.torso, {
+        rotation: localDirection * 5, duration: span * 0.30, ease: "sine.out",
+      }, at);
+      jointTween(actor.joints.torso, {
+        rotation: localDirection * 3, duration: span * 0.28, ease: "sine.out",
+      }, at + span * 0.30);
+
+      const held = actor.carryingPropId
+        ? maintainCarryArm(actor, at, span * 0.84, "sine.inOut") : null;
+      if (held?.bothHands) return;
+      if (held) {
+        armTo(actor, held.freeSide, ARM_REST[held.freeSide].shoulder,
+          ARM_REST[held.freeSide].elbow, at, span * 0.72, "sine.inOut");
+      } else {
+        armTo(actor, "R", ARM_REST.R.shoulder, ARM_REST.R.elbow,
+          at, span * 0.72, "sine.inOut");
+        armTo(actor, "L", ARM_REST.L.shoulder, ARM_REST.L.elbow,
+          at, span * 0.72, "sine.inOut");
+      }
     },
     think(actor, step, at, span) {
       const side = actor.face >= 0 ? "R" : "L";

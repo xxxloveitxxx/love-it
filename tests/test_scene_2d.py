@@ -645,7 +645,9 @@ class TemplateContractTests(unittest.TestCase):
     def test_look_and_think_use_reachable_hand_positions(self):
         look = self.html.split("look(actor, step, at, span) {", 1)[1].split("think(actor", 1)[0]
         think = self.html.split("think(actor, step, at, span) {", 1)[1].split("exit(actor", 1)[0]
-        self.assertIn("solveArmPose(side, sign * 42, -250, actor.profileMode)", look)
+        self.assertIn("rotation: localDirection * 22", look)
+        self.assertIn("const held = actor.carryingPropId", look)
+        self.assertNotIn("solveArmPose", look)
         self.assertIn("solveArmPose(side, targetX, -200, actor.profileMode)", think)
         self.assertIn('look:      {direction: "target", strength: 0.65, torsoBalance: true}', self.html)
         self.assertIn('think:     {direction: "face", strength: 0.55, torsoBalance: true}', self.html)
@@ -1040,6 +1042,7 @@ const {chromium} = require(process.argv[1]);
         x: Number(gsap.getProperty(actor.g, "x")),
         y: Number(gsap.getProperty(actor.g, "y")),
         torso: angleFor(actor.joints.torso),
+        head: angleFor(actor.joints.head),
         pelvis: actor.joints.sway.__jointState.rotation,
         pelvisX: actor.joints.sway.__jointState.x,
         pelvisY: actor.joints.sway.__jointState.y,
@@ -1078,6 +1081,19 @@ const {chromium} = require(process.argv[1]);
             )
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             return json.loads(run.stdout)
+
+    def test_looking_at_an_object_turns_the_head_without_pointing_arms(self):
+        for actor_x, target_x, direction in ((0.3, 0.8, 1), (0.7, 0.18, -1)):
+            with self.subTest(direction=direction):
+                sample = self._sample_point(actor_x, target_x, action="look")["held"]
+                self.assertGreater(sample["head"] * direction, 10.0,
+                                   "the head must turn toward the object's side")
+                self.assertLess(abs(sample["armR"]), 28.0,
+                                "looking must not raise the right arm into a pointing pose")
+                self.assertLess(abs(sample["armL"]), 28.0,
+                                "looking must not raise the left arm into a pointing pose")
+                self.assertLess(abs(sample["foreR"]), 22.0)
+                self.assertLess(abs(sample["foreL"]), 22.0)
 
     def test_right_and_left_points_bend_the_elbow_without_sliding_the_feet(self):
         for actor_x, target_x, side in ((0.3, 0.8, "R"), (0.7, 0.18, "L")):
