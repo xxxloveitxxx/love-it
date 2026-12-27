@@ -1886,10 +1886,12 @@
         jointSet(actor.joints.head, -leanDirection * headCounterLean * progress);
         if (burden) {
           // Keep the heavy thought physically seated on the upper back as the
-          // torso drops. Its base follows the same vertical displacement as
-          // the actor root, so it cannot float while the knees compress.
+          // torso drops. Update its original SVG translate/scale transform
+          // directly: GSAP's CSS transform is in a different space for this
+          // already-scaled semantic prop and only moves it part of the depth.
           const burdenY = burdenBaseY + depth;
-          gsap.set(burden.g, {x: burdenBaseX, y: burdenY});
+          burden.g.setAttribute("transform",
+            `translate(${burdenBaseX},${burdenY}) scale(${num(burden.scale, 1)})`);
           burden.x = burdenBaseX;
           burden.y = burdenY;
           const sway = jointState(actor.joints.sway);
