@@ -829,6 +829,51 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
     if enforce_semantics:
         actors, props, steps = _enforce_spoken_actions(beat_text, actors, props, steps)
 
+    # Enforce renderer-level interaction contracts even for fully LLM-authored
+    # plans. Semantic normalization can be disabled, but unsupported contacts
+    # must never reach the animation timeline (e.g. pushing away a speech bubble).
+    prop_by_id = {prop["id"]: prop for prop in props}
+    target_actions = {
+        "door": {"look", "point", "walk", "run", "push", "pull", "enter", "exit"},
+        "phone": {"look", "point", "reach", "walk", "turn", "think"},
+        "bubble": {"look", "point", "think", "nod", "walk", "turn", "raise_hand"},
+        "arrow": {"look", "point", "walk", "turn", "think"},
+        "dumbbell": {"look", "point", "reach", "pick_up", "lift", "carry", "drop", "give", "receive"},
+        "barbell": {"look", "point", "reach", "pick_up", "lift", "carry", "drop", "give", "receive"},
+        "goal": {"look", "point", "reach", "climb", "celebrate", "walk", "run", "enter", "exit"},
+        "boulder": {"look", "point", "push", "pull", "push_away", "shield", "walk", "run", "climb"},
+        "crowd": {"look", "point", "shield", "overwhelm", "cover_ears", "push_away", "walk", "run", "turn"},
+        "volume": {"look", "point", "reach", "turn", "cover_ears", "walk"},
+        "gift": {"look", "point", "reach", "pick_up", "carry", "give", "receive", "drop"},
+        "scales": {"look", "point", "reach", "carry", "push", "pull", "walk"},
+        "stairs": {"look", "point", "walk", "run", "climb", "reach"},
+        "chair": {"look", "point", "walk", "reach", "pull", "push", "sit"},
+    }
+    compatible_steps = []
+    for step in steps:
+        target_id = step.get("target")
+        if target_id:
+            target = prop_by_id.get(target_id)
+            if not target or step.get("action") not in target_actions.get(target["type"], set()):
+                continue
+        if step.get("actor") and step.get("action") == "push_away":
+            if not (step.get("target") and prop_by_id.get(step["target"], {}).get("type") in {"crowd", "boulder"}):
+                continue
+        compatible_steps.append(step)
+    steps = compatible_steps
+
+    # Speech bubbles are born hidden in the SVG. Make their visibility and
+    # character response explicit, including on the LLM-authored path.
+    for prop in props:
+        if prop.get("type") != "bubble":
+            continue
+        if not any(step.get("prop") == prop["id"] and step.get("action") == "show" for step in steps):
+            steps.append({"t": 0.15, "prop": prop["id"], "action": "show"})
+        if not any(step.get("actor") and step.get("action") in {"raise_hand", "point", "look"}
+                   and step.get("target") in {None, prop["id"]} for step in steps):
+            steps.append({"t": 0.55, "actor": actors[0]["id"], "action": "raise_hand"})
+    steps.sort(key=lambda item: float(item.get("t", 0)))
+
     headline = headline_for(beat_text, raw.get("headline"))
     if not headline:
         return None
@@ -1114,7 +1159,6 @@ def plan_beat(beat: dict, context: str = "", previous: list[dict] | None = None)
 def scene_spec(beat: dict, plan: dict, bg: str, accent: str) -> dict:
     return {
         "duration": round(float(beat["end"]) - float(beat["start"]), 3),
-        "actorRig": "third-party",
         "accent": accent,
         "ink": "#f4ead8",
         "headline": plan.get("headline", ""),
