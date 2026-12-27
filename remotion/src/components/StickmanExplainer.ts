@@ -510,17 +510,17 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
       pose.headTilt = 0.14 + Math.sin(time * 4.1) * 0.09;
 
       // Fretting arm bends and shifts along the neck for changing chords.
-      const fretWorldX = guitarX + 0.30 + chord * 0.18;
-      const fretWorldY = guitarY + 0.72 + chord * 0.48;
-      pose.leftElbow = [guitarX - 0.25 - rootX + chord * 0.05,
-        guitarY + 0.54 + chord * 0.20];
+      const fretWorldX = guitarX + 0.26 + chord * 0.12;
+      const fretWorldY = guitarY + 0.72 + chord * 0.38;
+      pose.leftElbow = [guitarX - 0.23 - rootX + chord * 0.03,
+        guitarY + 0.78 + chord * 0.10];
       pose.leftHand = [fretWorldX - rootX, fretWorldY];
 
       // Strumming arm makes a broad down/up stroke across the strings.
       const strumWorldX = guitarX + 0.02 + Math.abs(beat) * 0.12;
-      const strumWorldY = guitarY + 0.02 + beat * 0.40;
+      const strumWorldY = guitarY + 0.02 + beat * 0.22;
       pose.rightElbow = [guitarX - 0.13 - rootX + Math.abs(beat) * 0.05,
-        guitarY + 0.45 + beat * 0.12];
+        guitarY + 0.45 + beat * 0.06];
       pose.rightHand = [strumWorldX - rootX, strumWorldY];
 
       pose.leftKnee = [-0.22, 0.54 + Math.max(0, Math.sin(time * 4.1)) * 0.10];
