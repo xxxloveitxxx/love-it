@@ -341,6 +341,38 @@ def repair_plan(report: dict, beat_text: str, previous: list[dict] | None,
     )
     if not revised or not choreography._has_story_action(revised):
         return None
+
+    # A visible crowd needs a causal event, not only a sudden "show" pose.
+    # When the spoken beat describes people diminishing certainty, reuse the
+    # renderer's existing crowd-pressure physics so the group presses inward
+    # and the protagonist physically recoils. Preserve the model's other steps.
+    crowd = next((prop for prop in revised["props"] if prop.get("type") == "crowd"), None)
+    if crowd:
+        crowd_id = crowd["id"]
+        _, canonical_props, canonical_steps = choreography._enforce_spoken_actions(
+            beat_text, revised["actors"], revised["props"], revised["steps"]
+        )
+        canonical_crowd = next(
+            (prop for prop in canonical_props if prop.get("type") == "crowd"), None
+        )
+        if canonical_crowd:
+            revised["props"] = [
+                canonical_crowd if prop.get("id") == crowd_id else prop
+                for prop in revised["props"]
+            ]
+            crowd_events = [
+                step for step in canonical_steps
+                if step.get("prop") == crowd_id or
+                (step.get("actor") and step.get("target") == crowd_id)
+            ]
+            other_events = [
+                step for step in revised["steps"]
+                if step.get("prop") != crowd_id and step.get("target") != crowd_id
+            ]
+            revised["steps"] = sorted(
+                [*other_events, *crowd_events], key=lambda step: float(step.get("t", 0))
+            )
+
     if revised == current_plan:
         return None
     return revised
