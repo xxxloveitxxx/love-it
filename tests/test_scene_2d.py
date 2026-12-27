@@ -1368,6 +1368,88 @@ const {chromium} = require(process.argv[1]);
                 self.assertAlmostEqual(result["crouched"][foot]["y"],
                                        result["held"][foot]["y"], delta=5.0)
 
+    def test_internal_burden_follows_the_actor_during_a_grounded_crouch(self):
+        spec = {
+            "duration": 4.5,
+            "actorRig": "third-party",
+            "headline": "DOUBT ALREADY INSIDE",
+            "plan": {
+                "headline": "DOUBT ALREADY INSIDE",
+                "actors": [{"id": "you", "x": 0.30}],
+                "props": [{"id": "burden", "type": "boulder", "x": 0.40,
+                           "y": 870, "scale": 0.62}],
+                "steps": [
+                    {"t": 0.15, "prop": "burden", "action": "show"},
+                    {"t": 0.30, "actor": "you", "action": "kneel", "target": "burden"},
+                ],
+                "labels": [],
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "work"
+            anim.prepare(TEMPLATE, spec, 4.5, work)
+            script = r"""
+const path = require("path");
+const {chromium} = require(process.argv[1]);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
+  page.on("pageerror", (error) => console.error("PAGEERROR:", error.stack || error));
+  page.on("console", (message) => {
+    if (message.type() === "error") console.error("PAGECONSOLE:", message.text());
+  });
+  await page.goto("file://" + path.resolve(process.argv[2]));
+  let ready = false;
+  for (let attempt = 0; attempt < 80 && !ready; attempt++) {
+    ready = await page.evaluate(() => Boolean(window.__sceneReady));
+    if (!ready) await page.waitForTimeout(50);
+  }
+  if (!ready) throw new Error("internal-burden scene did not initialize");
+  const result = await page.evaluate(() => {
+    const actor = window.__scene2d.actors[0];
+    const burden = window.__scene2d.props.find((prop) => prop.id === "burden");
+    const tl = window.__timelines.main;
+    const sample = (time) => {
+      tl.progress(0, true);
+      tl.time(time);
+      return {
+        actorY: Number(gsap.getProperty(actor.g, "y")),
+        burdenY: burden.g.getCTM().f,
+      };
+    };
+    return {
+      before: sample(0.25),
+      crouched: sample(0.95),
+      settling: sample(1.30),
+      recovered: sample(1.48),
+      sceneError: window.__scene2d.sceneError,
+    };
+  });
+  await browser.close();
+  process.stdout.write(JSON.stringify(result));
+})().catch((error) => { console.error(error); process.exit(1); });
+"""
+            playwright = ROOT / "animation" / "kit" / "node_modules" / "playwright"
+            run = subprocess.run(
+                [NODE, "-e", script, str(playwright), str(work / "index.html")],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            result = json.loads(run.stdout)
+            self.assertIsNone(result["sceneError"], result["sceneError"])
+            before = result["before"]
+            crouched = result["crouched"]
+            self.assertGreater(crouched["actorY"], before["actorY"] + 70,
+                               "the crouch must lower the actor root")
+            self.assertGreater(crouched["burdenY"], before["burdenY"] + 70,
+                               "the overhead burden must descend with the character")
+            self.assertAlmostEqual(crouched["burdenY"] - crouched["actorY"],
+                                   before["burdenY"] - before["actorY"], delta=3.0,
+                                   msg="the burden must remain seated relative to the actor's shoulders")
+            self.assertAlmostEqual(result["recovered"]["burdenY"] - result["recovered"]["actorY"],
+                                   before["burdenY"] - before["actorY"], delta=3.0,
+                                   msg="the burden must remain attached as the actor rises again")
+
     def test_pickup_and_lift_keep_dumbbell_on_the_solved_hand(self):
         spec = {
             "duration": 4.5,
