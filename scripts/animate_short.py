@@ -185,7 +185,8 @@ def run(args: argparse.Namespace) -> int:
                     if qa_attempt >= max_repairs:
                         (qa_dir / "summary.json").write_text(
                             json.dumps({"status": "failed", "failed_beat": i,
-                                        "attempts": qa_records}, indent=2),
+                                        "completed_beats": all_qa_records,
+                                        "failed_attempts": qa_records}, indent=2),
                             encoding="utf-8",
                         )
                         raise SystemExit(
