@@ -215,6 +215,70 @@ class FallbackTests(unittest.TestCase):
         self.assertIn("turn_down", [step.get("action") for step in plan["steps"]])
         self.assertTrue(two._has_story_action(plan))
 
+    def test_missed_workout_does_not_lift_the_dumbbell(self):
+        plan = two.coerce_plan({
+            "headline": "MISS YOUR WORKOUT",
+            "actors": [{"id": "you", "x": 0.3}],
+            "props": [{"id": "weight", "type": "dumbbell", "x": 0.72}],
+            "steps": [
+                {"t": 0.2, "actor": "you", "action": "look", "target": "weight"},
+                {"t": 1.2, "actor": "you", "action": "lift", "target": "weight"},
+                {"t": 2.4, "actor": "you", "action": "drop", "target": "weight"},
+            ],
+        }, "what does it matter if you miss your workout?")
+        self.assertIn("dumbbell", [prop["type"] for prop in plan["props"]])
+        self.assertTrue(any(step.get("actor") and step["action"] == "walk"
+                            and step.get("x") == 0.16 for step in plan["steps"]))
+        self.assertFalse(any(step.get("target") == "weight" and
+                             step.get("action") in {"reach", "pick_up", "lift", "carry", "drop"}
+                             for step in plan["steps"]))
+
+    def test_effort_and_wanting_scene_uses_separated_goal_and_obstacle(self):
+        plan = two.coerce_plan({
+            "headline": "WANTING THIS HARD THING",
+            "actors": [{"id": "you", "x": 0.3}],
+            "props": [
+                {"id": "weight", "type": "dumbbell", "x": 0.72},
+                {"id": "rock", "type": "boulder", "x": 0.6},
+            ],
+            "steps": [
+                {"t": 0.3, "actor": "you", "action": "lift", "target": "weight"},
+                {"t": 1.0, "actor": "you", "action": "push", "target": "rock"},
+            ],
+        }, "my wanting of this hard thing and the efforts")
+        by_type = {prop["type"]: prop for prop in plan["props"]}
+        self.assertIn("boulder", by_type)
+        self.assertIn("goal", by_type)
+        self.assertNotIn("dumbbell", by_type)
+        self.assertGreater(abs(by_type["goal"]["x"] - by_type["boulder"]["x"]), 0.25)
+        walks = [step for step in plan["steps"] if step.get("actor") and step["action"] == "walk"]
+        self.assertLessEqual(len(walks), 1)
+        self.assertTrue(any(step.get("action") == "push" for step in plan["steps"]))
+        self.assertTrue(any(step.get("action") == "climb" for step in plan["steps"]))
+
+    def test_tradeoff_scene_has_one_approach_and_separate_scales_and_goal(self):
+        plan = two.coerce_plan({
+            "headline": "SACRIFICES AND TRADE-OFFS",
+            "actors": [{"id": "you", "x": 0.3}],
+            "props": [
+                {"id": "scales", "type": "scales", "x": 0.7},
+                {"id": "goal", "type": "goal", "x": 0.8},
+            ],
+            "steps": [
+                {"t": 0.2, "actor": "you", "action": "walk", "x": 0.72},
+                {"t": 1.2, "actor": "you", "action": "carry", "target": "scales", "x": 0.62},
+                {"t": 2.2, "actor": "you", "action": "reach", "target": "goal"},
+            ],
+        }, "sacrifices and trade-offs I'm making in order to get there")
+        by_type = {prop["type"]: prop for prop in plan["props"]}
+        self.assertIn("scales", by_type)
+        self.assertIn("goal", by_type)
+        self.assertGreater(abs(by_type["goal"]["x"] - by_type["scales"]["x"]), 0.25)
+        walk_steps = [step for step in plan["steps"] if step.get("actor") and step["action"] == "walk"]
+        self.assertEqual(len(walk_steps), 1)
+        self.assertTrue(any(step.get("action") == "carry" for step in plan["steps"]))
+        self.assertTrue(any(step.get("action") == "reach" for step in plan["steps"]))
+
     def test_generic_gestures_are_not_accepted_as_storyboards(self):
         plan = two.coerce_plan({
             "headline": "WHAT DOES IT MATTER",
@@ -274,6 +338,13 @@ class TemplateContractTests(unittest.TestCase):
         body = self.html.split("const actionFns = {", 1)[1].split("const propFns = {", 1)[0]
         for verb in sorted(two.ACTOR_ACTIONS):
             self.assertRegex(body, rf"\n    {verb}\(", verb)
+
+    def test_lifted_props_use_absolute_stage_coordinates(self):
+        self.assertIn("x: heldX, y: GROUND - 105", self.html)
+        self.assertIn("x: heldX, y: GROUND - 225", self.html)
+        self.assertIn("y: GROUND - 155", self.html)
+        self.assertIn("y: GROUND - 150", self.html)
+        self.assertIn("y: GROUND, duration:", self.html)
 
     def test_semantic_props_have_dedicated_renderers_and_interactions(self):
         for prop in ("dumbbell", "barbell", "goal", "boulder", "crowd", "volume",
