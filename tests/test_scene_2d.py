@@ -135,7 +135,7 @@ class SemanticPropTests(unittest.TestCase):
             "props": [{"id": "crowd", "type": "crowd", "x": 0.78}],
             "steps": [{"t": 0.2, "actor": "you", "action": "look", "target": "crowd"},
                       {"t": 1.5, "actor": "you", "action": "shield", "target": "crowd"}],
-        }, "people outside are increasing the doubt")
+        }, "people outside are judging me")
         self.assertIn("crowd", [prop["type"] for prop in plan["props"]])
         self.assertNotIn("boulder", [prop["type"] for prop in plan["props"]])
         self.assertTrue(any(step.get("action") == "push_away" for step in plan["steps"]))
@@ -147,7 +147,7 @@ class SemanticPropTests(unittest.TestCase):
                           if step.get("actor") and step["action"] == "look")
         self.assertEqual(crowd_look["target"], "crowd")
 
-    def test_people_multiplying_doubt_uses_crowd_push_not_a_prelude_walk(self):
+    def test_people_multiplying_doubt_uses_crowd_pressure_not_a_prelude_walk(self):
         plan = two.coerce_plan({
             "headline": "DOUBT MULTIPLIED BY PEOPLE",
             "actors": [{"id": "you", "x": 0.3}],
@@ -159,11 +159,19 @@ class SemanticPropTests(unittest.TestCase):
         }, "the doubt is multiplied by people")
         crowd_steps = [step for step in plan["steps"]
                        if step.get("actor") and step.get("target") == "crowd"]
-        self.assertTrue(any(step.get("action") == "push_away" for step in crowd_steps))
-        self.assertFalse(any(step.get("action") == "walk" for step in crowd_steps))
-        self.assertTrue(any(step.get("prop") == "crowd" and step.get("action") == "shake"
+        self.assertTrue(any(step.get("action") == "overwhelm" for step in crowd_steps))
+        self.assertFalse(any(step.get("action") in {"push_away", "walk"} for step in crowd_steps))
+        self.assertTrue(any(step.get("prop") == "crowd" and step.get("action") == "press"
                             for step in plan["steps"]))
         self.assertNotIn("boulder", [prop["type"] for prop in plan["props"]])
+
+    def test_fallback_multiplying_people_uses_pressing_crowd_and_recoil(self):
+        plan = two.fallback_plan("Being multiplied by people who are outside of it")
+        self.assertIn("crowd", [prop["type"] for prop in plan["props"]])
+        self.assertTrue(any(step.get("action") == "overwhelm" for step in plan["steps"]))
+        self.assertFalse(any(step.get("action") == "push_away" for step in plan["steps"]))
+        self.assertTrue(any(step.get("prop") == "crowd" and step.get("action") == "press"
+                            for step in plan["steps"]))
 
     def test_diminished_certainty_uses_a_pressing_crowd_and_recoil(self):
         plan = two.coerce_plan({
