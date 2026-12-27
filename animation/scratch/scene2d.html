@@ -687,7 +687,10 @@
       g.appendChild(el("path",{d:"M 130 -415 L 220 -390 L 130 -365 Z",fill:ACCENT,stroke:INK,"stroke-width":6}));
     }
     scene.appendChild(g);
-    const prop = {id: cfg.id || type, type, g, x};
+    const artScale = type === "barbell" ? 1.55 : 1;
+    const centerOffsetY = (type === "dumbbell" || type === "barbell") ? -44 * artScale
+      : (type === "gift" ? -89 : 0);
+    const prop = {id: cfg.id || type, type, g, x, artScale, centerOffsetY};
     if (g.__knob) prop.knob = g.__knob;
     if (g.__waves) prop.waves = g.__waves;
     if (g.__lid) prop.lid = g.__lid;
@@ -1046,6 +1049,20 @@
     }
   }
 
+  function armToHand(actor, side, localX, localY, at, span, ease = "power2.out") {
+    const pose = solveArmPose(side, localX, localY, actor.profileMode);
+    armTo(actor, side, pose.shoulder, pose.elbow, at, span, ease);
+    return pose;
+  }
+
+  function propToHand(actor, prop, localX, localY, at, span, ease = "power2.out") {
+    const x = actor.x + localX * actor.scale;
+    const y = actor.y + localY * actor.scale - num(prop.centerOffsetY, 0);
+    tl.to(prop.g, {x, y, duration: span, ease}, at);
+    prop.x = x;
+    return {x, y};
+  }
+
   const actionFns = {
     stand(actor, step, at, span) {
       jointTween(actor.joints.torso, {rotation: 2, duration: span, ease: "sine.inOut"}, at);
@@ -1360,51 +1377,49 @@
     },
     pick_up(actor, step, at, span) {
       const targetProp = state.props.find((p) => p.id === step.target);
-      const target = targetProp ? targetProp.x : (step.x != null ? px(step.x) : actor.x + actor.face * 70);
-      const sign = target >= actor.x ? 1 : -1;
-      armTo(actor, "R", sign > 0 ? -112 : 112, sign > 0 ? 62 : -62, at, span * 0.55, "power2.inOut");
-      armTo(actor, "L", sign > 0 ? -92 : 92, sign > 0 ? 48 : -48, at, span * 0.55, "power2.inOut");
-      jointTween(actor.joints.torso, {rotation: -sign * 9, duration: span * 0.42, yoyo: true, repeat: 1, ease: "power2.inOut"}, at);
-      jointTween(actor.joints.head, {rotation: sign * 10, duration: span * 0.38, yoyo: true, repeat: 1}, at);
-      if (targetProp) {
-        // SVG prop groups already carry their absolute ground transform.
-        // GSAP x/y therefore need absolute stage coordinates, not offsets.
-        const heldX = actor.x + sign * 62;
-        tl.to(targetProp.g, {
-          x: heldX, y: GROUND - 105,
-          duration: span * 0.42, ease: "power2.out",
-        }, at + span * 0.52);
-        targetProp.x = heldX;
+      if (!targetProp) {
+        actionFns.reach(actor, step, at, span);
+        return;
       }
+      const localX = (targetProp.x - actor.x) / actor.scale;
+      const localY = num(targetProp.centerOffsetY, -44) / actor.scale;
+      const side = localX >= 0 ? "R" : "L";
+      armToHand(actor, side, localX, localY, at, span * 0.42, "power2.inOut");
+      const other = side === "R" ? "L" : "R";
+      armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span * 0.45);
+      const holdX = side === "R" ? 48 : -48;
+      const holdY = -168;
+      armToHand(actor, side, holdX, holdY, at + span * 0.48, span * 0.48, "power2.out");
+      propToHand(actor, targetProp, holdX, holdY, at + span * 0.48, span * 0.45);
+      jointTween(actor.joints.torso, {rotation: side === "R" ? -6 : 6, duration: span * 0.42, yoyo: true, repeat: 1, ease: "power2.inOut"}, at);
+      jointTween(actor.joints.head, {rotation: side === "R" ? 8 : -8, duration: span * 0.38, yoyo: true, repeat: 1}, at);
     },
     lift(actor, step, at, span) {
       const targetProp = state.props.find((p) => p.id === step.target);
-      const sign = targetProp ? (targetProp.x >= actor.x ? 1 : -1) : actor.face;
-      const side = sign > 0 ? "R" : "L";
-      const other = side === "R" ? "L" : "R";
-      if (targetProp && targetProp.type === "barbell") {
-        armTo(actor, "R", -138, -12, at, span * 0.78, "back.out(1.15)");
-        armTo(actor, "L", 138, 12, at, span * 0.78, "back.out(1.15)");
+      if (!targetProp) return;
+      const handY = -238;
+      if (targetProp.type === "barbell") {
+        armToHand(actor, "R", 72, handY, at, span * 0.78, "back.out(1.15)");
+        armToHand(actor, "L", -72, handY, at, span * 0.78, "back.out(1.15)");
+        propToHand(actor, targetProp, 0, handY, at + span * 0.18, span * 0.68);
       } else {
-        armTo(actor, side, sign > 0 ? -142 : 142, sign > 0 ? -24 : 24, at, span * 0.78, "back.out(1.15)");
+        const side = actor.face >= 0 ? "R" : "L";
+        const handX = actor.face >= 0 ? 48 : -48;
+        const other = side === "R" ? "L" : "R";
+        armToHand(actor, side, handX, handY, at, span * 0.78, "back.out(1.15)");
         armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span * 0.72, "sine.inOut");
+        propToHand(actor, targetProp, handX, handY, at + span * 0.18, span * 0.68);
       }
       jointTween(actor.joints.torso, {rotation: -5, duration: span * 0.38, yoyo: true, repeat: 1}, at);
-      if (targetProp) {
-        const heldX = actor.x + sign * 62;
-        tl.to(targetProp.g, {
-          x: heldX, y: GROUND - 225,
-          duration: span * 0.68, ease: "power2.out",
-        }, at + span * 0.18);
-        targetProp.x = heldX;
-      }
     },
     carry(actor, step, at, span) {
       const targetProp = state.props.find((p) => p.id === step.target);
       const side = actor.face >= 0 ? "R" : "L";
       const other = side === "R" ? "L" : "R";
-      armTo(actor, side, -72, -52, at, span);
-      armTo(actor, other, 72, 52, at, span);
+      const handX = actor.face >= 0 ? 48 : -48;
+      const handY = -176;
+      armToHand(actor, side, handX, handY, at, span);
+      armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow, at, span);
       if (step.x != null) {
         const moveAt = at + span * 0.15;
         const moveSpan = span * 0.78;
@@ -1415,11 +1430,16 @@
             progress: 1, duration: moveSpan, ease: "none",
             onUpdate: () => {
               const rootX = Number(gsap.getProperty(actor.g, "x"));
-              gsap.set(targetProp.g, {x: rootX + (actor.face >= 0 ? 62 : -62), y: GROUND - 155});
+              const rootY = Number(gsap.getProperty(actor.g, "y"));
+              const x = rootX + handX * actor.scale;
+              const y = rootY + handY * actor.scale - num(targetProp.centerOffsetY, 0);
+              gsap.set(targetProp.g, {x, y});
             },
           }, moveAt);
-          targetProp.x = px(step.x) + (actor.face >= 0 ? 62 : -62);
+          targetProp.x = px(step.x) + handX * actor.scale;
         }
+      } else if (targetProp) {
+        propToHand(actor, targetProp, handX, handY, at, span * 0.5);
       }
       jointTween(actor.joints.torso, {rotation: -actor.face * 3, duration: span * 0.4, yoyo: true, repeat: 1}, at);
     },
