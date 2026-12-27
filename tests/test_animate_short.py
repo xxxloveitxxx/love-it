@@ -562,22 +562,74 @@ class VisualQATests(unittest.TestCase):
         self.assertEqual(model, "backup-nemotron-omni")
         self.assertEqual(post.call_count, 2)
 
-    def test_visual_review_bounds_reasoning_for_nemotron_omni(self):
-        import io
+    def test_visual_review_streams_and_bounds_reasoning_for_nemotron_omni(self):
         from unittest import mock
 
-        response = io.BytesIO(json.dumps({
-            "choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]
-        }).encode())
-        with mock.patch.dict("os.environ", {"VISUAL_QA_REASONING_BUDGET": "384"}), \
-             mock.patch.object(visual_qa.urllib.request, "urlopen", return_value=response) as post:
-            visual_qa._post_for_model(
+        class FakeResponse:
+            status = 200
+            headers = {"Content-Type": "text/event-stream"}
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                return False
+            def getcode(self):
+                return self.status
+            def __iter__(self):
+                return iter([
+                    b'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\\n',
+                    b'data: [DONE]\\n',
+                ])
+
+        with mock.patch.dict("os.environ", {
+            "VISUAL_QA_REASONING_BUDGET": "384",
+            "VISUAL_QA_FALLBACK_TIMEOUT": "234",
+        }), \
+             mock.patch.object(visual_qa.urllib.request, "urlopen",
+                               return_value=FakeResponse()) as post:
+            content, finish = visual_qa._post_for_model(
                 [{"role": "user", "content": "inspect"}],
                 "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
             )
         payload = json.loads(post.call_args.args[0].data.decode())
         self.assertEqual(payload["reasoning_budget"], 384)
         self.assertEqual(payload["max_tokens"], 1200)
+        self.assertTrue(payload["stream"])
+        self.assertEqual(content, "ok")
+        self.assertEqual(finish, "stop")
+        self.assertEqual(post.call_args.kwargs["timeout"], 234)
+
+    def test_nvidia_202_response_polls_status_until_complete(self):
+        from unittest import mock
+
+        class FakeResponse:
+            def __init__(self, status, payload):
+                self.status = status
+                self.headers = {"Content-Type": "application/json"}
+                self.payload = payload
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                return False
+            def getcode(self):
+                return self.status
+            def read(self):
+                return json.dumps(self.payload).encode()
+
+        pending = FakeResponse(202, {"requestId": "request-123"})
+        complete = FakeResponse(200, {
+            "choices": [{"message": {"content": "review done"}, "finish_reason": "stop"}]
+        })
+        with mock.patch.object(gen_code.urllib.request, "urlopen",
+                               side_effect=[pending, complete]) as request, \
+             mock.patch.object(gen_code.time, "sleep"):
+            content, finish = gen_code._consume_nim_response(
+                pending, base_url="https://example.invalid/v1",
+                api_key="test", timeout=5,
+            )
+        self.assertEqual(content, "review done")
+        self.assertEqual(finish, "stop")
+        self.assertIn("/status/request-123", request.call_args.args[0].full_url)
+
 
     def test_choreography_falls_back_to_nemotron_omni_when_primary_is_unavailable(self):
         from unittest import mock

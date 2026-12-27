@@ -482,6 +482,121 @@ def syntax_error(code: str) -> str | None:
         os.unlink(path)
 
 
+def _completion_content(payload: dict) -> tuple[str | None, str]:
+    choices = payload.get("choices") or []
+    if not choices:
+        detail = payload.get("detail") or payload.get("message") or payload
+        raise RuntimeError(f"NVIDIA completion contained no choices: {str(detail)[:500]}")
+    choice = choices[0]
+    message = choice.get("message") or {}
+    content = message.get("content")
+    if isinstance(content, list):
+        content = "".join(
+            str(part.get("text") or "") for part in content if isinstance(part, dict)
+        )
+    return (str(content) if content is not None else None,
+            str(choice.get("finish_reason") or ""))
+
+
+def _consume_nim_response(
+    response,
+    *,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    timeout: float = 240.0,
+) -> tuple[str | None, str]:
+    """Consume an NVIDIA JSON/SSE response and poll documented HTTP 202 jobs."""
+    status = int(response.getcode())
+    content_type = str(response.headers.get("Content-Type", "")).lower()
+    if status == 202:
+        pending = json.loads(response.read().decode("utf-8") or "{}")
+        request_id = pending.get("requestId") or pending.get("request_id")
+        if not request_id:
+            raise RuntimeError(f"NVIDIA returned HTTP 202 without requestId: {pending}")
+        return _poll_nim_status(
+            str(request_id), base_url=base_url or URL, api_key=api_key or KEY,
+            timeout=timeout,
+        )
+
+    if "text/event-stream" not in content_type:
+        payload = json.loads(response.read().decode("utf-8"))
+        return _completion_content(payload)
+
+    content: list[str] = []
+    finish = ""
+    for raw_line in response:
+        line = raw_line.decode("utf-8", errors="replace").strip()
+        if not line or line.startswith(":") or not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if data == "[DONE]":
+            break
+        try:
+            event = json.loads(data)
+        except json.JSONDecodeError:
+            continue
+        for choice in event.get("choices") or []:
+            delta = choice.get("delta") or {}
+            fragment = delta.get("content")
+            if isinstance(fragment, list):
+                content.extend(
+                    str(part.get("text") or "")
+                    for part in fragment if isinstance(part, dict)
+                )
+            elif fragment is not None:
+                content.append(str(fragment))
+            # Some compatible streams send a final message rather than a delta.
+            message = choice.get("message") or {}
+            final_fragment = message.get("content")
+            if not fragment and final_fragment is not None:
+                if isinstance(final_fragment, list):
+                    content.extend(
+                        str(part.get("text") or "")
+                        for part in final_fragment if isinstance(part, dict)
+                    )
+                else:
+                    content.append(str(final_fragment))
+            if choice.get("finish_reason"):
+                finish = str(choice["finish_reason"])
+    joined = "".join(content)
+    if not joined.strip():
+        raise RuntimeError("NVIDIA SSE stream ended without assistant content")
+    return joined, finish
+
+
+def _poll_nim_status(
+    request_id: str,
+    *,
+    base_url: str,
+    api_key: str,
+    timeout: float = 240.0,
+) -> tuple[str | None, str]:
+    """Poll NVIDIA's documented /status/{requestId} endpoint after HTTP 202."""
+    deadline = time.monotonic() + max(10.0, timeout)
+    status_url = f"{base_url.rstrip('/')}/status/{request_id}"
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(
+                f"NVIDIA async inference {request_id} remained pending for {timeout:.0f}s"
+            )
+        req = urllib.request.Request(
+            status_url, method="GET",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Accept": "text/event-stream, application/json",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=min(60.0, remaining)) as response:
+            status = int(response.getcode())
+            raw = response.read().decode("utf-8") or "{}"
+        if status == 202:
+            time.sleep(min(2.0, max(0.0, deadline - time.monotonic())))
+            continue
+        payload = json.loads(raw)
+        return _completion_content(payload)
+
+
 def _post_for_model(
     messages: list[dict], max_tokens: int, model: str, timeout: float | None = None,
 ) -> tuple[str | None, str]:
@@ -489,7 +604,7 @@ def _post_for_model(
     model_name = str(model).strip()
     body_data = {
         "model": model_name, "temperature": 0.5, "top_p": 0.95,
-        "max_tokens": max_tokens, "stream": False, "messages": messages,
+        "max_tokens": max_tokens, "stream": True, "messages": messages,
     }
     if "omni" in model_name.lower():
         # The hosted Omni endpoint defaults to 16,384 reasoning tokens. That is
@@ -507,13 +622,12 @@ def _post_for_model(
             "Accept": "application/json",
             "Authorization": f"Bearer {KEY}",
         })
-    with urllib.request.urlopen(req, timeout=timeout or TIMEOUT) as resp:
-        payload = json.load(resp)
-    choice = payload["choices"][0]
-    content = choice["message"].get("content")
-    if isinstance(content, list):
-        content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
-    return (content or None), str(choice.get("finish_reason") or "")
+    request_timeout = timeout or float(os.environ.get("NVIDIA_STREAM_TIMEOUT", "240"))
+    with urllib.request.urlopen(req, timeout=request_timeout) as resp:
+        return _consume_nim_response(
+            resp, base_url=URL, api_key=KEY,
+            timeout=float(os.environ.get("NVIDIA_ASYNC_TIMEOUT", str(request_timeout))),
+        )
 
 
 def _post(messages: list[dict], max_tokens: int) -> tuple[str | None, str]:

@@ -149,7 +149,7 @@ def _post_for_model(messages: list[dict], model: str) -> tuple[str | None, str]:
         "temperature": 0.2,
         "top_p": 0.9,
         "max_tokens": 1200,
-        "stream": False,
+        "stream": True,
         "messages": messages,
     }
     if "omni" in model.lower():
@@ -167,19 +167,20 @@ def _post_for_model(messages: list[dict], model: str) -> tuple[str | None, str]:
         method="POST",
         headers={
             "Content-Type": "application/json",
-            "Accept": "application/json",
+            "Accept": "text/event-stream, application/json",
             "Authorization": f"Bearer {nim.KEY}",
         },
     )
-    with urllib.request.urlopen(req, timeout=nim.TIMEOUT) as response:
-        payload = json.load(response)
-    choice = payload["choices"][0]
-    content = choice["message"].get("content")
-    if isinstance(content, list):
-        content = "".join(
-            part.get("text", "") for part in content if isinstance(part, dict)
+    is_fallback = "omni" in model.lower()
+    request_timeout = float(os.environ.get(
+        "VISUAL_QA_FALLBACK_TIMEOUT" if is_fallback else "VISUAL_QA_PRIMARY_TIMEOUT",
+        "240" if is_fallback else str(nim.TIMEOUT),
+    ))
+    with urllib.request.urlopen(req, timeout=request_timeout) as response:
+        return nim._consume_nim_response(
+            response, base_url=nim.URL, api_key=nim.KEY,
+            timeout=float(os.environ.get("NVIDIA_ASYNC_TIMEOUT", "300")),
         )
-    return content, str(choice.get("finish_reason") or "")
 
 
 def _retry_delay(error: Exception, attempt: int) -> float:
