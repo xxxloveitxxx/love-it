@@ -13,6 +13,7 @@ import gen_scene_specs as gen  # noqa: E402
 import gen_scene_code as gen_code  # noqa: E402
 import animate_short as short  # noqa: E402
 import build_code  # noqa: E402
+import visual_qa  # noqa: E402
 
 WORDS = json.loads((ROOT / "tests" / "fixtures" / "anim_nim_words.json").read_text())
 
@@ -447,6 +448,50 @@ class CodeSceneTests(unittest.TestCase):
         spec = gen.fallback_spec("complex tasks felt", 3.0, 0)
         text = short.fallback_text(spec)
         self.assertIn("complex tasks", text)
+
+
+class VisualQATests(unittest.TestCase):
+    def test_visual_review_accepts_a_high_scoring_pass(self):
+        report = visual_qa.parse_review(
+            '{"verdict":"pass","score":91,"issues":[],"revised_plan":null}'
+        )
+        self.assertEqual(report["verdict"], "pass")
+        self.assertEqual(report["score"], 91)
+
+    def test_visual_review_downgrades_a_low_scoring_pass(self):
+        report = visual_qa.parse_review(
+            '{"verdict":"pass","score":54,"issues":[],"revised_plan":'
+            '{"headline":"TRY AGAIN","actors":[{"id":"you","x":0.3}],'
+            '"props":[],"steps":[{"t":0.2,"actor":"you","action":"jump"}],"labels":[]}}'
+        )
+        self.assertEqual(report["verdict"], "repair")
+        self.assertTrue(report["issues"])
+
+    def test_visual_review_rejects_unusable_responses(self):
+        with self.assertRaises(ValueError):
+            visual_qa.parse_review("not json")
+        with self.assertRaises(ValueError):
+            visual_qa.parse_review('{"verdict":"maybe","score":99,"issues":[]}')
+
+    def test_visual_repair_is_coerced_to_known_actions(self):
+        current = gen_scene_2d.fallback_plan("he tries to lift a dumbbell")
+        report = {
+            "revised_plan": {
+                "headline": "LIFT A DUMBBELL",
+                "actors": [{"id": "you", "x": 0.3}],
+                "props": [{"id": "weight", "type": "dumbbell", "x": 0.7}],
+                "steps": [
+                    {"t": 0.2, "actor": "you", "action": "walk", "x": 0.5},
+                    {"t": 1.4, "actor": "you", "action": "lift", "target": "weight"},
+                    {"t": 2.8, "actor": "you", "action": "teleport"},
+                ],
+                "labels": [],
+            }
+        }
+        revised = visual_qa.repair_plan(report, "he tries to lift a dumbbell", [], current)
+        self.assertIsNotNone(revised)
+        self.assertNotIn("teleport", [step["action"] for step in revised["steps"]])
+        self.assertIn("lift", [step["action"] for step in revised["steps"]])
 
 
 if __name__ == "__main__":

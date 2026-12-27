@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -25,6 +26,7 @@ import animate_episode as episode  # noqa: E402
 import gen_scene_2d  # noqa: E402
 import gen_scene_code  # noqa: E402
 import gen_scene_specs as gen  # noqa: E402
+import visual_qa  # noqa: E402
 
 SCRATCH = ROOT / "animation" / "scratch"
 
@@ -145,7 +147,72 @@ def run(args: argparse.Namespace) -> int:
             entry["code"] = code
         if not args.dry_run:
             if scene_plan:
-                entry["mp4"] = str(render_scene2d(scene_plan, entry["scene_spec"], out_path, work))
+                qa_enabled = bool(getattr(args, "visual_qa", False))
+                max_repairs = max(0, min(3, int(os.environ.get("VISUAL_QA_MAX_REPAIRS", "2"))))
+                qa_dir = work / "visual_qa"
+                qa_records = []
+                if qa_enabled:
+                    qa_dir.mkdir(parents=True, exist_ok=True)
+                for qa_attempt in range(max_repairs + 1 if qa_enabled else 1):
+                    render_scene2d(scene_plan, entry["scene_spec"], out_path, work)
+                    if not qa_enabled:
+                        break
+                    report = visual_qa.review_render(
+                        out_path, beat, scene_plan, context,
+                        qa_dir / f"beat_{i:03d}_attempt_{qa_attempt}.jpg",
+                        qa_attempt,
+                    )
+                    report["attempt"] = qa_attempt
+                    qa_records.append(report)
+                    (qa_dir / f"beat_{i:03d}_attempt_{qa_attempt}.json").write_text(
+                        json.dumps(report, indent=2), encoding="utf-8"
+                    )
+                    (qa_dir / "summary.json").write_text(
+                        json.dumps({"status": "in_progress", "beats_reviewed": i,
+                                    "current_beat": i, "attempts": qa_records}, indent=2),
+                        encoding="utf-8",
+                    )
+                    print(
+                        f"  visual QA beat {i}: {report['verdict']} "
+                        f"(score={report['score']}, attempt={qa_attempt})",
+                        file=sys.stderr,
+                    )
+                    if report["verdict"] == "pass":
+                        break
+                    if qa_attempt >= max_repairs:
+                        (qa_dir / "summary.json").write_text(
+                            json.dumps({"status": "failed", "failed_beat": i,
+                                        "attempts": qa_records}, indent=2),
+                            encoding="utf-8",
+                        )
+                        raise SystemExit(
+                            f"visual QA could not approve beat {i} after {max_repairs} repair(s): "
+                            + "; ".join(issue.get("evidence", "") for issue in report["issues"][:3])
+                        )
+                    revised = visual_qa.repair_plan(report, beat["text"], plans[:i], scene_plan)
+                    if revised is None:
+                        raise SystemExit(
+                            f"visual QA proposed no valid, changed choreography for beat {i}; "
+                            "see anim_short/visual_qa diagnostics"
+                        )
+                    scene_plan = revised
+                    plans[i] = revised
+                    entry["plan"] = revised
+                    entry["scene_spec"] = gen_scene_2d.scene_spec(
+                        beat, revised, spec.get("bg") or "#0d1724",
+                        spec.get("accent") or "#f3c56b",
+                    )
+                entry["mp4"] = str(out_path)
+                if qa_enabled:
+                    entry["visual_qa"] = {
+                        "status": "passed", "attempts": qa_records,
+                        "repairs": max(0, len(qa_records) - 1),
+                    }
+                    (qa_dir / "summary.json").write_text(
+                        json.dumps({"status": "passed", "beats_reviewed": i + 1,
+                                    "attempts": qa_records}, indent=2),
+                        encoding="utf-8",
+                    )
             elif code:
                 entry["mp4"] = str(render_code(code, spec, out_path, work))
             else:
@@ -185,6 +252,8 @@ def main() -> int:
                     help="code = NIM-authored GSAP scene per beat (default); spec = fixed element vocabulary")
     ap.add_argument("--no-llm", action="store_true", help="use the deterministic fallback only")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--visual-qa", action="store_true",
+                    help="review actual rendered 2D beats and automatically repair choreography")
     return run(ap.parse_args())
 
 

@@ -20,6 +20,7 @@ on:
     branches: [idea, main, chatgpt]
     paths:
       - "scripts/animate_short.py"
+      - "scripts/visual_qa.py"
       - "scripts/gen_scene_2d.py"
       - "scripts/gen_scene_code.py"
       - "scripts/gen_scene_specs.py"
@@ -40,6 +41,7 @@ env:
   EXPLAIN_LLM: "1"
   GEN_SCENES_LLM: "1"
   NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+  VISUAL_QA_MAX_REPAIRS: "2"
 
 jobs:
   animate:
@@ -125,12 +127,12 @@ jobs:
           BEAT: ${{ inputs.beat_seconds || '4.5' }}
         run: |
           set -euo pipefail
-          test -n "$NVIDIA_API_KEY" || { echo "::error::NVIDIA_API_KEY is missing; refusing deterministic fallback."; exit 1; }
+          test -n "$NVIDIA_API_KEY" || { echo "::error::NVIDIA_API_KEY is missing; generation and visual self-repair require Nemotron."; exit 1; }
           BEAT="${BEAT:-4.5}"
           timeout 2400 python scripts/animate_short.py \
             --pick pick.json --words words.json --audio "$AUDIO" \
             --out short_animated.mp4 --work-dir anim_short \
-            --beat-seconds "$BEAT" --mode 2d
+            --beat-seconds "$BEAT" --mode 2d --visual-qa
           python - <<'PY'
           import json, subprocess
           plan = json.load(open("anim_short/short_plan.json"))
@@ -162,6 +164,8 @@ jobs:
             anim_short/captions.ass
             anim_short/scenes/*.sheet.jpg
             anim_short/scenes/*.code.json
+            anim_short/visual_qa/*.jpg
+            anim_short/visual_qa/*.json
             anim_short/physics-walk.mp4
             anim_short/physics-walk.sheet.jpg
           if-no-files-found: warn
