@@ -129,7 +129,8 @@ class SemanticPropTests(unittest.TestCase):
             "steps": [{"t": 0.2, "actor": "you", "action": "look", "target": "crowd"},
                       {"t": 1.5, "actor": "you", "action": "shield", "target": "crowd"}],
         }, "people outside are increasing the doubt")
-        self.assertEqual(plan["props"][0]["type"], "crowd")
+        self.assertIn("crowd", [prop["type"] for prop in plan["props"]])
+        self.assertIn("boulder", [prop["type"] for prop in plan["props"]])
         self.assertEqual(plan["steps"][0]["target"], "crowd")
 
     def test_getting_out_overrides_an_irrelevant_phone(self):
@@ -139,8 +140,11 @@ class SemanticPropTests(unittest.TestCase):
             "props": [{"id": "phone", "type": "phone", "x": 0.78}],
             "steps": [{"t": 0.5, "prop": "phone", "action": "message"}],
         }, "their certainty about wanting to get out of it")
-        self.assertEqual(plan["props"][0]["type"], "door")
-        self.assertEqual(plan["steps"][0]["action"], "open")
+        prop_types = [prop["type"] for prop in plan["props"]]
+        self.assertIn("door", prop_types)
+        self.assertIn("crowd", prop_types)
+        self.assertNotIn("phone", prop_types)
+        self.assertIn("open", [step.get("action") for step in plan["steps"]])
 
     def test_staying_in_dialogue_prioritizes_a_door_over_a_phone(self):
         plan = two.coerce_plan({
@@ -159,9 +163,10 @@ class SemanticPropTests(unittest.TestCase):
             "props": [{"id": "phone", "type": "phone", "x": 0.78}],
             "steps": [{"t": 0.5, "prop": "phone", "action": "message"}],
         }, "What causes doubt? This is another reason.")
-        self.assertEqual(plan["props"][0]["type"], "bubble")
-        self.assertEqual(plan["props"][0]["text"], "What causes doubt")
-        self.assertEqual(plan["steps"][0]["action"], "show")
+        bubble = next(prop for prop in plan["props"] if prop["type"] == "bubble")
+        self.assertEqual(bubble["text"], "What causes doubt")
+        self.assertIn("boulder", [prop["type"] for prop in plan["props"]])
+        self.assertIn("show", [step.get("action") for step in plan["steps"]])
 
 
 class HeadlineTests(unittest.TestCase):
