@@ -166,14 +166,16 @@ def run(args: argparse.Namespace) -> int:
 
     silent = work / "short_silent.mp4"
     anim.assemble(plan, silent, total=duration)
-    captions = episode.write_captions(
-        windowed, duration, work, primary_color="&H00000000")
+    captions = None
+    if not getattr(args, "no_captions", False):
+        captions = episode.write_captions(
+            windowed, duration, work, primary_color="&H00000000")
     audio = None
     if args.audio:
         audio = trim_audio(Path(args.audio).resolve(), start, duration, work)
     out = Path(args.out).resolve()
     episode.finalize(silent, out, work, captions, audio, duration)
-    print(f"wrote {out} ({duration:.1f}s, planner={planner}, captions=True, audio={bool(audio)})")
+    print(f"wrote {out} ({duration:.1f}s, planner={planner}, captions={bool(captions)}, audio={bool(audio)})")
     return 0
 
 
@@ -190,6 +192,7 @@ def main() -> int:
                     help="code = NIM-authored GSAP scene per beat (default); spec = fixed element vocabulary")
     ap.add_argument("--no-llm", action="store_true", help="use the deterministic fallback only")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--no-captions", action="store_true", help="do not burn captions into the video")
     return run(ap.parse_args())
 
 
