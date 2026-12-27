@@ -15,7 +15,7 @@ on:
         description: "Show captions on the video"
         required: false
         type: boolean
-        default: true  
+        default: false 
       subject:
         description: "Subject to focus on; the source transcript must discuss it"
         required: true
