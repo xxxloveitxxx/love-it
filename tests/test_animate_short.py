@@ -591,6 +591,7 @@ class VisualQATests(unittest.TestCase):
                 "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
             )
         payload = json.loads(post.call_args.args[0].data.decode())
+        self.assertEqual(post.call_args.args[0].get_header("Accept"), "text/event-stream")
         self.assertEqual(payload["reasoning_budget"], 384)
         self.assertEqual(payload["max_tokens"], 1200)
         self.assertTrue(payload["stream"])

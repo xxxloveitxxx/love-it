@@ -584,7 +584,7 @@ def _poll_nim_status(
             status_url, method="GET",
             headers={
                 "Authorization": f"Bearer {api_key}",
-                "Accept": "text/event-stream",
+                "Accept": "application/json",
             },
         )
         with urllib.request.urlopen(req, timeout=min(60.0, remaining)) as response:
@@ -619,7 +619,7 @@ def _post_for_model(
         f"{URL}/chat/completions", data=body, method="POST",
         headers={
             "Content-Type": "application/json",
-            "Accept": "application/json",
+            "Accept": "text/event-stream",
             "Authorization": f"Bearer {KEY}",
         })
     request_timeout = timeout or float(os.environ.get("NVIDIA_STREAM_TIMEOUT", "240"))
