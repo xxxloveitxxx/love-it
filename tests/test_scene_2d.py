@@ -91,8 +91,11 @@ class CoerceTests(unittest.TestCase):
         previous = [{"headline": "WHAT CAUSES DOUBT", "actors": [{"id": "you"}],
                      "props": [], "steps": [{"t": 2, "actor": "you", "action": "shrug"}]}]
         repeated = two.coerce_plan(raw, "what causes doubt?", previous)
-        repeated_actor = next(step for step in repeated["steps"] if step.get("actor"))
-        self.assertEqual(repeated_actor["action"], "think")
+        repeated_actions = [step["action"] for step in repeated["steps"] if step.get("actor")]
+        self.assertIn("boulder", [prop["type"] for prop in repeated["props"]])
+        self.assertIn("push", repeated_actions)
+        self.assertNotIn("shrug", repeated_actions)
+        self.assertNotIn("think", repeated_actions)
 
     def test_filler_stand_becomes_a_look_and_repeated_look_varies(self):
         plan = two.coerce_plan({
