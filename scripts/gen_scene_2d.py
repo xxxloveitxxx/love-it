@@ -224,6 +224,12 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
     dialogue = bool(re.search(r"\b(friends?|saying|said|asked|told|telling|talking|speaking)\b", lower))
     progression = bool(re.search(r"\b(increase|increased|increasing|multiply|multiplied|multiplying|more|less|grow|growing|rise|fall)\b", lower))
 
+    seating = bool(re.search(
+        r"\bchair\b|\bsit(?:ting)?\s+down\b|\b(?:take|have)\s+(?:a\s+)?seat\b",
+        lower,
+    ))
+    if seating:
+        need("chair", 155)
     if workout:
         weight_type = next((p.get("type") for p in props if p.get("type") in {"dumbbell", "barbell"}), "dumbbell")
         need(weight_type, 135)
@@ -249,6 +255,7 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
         "scales": tradeoff, "door": door,
         "goal": goal, "gift": gift, "phone": phone,
         "stairs": bool(re.search(r"\b(stairs?|climb(?:ing)?)\b", lower)),
+        "chair": seating,
         "bubble": (dialogue or "?" in beat_text or any(
             prop.get("type") == "bubble" and _verbatim(beat_text, prop.get("text", ""))
             for prop in props
@@ -593,7 +600,7 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
     # renderer primitive and its complete causal sequence even if the model
     # repeatedly substitutes a door/stairs or leaves out the seated result.
     seating_beat = bool(re.search(
-        r"\\bchair\\b|\\bsit(?:ting)?\\s+down\\b|\\b(?:take|have)\\s+(?:a\\s+)?seat\\b",
+        r"\bchair\b|\bsit(?:ting)?\s+down\b|\b(?:take|have)\s+(?:a\s+)?seat\b",
         beat_text.lower(),
     ))
     if seating_beat:
@@ -877,6 +884,14 @@ def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
             {"t": 1.1, "actor": "you", "action": "pick_up", "target": "gift"},
             {"t": 2.1, "actor": "you", "action": "give", "target": "gift", "x": 0.86},
             {"t": 3.0, "prop": "gift", "action": "show"},
+        ]
+    elif re.search(r"\bchair\b|\bsit(?:ting)?\s+down\b|\b(?:take|have)\s+(?:a\s+)?seat\b", lower):
+        props = [{"id": "chair", "type": "chair", "x": 0.68}]
+        steps = [
+            {"t": 0.2, "actor": "you", "action": "walk", "x": 0.50},
+            {"t": 1.05, "actor": "you", "action": "reach", "target": "chair"},
+            {"t": 1.9, "actor": "you", "action": "pull", "target": "chair"},
+            {"t": 2.9, "actor": "you", "action": "sit", "target": "chair"},
         ]
     elif re.search(r"\b(people|friends|everyone|everybody|outside opinions|judg(?:e|es|ing|ment))\b", lower) and not re.search(r"\b(stay(?:ing)? in|get out|leave|leaving|inside)\b", lower):
         props = [{"id": "crowd", "type": "crowd", "x": 0.78}]
