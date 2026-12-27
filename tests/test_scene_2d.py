@@ -412,6 +412,12 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("tl.set(actor.g", enter_body)
         self.assertNotIn("gsap.set(actor.g", enter_body)
 
+    def test_sequential_walks_use_the_planned_actor_endpoint(self):
+        walk_body = self.html.split("    walk(actor, step, at, span) {", 1)[1].split("    jump(actor", 1)[0]
+        self.assertIn("Number.isFinite(Number(actor.x))", walk_body)
+        self.assertIn("Number(actor.x)", walk_body)
+        self.assertIn("const distance = target - startX", walk_body)
+
     def test_semantic_props_have_dedicated_renderers_and_interactions(self):
         for prop in ("dumbbell", "barbell", "goal", "boulder", "crowd", "volume",
                      "gift", "scales", "stairs"):
