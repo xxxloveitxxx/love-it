@@ -357,6 +357,26 @@ class SemanticPropTests(unittest.TestCase):
                 self.assertEqual(walk.get("target"), "weight")
                 self.assertAlmostEqual(walk["x"], 0.50)
 
+    def test_hard_thing_boulder_uses_actor_push_not_detached_prop_lift(self):
+        plan = two.coerce_plan({
+            "headline": "WANTING THIS HARD THING",
+            "actors": [{"id": "you", "x": 0.40}],
+            "props": [{"id": "boulder1", "type": "boulder", "x": 0.75}],
+            "steps": [
+                {"t": 0.2, "actor": "you", "action": "walk", "x": 0.50},
+                {"t": 2.5, "actor": "you", "action": "lift", "target": "boulder1"},
+                {"t": 3.8, "prop": "boulder1", "action": "lift"},
+            ],
+        }, "And my wanting of this hard thing and the efforts and",
+           enforce_semantics=False)
+        boulder = next(prop for prop in plan["props"] if prop["type"] == "boulder")
+        self.assertTrue(any(step.get("actor") == "you" and step.get("action") == "push"
+                            and step.get("target") == boulder["id"] for step in plan["steps"]))
+        self.assertFalse(any(step.get("prop") == boulder["id"] and
+                             step.get("action") in {"lift", "drop"} for step in plan["steps"]))
+        self.assertFalse(any(step.get("actor") == "you" and step.get("action") == "lift"
+                             and step.get("target") == boulder["id"] for step in plan["steps"]))
+
     def test_single_workout_weight_is_reachable_after_the_approach(self):
         plan = two.coerce_plan({
             "headline": "WORKOUT",
@@ -1911,6 +1931,86 @@ const {chromium} = require(process.argv[1]);
                 self.assertGreater(abs(sample["shoulderR"]["x"] - sample["shoulderL"]["x"]), 12.0,
                                    "both shoulders must stay on separate sides of the torso")
 
+    def test_third_party_boulder_push_moves_the_obstacle(self):
+        spec = {
+            "duration": 4.5,
+            "actorRig": "third-party",
+            "headline": "PUSH THE HARD THING",
+            "plan": {
+                "headline": "PUSH THE HARD THING",
+                "actors": [{"id": "you", "x": 0.28}],
+                "props": [{"id": "rock", "type": "boulder", "x": 0.62}],
+                "steps": [
+                    {"t": 0.15, "prop": "rock", "action": "show"},
+                    {"t": 0.30, "actor": "you", "action": "walk", "x": 0.38},
+                    {"t": 1.45, "actor": "you", "action": "push", "target": "rock"},
+                ],
+                "labels": [],
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "work"
+            anim.prepare(TEMPLATE, spec, 4.5, work)
+            script = r"""
+const path = require("path");
+const {chromium} = require(process.argv[1]);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
+  page.on("pageerror", (error) => console.error("PAGEERROR:", error.stack || error));
+  await page.goto("file://" + path.resolve(process.argv[2]));
+  let ready = false;
+  for (let attempt = 0; attempt < 80 && !ready; attempt++) {
+    ready = await page.evaluate(() => Boolean(window.__sceneReady));
+    if (!ready) await page.waitForTimeout(50);
+  }
+  if (!ready) throw new Error("boulder-push scene did not initialize");
+  const result = await page.evaluate(() => {
+    const actor = window.__scene2d.actors[0];
+    const rock = window.__scene2d.props.find((prop) => prop.id === "rock");
+    const tl = window.__timelines.main;
+    const sample = (time) => {
+      tl.progress(0, true);
+      tl.time(time);
+      const resolved = actor.renderer.skeleton.resolve(actor.pose);
+      const sway = actor.joints.sway.__jointState;
+      const rootX = Number(gsap.getProperty(actor.g, "x"));
+      const toStage = (point) => ({
+        x: rootX + sway.x * actor.scale + point.x * actor.scale,
+        y: Number(gsap.getProperty(actor.g, "y")) +
+           (sway.y - 206) * actor.scale + point.y * actor.scale,
+      });
+      return {
+        rockX: rock.g.getCTM().e,
+        handR: toStage(resolved.bones["hand.R"].end),
+        handL: toStage(resolved.bones["hand.L"].end),
+        sceneError: window.__scene2d.sceneError,
+      };
+    };
+    return {
+      before: sample(1.25),
+      pushing: sample(2.40),
+      settled: sample(3.40),
+    };
+  });
+  await browser.close();
+  process.stdout.write(JSON.stringify(result));
+})().catch((error) => { console.error(error); process.exit(1); });
+"""
+            playwright = ROOT / "animation" / "kit" / "node_modules" / "playwright"
+            run = subprocess.run(
+                [NODE, "-e", script, str(playwright), str(work / "index.html")],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            result = json.loads(run.stdout)
+            self.assertIsNone(result["before"]["sceneError"], result["before"]["sceneError"])
+            self.assertGreater(result["settled"]["rockX"], result["before"]["rockX"] + 80,
+                               "the boulder itself must translate when the actor pushes it")
+            self.assertGreater(result["pushing"]["handR"]["x"], result["before"]["handR"]["x"] + 25,
+                               "the actor's hands must move into the boulder contact position")
+            self.assertGreater(result["pushing"]["handL"]["x"], result["before"]["handL"]["x"] + 25,
+                               "both hands must participate in the push")
     def test_third_party_push_and_pull_keep_both_feet_planted(self):
         for action, actor_x, target_x in (("push", 0.3, 0.8), ("pull", 0.7, 0.18)):
             with self.subTest(action=action):
