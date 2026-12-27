@@ -131,7 +131,9 @@
     point.x = 0;
     point.y = 0;
     const matrix = ankle.getCTM();
-    return matrix ? point.matrixTransform(matrix) : null;
+    if (!matrix) return null;
+    const world = point.matrixTransform(matrix);
+    return {x: world.x, y: world.y};
   }
 
   function syncCarriedProps() {
@@ -1506,11 +1508,13 @@
       // measurable foot sliding during loaded interactions.
       const targets = {
         R: {
-          x: (footAnchors.R.x - rootX) / (actor.scale * actorFacing(actor)),
+          // The rig mirrors bone coordinates but the pelvis translation is
+          // applied before the mirrored skeleton transform.
+          x: (((footAnchors.R.x - rootX) / actor.scale - pelvisX) * actorFacing(actor)) + pelvisX,
           y: 206 + (footAnchors.R.y - rootY) / actor.scale,
         },
         L: {
-          x: (footAnchors.L.x - rootX) / (actor.scale * actorFacing(actor)),
+          x: (((footAnchors.L.x - rootX) / actor.scale - pelvisX) * actorFacing(actor)) + pelvisX,
           y: 206 + (footAnchors.L.y - rootY) / actor.scale,
         },
       };
