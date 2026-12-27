@@ -324,8 +324,16 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
                 step.pop("target", None)
             elif step.get("action") not in target_actions.get(target_prop["type"], MOVES):
                 continue
-        if step.get("actor") and step.get("action") == "walk":
-            continue
+        if step.get("actor"):
+            action = step.get("action")
+            if action == "walk":
+                continue
+            if action == "push_away" and not ({"crowd", "boulder"} & selected_types):
+                continue
+            if action in {"shield", "cover_ears"} and not ({"crowd", "volume"} & selected_types):
+                continue
+            if action == "climb" and not ({"stairs", "boulder", "goal"} & selected_types):
+                continue
         cleaned_steps.append(step)
     steps = cleaned_steps
     if selected_types & {"dumbbell", "barbell", "door", "boulder", "crowd", "volume",
@@ -342,6 +350,14 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
                 continue
             same_target = target is None or existing.get("target") == target
             if action not in {"walk", "run"} and same_target:
+                # Canonical event ordering wins over timestamps guessed by the
+                # model; otherwise a lift could be scheduled before the walk
+                # that is supposed to bring the character to the object.
+                existing["t"] = at
+                if target is not None:
+                    existing["target"] = target
+                if x is not None:
+                    existing["x"] = x
                 return
             close_in_time = abs(float(existing.get("t", -99)) - at) < 0.35
             same_x = x is None or (existing.get("x") is not None and abs(float(existing["x"]) - x) < 0.10)
@@ -356,8 +372,13 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
 
     def prop_event(kind: str, action: str, at: float) -> None:
         prop = next((p for p in selected if p["type"] == kind), None)
-        if prop and not any(s.get("prop") == prop["id"] and s.get("action") == action for s in steps):
-            steps.append({"t": at, "prop": prop["id"], "action": action})
+        if not prop:
+            return
+        for existing in steps:
+            if existing.get("prop") == prop["id"] and existing.get("action") == action:
+                existing["t"] = at
+                return
+        steps.append({"t": at, "prop": prop["id"], "action": action})
 
     # People become a visible crowd. When a door is also present, the character
     # leaves rather than trying to move through the crowd and the doorway at once.
