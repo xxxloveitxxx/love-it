@@ -578,6 +578,88 @@ const {chromium} = require(process.argv[1]);
 
 
 @unittest.skipUnless(NODE and PLAYWRIGHT, "needs node and playwright chromium")
+class SemanticActionRuntimeTests(unittest.TestCase):
+    @unittest.skipUnless(NODE and PLAYWRIGHT, "needs Node and Playwright")
+    def test_semantic_props_and_character_interactions_render_in_browser(self):
+        props = [
+            {"id": "weight", "type": "dumbbell", "x": 0.52},
+            {"id": "bar", "type": "barbell", "x": 0.65},
+            {"id": "goal", "type": "goal", "x": 0.82},
+            {"id": "rock", "type": "boulder", "x": 0.58},
+            {"id": "crowd", "type": "crowd", "x": 0.8},
+            {"id": "volume", "type": "volume", "x": 0.7},
+            {"id": "gift", "type": "gift", "x": 0.72},
+            {"id": "scale", "type": "scales", "x": 0.62},
+            {"id": "stairs", "type": "stairs", "x": 0.78},
+        ]
+        spec = {
+            "duration": 6.0,
+            "actorRig": "third-party",
+            "headline": "ACTIONS HAVE MEANING",
+            "plan": {
+                "headline": "ACTIONS HAVE MEANING",
+                "actors": [{"id": "you", "x": 0.3}],
+                "props": props,
+                "steps": [
+                    {"t": 0.2, "actor": "you", "action": "pick_up", "target": "weight"},
+                    {"t": 0.8, "actor": "you", "action": "lift", "target": "weight"},
+                    {"t": 1.4, "actor": "you", "action": "push", "target": "rock", "x": 0.62},
+                    {"t": 2.1, "actor": "you", "action": "reach", "target": "volume"},
+                    {"t": 2.7, "prop": "volume", "action": "turn_down"},
+                    {"t": 3.2, "actor": "you", "action": "cover_ears", "target": "crowd"},
+                    {"t": 4.0, "actor": "you", "action": "give", "target": "gift", "x": 0.88},
+                    {"t": 4.8, "actor": "you", "action": "climb", "target": "stairs", "x": 0.82},
+                ],
+                "labels": [],
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "work"
+            anim.prepare(TEMPLATE, spec, 6.0, work)
+            script = r"""
+const path = require("path");
+const {chromium} = require(process.argv[1]);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({viewport: {width: 1080, height: 1920}});
+  page.on("pageerror", (error) => console.error("PAGEERROR:", error.stack || error));
+  page.on("console", (message) => {
+    if (message.type() === "error") console.error("PAGECONSOLE:", message.text());
+  });
+  await page.goto("file://" + path.resolve(process.argv[2]));
+  let ready = false;
+  for (let attempt = 0; attempt < 80 && !ready; attempt++) {
+    ready = await page.evaluate(() => Boolean(window.__sceneReady));
+    if (!ready) await page.waitForTimeout(50);
+  }
+  if (!ready) throw new Error("semantic scene did not initialize");
+  const result = await page.evaluate(() => {
+    window.__timelines.main.time(5.6);
+    return {
+      error: window.__scene2d.sceneError,
+      props: window.__scene2d.props.map((prop) => prop.type).sort(),
+      actors: window.__scene2d.actors.length,
+      timeline: window.__timelines.main.time(),
+    };
+  });
+  await browser.close();
+  process.stdout.write(JSON.stringify(result));
+})().catch((error) => { console.error(error); process.exit(1); });
+"""
+            playwright = ROOT / "animation" / "kit" / "node_modules" / "playwright"
+            run = subprocess.run(
+                [NODE, "-e", script, str(playwright), str(work / "index.html")],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            result = json.loads(run.stdout)
+            self.assertIsNone(result["error"], result["error"])
+            self.assertEqual(result["actors"], 1)
+            self.assertEqual(len(result["props"]), len(props))
+            self.assertIn("volume", result["props"])
+            self.assertAlmostEqual(result["timeline"], 5.6, delta=0.02)
+
+
 class GestureRuntimeTests(unittest.TestCase):
     def _sample_point(self, actor_x, target_x, action="point"):
         spec = {
