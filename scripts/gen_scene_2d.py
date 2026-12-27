@@ -220,24 +220,24 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
         need(weight_type, 135)
     if volume: need("volume", 145)
     if gift and not volume: need("gift", 100)
-    if people: need("crowd", 115)
+    if people and not (door and workout): need("crowd", 115)
     if doubt: need("boulder", 130)
     if effort and not tradeoff and not workout: need("boulder", 120)
     if tradeoff: need("scales", 125)
-    if door and not workout: need("door", 105)
+    if door: need("door", 142 if workout else 105)
     if goal: need("goal", 95)
     if phone: need("phone", 85)
 
     priority = {
         "dumbbell": 135, "barbell": 135, "volume": 145, "crowd": 115,
-        "boulder": 120, "scales": 125, "door": 105, "goal": 95,
+        "boulder": 120, "scales": 125, "door": 142, "goal": 95,
         "gift": 100, "stairs": 75, "phone": 85, "bubble": 35, "arrow": 20,
     }
     grounded_existing = {
         "dumbbell": workout, "barbell": workout,
         "volume": volume, "crowd": people,
         "boulder": doubt or (effort and not tradeoff and not workout),
-        "scales": tradeoff, "door": door and not workout,
+        "scales": tradeoff, "door": door,
         "goal": goal, "gift": gift, "phone": phone,
         "stairs": bool(re.search(r"\b(stairs?|climb(?:ing)?)\b", lower)),
         "bubble": (dialogue or "?" in beat_text or any(
@@ -286,6 +286,8 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
             frozenset({"boulder", "crowd"}): {"boulder": 0.48, "crowd": 0.83},
             frozenset({"volume", "crowd"}): {"volume": 0.48, "crowd": 0.83},
             frozenset({"door", "crowd"}): {"door": 0.58, "crowd": 0.84},
+            frozenset({"door", "dumbbell"}): {"door": 0.48, "dumbbell": 0.82},
+            frozenset({"door", "barbell"}): {"door": 0.48, "barbell": 0.82},
         }.get(frozenset(selected_types), {
             selected[0]["type"]: 0.48, selected[1]["type"]: 0.83,
         })
@@ -380,11 +382,20 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
             actor_event("turn", 0.95)
             actor_event("walk", 1.65, x=0.16)
         else:
-            actor_event("walk", 0.30, x=0.40)
-            actor_event("pick_up", 1.15, weight)
-            actor_event("lift", 2.10, weight)
-            if "goal" in selected_types:
-                actor_event("carry", 2.85, weight, 0.62)
+            if "door" in selected_types:
+                # The spoken situation is leaving home to pursue the workout:
+                # cross the doorway first, then approach and pick up the weight.
+                actor_event("walk", 0.25, "door", 0.40)
+                actor_event("exit", 1.55, "door", 0.58)
+                actor_event("walk", 2.35, weight, 0.70)
+                actor_event("pick_up", 2.95, weight)
+                actor_event("lift", 3.60, weight)
+            else:
+                actor_event("walk", 0.30, x=0.40)
+                actor_event("pick_up", 1.15, weight)
+                actor_event("lift", 2.10, weight)
+                if "goal" in selected_types:
+                    actor_event("carry", 2.85, weight, 0.62)
 
     if "volume" in selected_types:
         volume_id = next(p["id"] for p in selected if p["type"] == "volume")
@@ -408,9 +419,14 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
 
     if "door" in selected_types:
         door_id = next(p["id"] for p in selected if p["type"] == "door")
-        actor_event("walk", 0.30, door_id, 0.45)
-        prop_event("door", "open", 1.35)
-        actor_event("exit", 2.45, door_id, 0.90)
+        if "dumbbell" not in selected_types and "barbell" not in selected_types:
+            actor_event("walk", 0.30, door_id, 0.45)
+            prop_event("door", "open", 1.35)
+            actor_event("exit", 2.45, door_id, 0.90)
+        else:
+            # Workout-plus-door beats are scheduled in the weight sequence
+            # above, with the door opened before exiting.
+            prop_event("door", "open", 1.05)
 
     if "boulder" in selected_types:
         rock_id = next(p["id"] for p in selected if p["type"] == "boulder")
