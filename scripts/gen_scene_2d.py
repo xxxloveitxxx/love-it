@@ -685,10 +685,10 @@ def _has_story_action(plan: dict) -> bool:
                          for prop in plan.get("props", []))
     # A meaningful physical actor verb is sufficient; a semantic prop is also
     # sufficient when the actor approaches, looks at, points to or reaches it.
-    actor_interacts = any(step.get("action") in {"walk", "run", "point", "look", "reach",
-                                                  "pick_up", "lift", "carry", "give", "receive",
-                                                  "push", "pull", "push_away", "cover_ears",
-                                                  "shield", "climb", "turn"}
+    actor_interacts = any(step.get("action") in {"run", "reach", "pick_up", "lift",
+                                                  "carry", "give", "receive", "push", "pull",
+                                                  "push_away", "cover_ears", "shield", "climb",
+                                                  "jump", "exit", "enter"}
                           for step in actor_steps)
     return bool(has_actor_event or (semantic_props and actor_interacts) or has_interaction)
 
