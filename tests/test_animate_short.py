@@ -639,7 +639,7 @@ class VisualQATests(unittest.TestCase):
         self.assertIn("/status/request-123", request.call_args.args[0].full_url)
 
 
-    def test_choreography_falls_back_to_nemotron_omni_when_primary_is_unavailable(self):
+    def test_choreography_falls_back_to_gemini_flash_lite_when_primary_is_unavailable(self):
         from unittest import mock
         import urllib.error
 
@@ -658,14 +658,16 @@ class VisualQATests(unittest.TestCase):
             "https://example.invalid", 503, "Service Unavailable", {}, None
         )
         env = {
-            "GEN_SCENES_FALLBACK_MODEL": "backup-nemotron-omni",
+            "GEN_SCENES_FALLBACK_MODEL": "gemini-3.1-flash-lite",
             "GEN_SCENES_MODEL_RETRIES": "1",
             "GEN_SCENES_FALLBACK_RETRIES": "1",
         }
         beat = {"start": 0.0, "end": 4.0,
                 "text": "The person pushes a boulder forward."}
         with mock.patch.dict("os.environ", env), \
-             mock.patch.object(gen_scene_2d.gc, "MODEL", "primary-nemotron-vl"), \
+             mock.patch.object(gen_scene_2d.gc, "MODEL", "gemini-3.5-flash-lite"), \
+             mock.patch.object(gen_scene_2d.gc, "KEY", "test-gemini-key"), \
+             mock.patch.object(gen_scene_2d.gc, "LLM_ENABLED", True), \
              mock.patch.object(gen_scene_2d.gc, "_post", side_effect=unavailable), \
              mock.patch.object(gen_scene_2d.gc, "_post_for_model",
                                return_value=(plan_json, "stop")) as fallback:
@@ -673,7 +675,7 @@ class VisualQATests(unittest.TestCase):
         self.assertTrue(authored)
         self.assertTrue(gen_scene_2d._has_story_action(plan))
         fallback.assert_called_once()
-        self.assertEqual(fallback.call_args.args[2], "backup-nemotron-omni")
+        self.assertEqual(fallback.call_args.args[2], "gemini-3.1-flash-lite")
 
 
 
