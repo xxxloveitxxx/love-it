@@ -127,8 +127,8 @@
       hip.appendChild(wrap);
       return {root, joint};
     };
-    const legR = leg(6, 1);
-    const legL = leg(-6, -1);
+    const legR = leg(0, 1);
+    const legL = leg(0, -1);
     scaler.appendChild(hip);
     scene.appendChild(g);
 
@@ -147,8 +147,8 @@
     gsap.set(joints.foreL, {rotation: -18});
     gsap.set(joints.thighR, {rotation: -3});
     gsap.set(joints.thighL, {rotation: 3});
-    gsap.set(joints.shinR, {rotation: -4});
-    gsap.set(joints.shinL, {rotation: 4});
+    gsap.set(joints.shinR, {rotation: -2});
+    gsap.set(joints.shinL, {rotation: 2});
     state.actors.push(actor);
     state.joints.push(torso, head, joints.armR, joints.armL, joints.thighR, joints.thighL);
     return actor;
