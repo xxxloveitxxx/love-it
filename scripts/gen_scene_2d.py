@@ -414,6 +414,9 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
                 # cross the doorway first, then approach and pick up the weight.
                 actor_event("walk", 0.25, "door", 0.40)
                 actor_event("exit", 1.55, "door", 0.58)
+                # Exit fades the actor out; re-enter at the gym side before
+                # the weight interaction so the later action stays visible.
+                actor_event("enter", 2.05, x=0.62)
                 actor_event("walk", 2.35, weight, 0.70)
                 actor_event("pick_up", 2.95, weight)
                 actor_event("lift", 3.60, weight)
