@@ -457,6 +457,13 @@ def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
                 {"t": 1.1, "actor": "you", "action": "pick_up", "target": "weight"},
                 {"t": 2.0, "actor": "you", "action": "lift", "target": "weight"},
             ]
+    elif re.search(r"\b(want|wants|wanted|goal|achieve|achieving|pursue|pursuing)\b", lower):
+        props = [{"id": "goal", "type": "goal", "x": 0.78}]
+        steps = [
+            {"t": 0.2, "actor": "you", "action": "walk", "x": 0.55},
+            {"t": 1.3, "actor": "you", "action": "reach", "target": "goal"},
+            {"t": 2.5, "actor": "you", "action": "celebrate", "target": "goal"},
+        ]
     elif re.search(r"\b(efforts?|sacrific(?:e|es)|trade.?offs?|hard thing|challenges?|obstacles?|difficult(?:y)?)\b", lower):
         props = [{"id": "boulder", "type": "boulder", "x": 0.59},
                  {"id": "goal", "type": "goal", "x": 0.85}]
