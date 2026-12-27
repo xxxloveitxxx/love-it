@@ -39,6 +39,20 @@ class BeatTests(unittest.TestCase):
             self.assertLessEqual(b["end"] - b["start"], 4.5 + 1e-6)
 
 
+    def test_short_tail_is_rebalanced_to_two_seconds(self):
+        words = [
+            {"w": "first", "s": 0.0, "e": 0.4},
+            {"w": "middle", "s": 2.2, "e": 2.6},
+            {"w": "last", "s": 4.7, "e": 5.0},
+        ]
+        beats = gen.split_beats(words, 0.0, 5.1, max_beat=4.5)
+        self.assertEqual(len(beats), 2)
+        self.assertAlmostEqual(beats[-1]["end"] - beats[-1]["start"], 2.0, places=2)
+        self.assertEqual(beats[0]["end"], beats[1]["start"])
+        for beat in beats:
+            self.assertLessEqual(beat["end"] - beat["start"], 4.5 + 1e-6)
+
+
 class SpecTests(unittest.TestCase):
     def test_fallback_spec_is_valid_and_grounded(self):
         text = "he learned how to play the guitar in twenty hours"
