@@ -577,6 +577,15 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("Number(actor.x)", walk_body)
         self.assertIn("const distance = target - startX", walk_body)
 
+    def test_sitting_uses_pelvis_compensation_to_keep_feet_planted(self):
+        sit = self.html.split("    sit(actor, step, at, span) {", 1)[1].split(
+            "    point(actor, step, at, span) {", 1
+        )[0]
+        self.assertIn("const plantedFootY = 206 - drop;", sit)
+        self.assertEqual(sit.count("y: plantedFootY"), 2)
+        self.assertIn('mode: "twoBone", profileMode: true', sit)
+        self.assertIn("applyLegPoseFrame(actor, targets", sit)
+
     def test_semantic_props_have_dedicated_renderers_and_interactions(self):
         for prop in ("dumbbell", "barbell", "goal", "boulder", "crowd", "volume",
                      "gift", "scales", "stairs", "chair"):
