@@ -205,7 +205,7 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
     people = bool(re.search(r"\b(people|friends|everyone|everybody|outside|opinions|judg(?:e|es|ing|ment)|critics)\b", lower))
     doubt = bool(re.search(r"\b(doubt|uncertain|uncertainty|hesitat(?:e|ion)|not sure)\b", lower))
     effort = bool(re.search(r"\b(efforts?|sacrific(?:e|es)|trade.?offs?|hard thing|challenges?|obstacles?|difficult(?:y)?)\b", lower))
-    door = bool(re.search(r"\b(stay(?:ing)? in|get out|leave|leaving|inside|door|room)\b", lower))
+    door = bool(re.search(r"\b(stay(?:ing)? in|get out|leave|leaving|door|room)\b", lower))
     gift = bool(re.search(r"\b(gift|give everybody|give everyone|give them)\b", lower))
     tradeoff = bool(re.search(r"\b(trade.?offs?|sacrific(?:e|es)|balance)\b", lower))
     desire = bool(re.search(r"\b(want|wants|wanted|wanting|desire|desiring|hope|hoping)\b", lower))
@@ -573,7 +573,7 @@ def coerce_plan(raw: dict | None, beat_text: str, previous: list[dict] | None = 
     lower_text = beat_text.lower()
     explicit_phone = bool(re.search(r"\b(phone|text|texting|sms|dm|messages?)\b", lower_text))
     door_theme = bool(re.search(
-        r"\b(stay(?:ing)? in|want(?:ing)? to get out|get out|leave|leaving|inside|out of it)\b",
+        r"\b(stay(?:ing)? in|want(?:ing)? to get out|get out|leave|leaving|out of it)\b",
         lower_text,
     ))
     dialogue_theme = bool(re.search(r"\b(friends?|saying|said|asked|told|telling)\b", lower_text))
@@ -805,7 +805,7 @@ def fallback_plan(beat_text: str, previous: list[dict] | None = None) -> dict:
     elif re.search(r"\b(jump(?:ing)?|leap(?:ing)?)\b", lower):
         props = []
         steps = [{"t": 0.2, "actor": "you", "action": "jump"}]
-    elif re.search(r"\b(door|room|stay(ing)? in|inside|leave|leaving|get out|out of it|gym)\b", lower):
+    elif re.search(r"\b(door|room|stay(ing)? in|leave|leaving|get out|out of it|gym)\b", lower):
         props = [{"id": "door", "type": "door", "x": 0.76}]
         steps = [
             {"t": 0.2, "actor": "you", "action": "walk", "x": 0.54},
