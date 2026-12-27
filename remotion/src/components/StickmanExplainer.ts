@@ -529,9 +529,9 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
   const {scene, camera} = makeBaseScene(width, height);
   const rig = makeRig(scene);
   const guitar = new THREE.Group();
-  const guitarX = -0.15;
-  const restingY = 0.82;
-  const playingY = 1.30;
+  const guitarX = 0.05;
+  const restingY = 0.90;
+  const playingY = 1.52;
   guitar.position.set(guitarX, restingY, 0.24);
   const wood = new THREE.MeshStandardMaterial({color: "#9b6848", roughness: 0.82});
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 16), wood);
@@ -585,7 +585,7 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
       const lift = smooth(progress / 0.22);
       const finish = smooth((progress - 0.86) / 0.14);
       const playing = lift * (1 - finish * 0.72);
-      const rootX = lerp(-0.66, -0.30, lift) + Math.sin(time * 1.8) * 0.055;
+      const rootX = lerp(-0.72, -0.42, lift) + Math.sin(time * 1.8) * 0.055;
       const guitarY = lerp(restingY, playingY, lift);
       guitar.position.set(guitarX + (1 - lift) * 0.10, guitarY, 0.24);
       guitar.rotation.z = lerp(-0.22, 0, lift) + Math.sin(time * 1.7) * 0.035 * playing;
@@ -609,7 +609,7 @@ function makeGuitarScene(width: number, height: number, duration: number): Stick
       // Left hand strums across the sound-hole band with an obvious forearm
       // sweep. The bent elbow follows rather than stretching from the shoulder.
       const strumWorldX = guitar.position.x + 0.02 + Math.abs(beat) * 0.07;
-      const strumWorldY = guitarY - 0.02 + strum * 0.31;
+      const strumWorldY = guitarY - 0.02 + strum * 0.20;
       pose.leftElbow = [guitar.position.x - 0.28 - rootX, guitarY + 0.42 + strum * 0.10];
       pose.leftHand = [strumWorldX - rootX, strumWorldY];
 
@@ -642,18 +642,18 @@ function makeComplexityScene(width: number, height: number, duration: number): S
   const rig = makeRig(scene);
   const size = 0.62;
   const start = [[-0.28, 0.31], [0.34, 0.31], [-0.28, 0.93], [0.34, 0.93]];
-  const end = [[-0.45, 0.31], [0.25, 0.76], [0.85, 1.21], [1.35, 1.66]];
+  const end = [[-1.00, 0.31], [-0.30, 0.76], [0.30, 1.21], [0.80, 1.66]];
   const blocks = start.map((p, index) =>
     makeCube(scene, size, p[0], p[1], index % 2 ? "#9aa5ad" : "#7f8e99"),
   );
 
   const climbPath = [
-    {x: -1.12, y: 0.00},
-    {x: -0.45, y: 0.50},
-    {x: 0.25, y: 0.95},
-    {x: 0.85, y: 1.40},
-    {x: 1.35, y: 1.85},
-    {x: 1.50, y: 1.85},
+    {x: -1.55, y: 0.00},
+    {x: -1.00, y: 0.50},
+    {x: -0.30, y: 0.95},
+    {x: 0.30, y: 1.40},
+    {x: 0.80, y: 1.85},
+    {x: 0.95, y: 1.85},
   ];
 
   return {
