@@ -1351,10 +1351,27 @@
         // A modest forward trunk lean and alternating shoulder swing follow
         // the stride without throwing the arms across the torso.
         jointSet(actor.joints.torso, localDirection * 4.5 + swing * 1.0);
-        jointSet(actor.joints.armR, swing * 16);
-        jointSet(actor.joints.armL, -swing * 16);
-        jointSet(actor.joints.foreR, -swing * 7);
-        jointSet(actor.joints.foreL, swing * 7);
+        const strideArm = (side, shoulderSwing, elbowSwing) => {
+          let heldX = null, heldY = null;
+          if (actor.carryingPropId && actor.carryingBothHands) {
+            heldX = side === "R" ? Number(actor.carryingRightHandX ?? 72)
+              : Number(actor.carryingLeftHandX ?? -72);
+            heldY = Number(actor.carryingHandY ?? LIFT_HAND.R.y);
+          } else if (actor.carryingPropId && actor.carryingSide === side) {
+            heldX = Number(actor.carryingHandX ?? CARRY_HAND[side].x);
+            heldY = Number(actor.carryingHandY ?? CARRY_HAND[side].y);
+          }
+          if (heldX != null) {
+            const pose = solveArmPose(side, heldX, heldY, true);
+            jointSet(actor.joints[`arm${side}`], pose.shoulder);
+            jointSet(actor.joints[`fore${side}`], pose.elbow);
+          } else {
+            jointSet(actor.joints[`arm${side}`], shoulderSwing);
+            jointSet(actor.joints[`fore${side}`], elbowSwing);
+          }
+        };
+        strideArm("R", swing * 16, -swing * 7);
+        strideArm("L", -swing * 16, swing * 7);
       };
       tl.to(driver, {progress: 1, duration, ease: "none", onUpdate: updateGait}, at);
       tl.to({}, {duration}, at);
@@ -1370,10 +1387,20 @@
       jointTween(actor.joints.torso, {
         rotation: 3.0, duration: settleTime, ease: "sine.out",
       }, settleAt);
-      armTo(actor, "R", ARM_REST.R.shoulder, ARM_REST.R.elbow,
-        settleAt, settleTime, "sine.out");
-      armTo(actor, "L", ARM_REST.L.shoulder, ARM_REST.L.elbow,
-        settleAt, settleTime, "sine.out");
+      const heldAtSettle = actor.carryingPropId
+        ? maintainCarryArm(actor, settleAt, settleTime, "sine.out") : null;
+      if (heldAtSettle?.bothHands) {
+        // Both hands remain under a barbell; do not release the grip at footfall.
+      } else if (heldAtSettle) {
+        const free = heldAtSettle.freeSide;
+        armTo(actor, free, ARM_REST[free].shoulder, ARM_REST[free].elbow,
+          settleAt, settleTime, "sine.out");
+      } else {
+        armTo(actor, "R", ARM_REST.R.shoulder, ARM_REST.R.elbow,
+          settleAt, settleTime, "sine.out");
+        armTo(actor, "L", ARM_REST.L.shoulder, ARM_REST.L.elbow,
+          settleAt, settleTime, "sine.out");
+      }
     },
     jump(actor, step, at, span) {
       if (actor.rig === "third-party") {
@@ -1670,21 +1697,29 @@
       if (step.x != null) {
         actionFns.walk(actor, step, at + span * 0.12, span * 0.78);
       }
-      const side = targetProp && actor.carryingPropId === targetProp.id && actor.carryingSide
-        ? actor.carryingSide : (actor.face >= 0 ? "R" : "L");
-      const other = side === "R" ? "L" : "R";
       if (targetProp) {
         actor.carryingPropId = targetProp.id;
-        actor.carryingSide = side;
-        actor.carryingBothHands = false;
-        actor.carryingHandX = CARRY_HAND[side].x;
-        actor.carryingHandY = CARRY_HAND[side].y;
         actor.carryingFromTime = actor.carryingFromTime ?? at;
+        if (targetProp.type === "barbell") {
+          actor.carryingSide = null;
+          actor.carryingBothHands = true;
+          actor.carryingRightHandX = 72;
+          actor.carryingLeftHandX = -72;
+          actor.carryingHandY = Number(actor.carryingHandY ?? LIFT_HAND.R.y);
+          maintainCarryArm(actor, at + span * 0.08, span * 0.80);
+        } else {
+          const side = actor.carryingSide || (actor.face >= 0 ? "R" : "L");
+          const other = side === "R" ? "L" : "R";
+          actor.carryingSide = side;
+          actor.carryingBothHands = false;
+          actor.carryingHandX = CARRY_HAND[side].x;
+          actor.carryingHandY = CARRY_HAND[side].y;
+          armToHand(actor, side, actor.carryingHandX, actor.carryingHandY,
+            at + span * 0.08, span * 0.80);
+          armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow,
+            at + span * 0.10, span * 0.72, "sine.inOut");
+        }
       }
-      armToHand(actor, side, CARRY_HAND[side].x, CARRY_HAND[side].y,
-        at + span * 0.08, span * 0.80);
-      armTo(actor, other, ARM_REST[other].shoulder, ARM_REST[other].elbow,
-        at + span * 0.10, span * 0.72, "sine.inOut");
       jointTween(actor.joints.torso, {
         rotation: -actor.face * 4, duration: span * 0.42, yoyo: true, repeat: 1,
       }, at);
@@ -2094,7 +2129,7 @@
     });
     state.headline = lines.join(" ");
     tl.from(node, {opacity: 0, y: -18, duration: 0.5, ease: "power2.out"}, 0);
-  },
+  }
 
   function label(cfg) {
     const node = el("text", {
