@@ -185,6 +185,7 @@ def main() -> int:
                     help="code = NIM-authored GSAP scene per beat (default); spec = fixed element vocabulary")
     ap.add_argument("--no-llm", action="store_true", help="use the deterministic fallback only")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--no-captions", action="store_true", help="do not burn captions into the video")
     return run(ap.parse_args())
 
 
