@@ -49,15 +49,16 @@ If it fails, return verdict=repair and provide a complete revised_plan. Repair t
 for THIS beat; do not write code and do not request a renderer edit. Use only these action
 names: stand, walk, run, point, push, pull, push_away, shrug, nod, shake, slump,
 raise_hand, turn, idle, enter, exit, look, think, jump, reach, pick_up, lift, carry,
-drop, climb, give, receive, cover_ears, shield, overwhelm, celebrate, kneel.
+drop, climb, give, receive, cover_ears, shield, overwhelm, celebrate, kneel, sit.
 Use only these prop types: door, phone, bubble, arrow, dumbbell, barbell, goal, boulder,
 crowd, volume, gift, scales, stairs, chair.
 Prop actions: open, close, message, show, hide, lift, drop, turn_down, turn_up, shake, press.
 
 Do not invent facts, names, labels or numbers. Keep all scene elements grounded in the
-spoken beat. Prefer a different physical mechanism if the current one is unclear. Ensure
-the revised choreography has timed steps, at least one real story action, and coherent
-actor/prop positions. The schema is:
+spoken beat. Prefer a different physical mechanism if the current one is unclear. For literal
+chair/sitting language, use a chair prop and finish with the actor seated; never substitute a
+door, stairs, or kneeling. Ensure the revised choreography has timed steps, at least one real
+story action, and coherent actor/prop positions. The schema is:
 {"headline":"VERBATIM WORDS","actors":[{"id":"you","x":0.3}],
  "props":[{"id":"object","type":"door","x":0.75}],
  "steps":[{"t":0.2,"actor":"you","action":"walk","x":0.5},
