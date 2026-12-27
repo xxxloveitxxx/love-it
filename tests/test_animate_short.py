@@ -523,9 +523,9 @@ class VisualQATests(unittest.TestCase):
         self.assertEqual(revised["props"][0]["id"], "crowd")
         self.assertEqual(revised["props"][0]["type"], "crowd")
         crowd_steps = [step for step in revised["steps"] if step.get("prop") == "crowd"]
-        self.assertEqual(len(crowd_steps), 1)
-        self.assertIn("show", [step["action"] for step in crowd_steps])
-        self.assertIn("press", [step["action"] for step in crowd_steps])
+        self.assertEqual(
+            {step["action"] for step in crowd_steps}, {"show", "press"}
+        )
         self.assertTrue(any(
             step.get("target") == "crowd" and step["action"] == "overwhelm"
             for step in revised["steps"]
