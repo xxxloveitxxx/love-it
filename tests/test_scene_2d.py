@@ -138,7 +138,11 @@ class SemanticPropTests(unittest.TestCase):
         }, "people outside are increasing the doubt")
         self.assertIn("crowd", [prop["type"] for prop in plan["props"]])
         self.assertNotIn("boulder", [prop["type"] for prop in plan["props"]])
-        self.assertTrue(any(step.get("action") in {"shield", "push_away"} for step in plan["steps"]))
+        self.assertTrue(any(step.get("action") == "push_away" for step in plan["steps"]))
+        self.assertFalse(any(step.get("action") == "point" and step.get("target") == "crowd"
+                             for step in plan["steps"]))
+        self.assertTrue(any(step.get("prop") == "crowd" and step.get("action") == "shake"
+                            for step in plan["steps"]))
         crowd_look = next(step for step in plan["steps"]
                           if step.get("actor") and step["action"] == "look")
         self.assertEqual(crowd_look["target"], "crowd")
@@ -157,6 +161,8 @@ class SemanticPropTests(unittest.TestCase):
                        if step.get("actor") and step.get("target") == "crowd"]
         self.assertTrue(any(step.get("action") == "push_away" for step in crowd_steps))
         self.assertFalse(any(step.get("action") == "walk" for step in crowd_steps))
+        self.assertTrue(any(step.get("prop") == "crowd" and step.get("action") == "shake"
+                            for step in plan["steps"]))
         self.assertNotIn("boulder", [prop["type"] for prop in plan["props"]])
 
     def test_getting_out_overrides_an_irrelevant_phone(self):
@@ -302,7 +308,9 @@ class FallbackTests(unittest.TestCase):
         plan = two.fallback_plan("The efforts and sacrifices and trade-offs to get there")
         self.assertEqual([p["type"] for p in plan["props"]], ["boulder", "goal"])
         self.assertIn("push", [step.get("action") for step in plan["steps"]])
-        self.assertIn("climb", [step.get("action") for step in plan["steps"]])
+        self.assertNotIn("climb", [step.get("action") for step in plan["steps"]])
+        self.assertFalse(any(step.get("action") in {"lift", "carry", "drop", "pick_up"}
+                             for step in plan["steps"]))
 
     def test_turning_down_volume_becomes_a_physical_interaction(self):
         plan = two.fallback_plan("Turn down the volume on people who don't understand")
@@ -351,6 +359,8 @@ class FallbackTests(unittest.TestCase):
         self.assertTrue(any(step.get("action") == "push" for step in plan["steps"]))
         self.assertTrue(any(step.get("action") == "point" for step in plan["steps"]))
         self.assertFalse(any(step.get("action") == "climb" for step in plan["steps"]))
+        self.assertFalse(any(step.get("action") in {"lift", "carry", "drop", "pick_up"}
+                             for step in plan["steps"]))
 
     def test_tradeoff_scene_has_one_approach_and_separate_scales_and_goal(self):
         plan = two.coerce_plan({
@@ -377,6 +387,8 @@ class FallbackTests(unittest.TestCase):
         self.assertFalse(any(step.get("action") == "carry" and step.get("target") == "scales"
                              for step in plan["steps"]))
         self.assertTrue(any(step.get("action") == "point" for step in plan["steps"]))
+        self.assertAlmostEqual(next(step for step in plan["steps"]
+                                    if step.get("actor") and step.get("action") == "walk")["x"], 0.30)
 
     def test_generic_gestures_are_not_accepted_as_storyboards(self):
         plan = two.coerce_plan({
@@ -539,15 +551,22 @@ class TemplateContractTests(unittest.TestCase):
         self.assertIn("node.__jointState = state;", self.html)
         self.assertIn("function solveArmPose(side, requestedX, requestedY, profileMode = false)", self.html)
         self.assertIn("function actorFacing(actor)", self.html)
+        self.assertIn("R: {x: 48, y: -20}", self.html)
+        self.assertIn("R: {x: 44, y: -280}", self.html)
+        self.assertIn("const scaleHandleX = targetProp.x - 55;", self.html)
+        self.assertIn("g.__figures = figures", self.html)
+        self.assertIn("const supportPose = solveArmPose(supportSide, localX, localY, true)", self.html)
+        self.assertIn("progress: 0.28, duration: span * 0.20", self.html)
         self.assertIn('prop.type === "scales" && prop.balance', self.html)
         self.assertIn('if (targetProp?.type === "scales")', self.html)
         self.assertIn('kneel:     {mode: "authored"}', self.html)
         self.assertIn('tspan.setAttribute("textLength", "920")', self.html)
         push_body = self.html.split("    push(actor, step, at, span) {", 1)[1].split("    pull(actor", 1)[0]
         self.assertIn("const target = targetProp ? targetProp.x :", push_body)
-        self.assertIn("const actorTravel = Math.min(86, travel * 0.55);", push_body)
+        self.assertIn("targetProp.type === \"crowd\"", push_body)
         self.assertIn("state.props.reduce((nearest, prop)", push_body)
-        self.assertIn("const approachRootX = clamp(", push_body)
+        self.assertIn("const gapToContact = sign * (contactStageX - startX);", push_body)
+        self.assertIn("const approachRootX = gapToContact > desiredArmReach", push_body)
         self.assertIn("actionFns.walk(actor, {x: approachRootX / W}, at, approachDuration)", push_body)
         self.assertIn("const footAnchors = {", push_body)
         self.assertIn("const maxReach = upper + lower - 8;", self.html)

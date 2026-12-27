@@ -402,7 +402,12 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
             # Social pressure is an external force: the crowd itself approaches
             # and the actor pushes it away. push_away performs its own measured
             # approach; a separate walk would move the actor through the crowd.
+            steps = [s for s in steps if not (
+                s.get("actor") and s.get("target") == "crowd"
+                and s.get("action") in {"point", "walk"}
+            )]
             actor_event("push_away", 1.35, "crowd", 0.60)
+            prop_event("crowd", "shake", 2.20)
         elif doubt:
             actor_event("shield", 2.15, "crowd")
 
@@ -479,7 +484,10 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
             # rather than trying to push an external obstacle.
             steps = [s for s in steps if not (
                 s.get("actor") and (
-                    s.get("action") in {"push", "pull", "push_away", "climb", "walk"}
+                    s.get("action") in {
+                        "push", "pull", "push_away", "climb", "walk",
+                        "pick_up", "lift", "carry", "drop", "give", "receive",
+                    }
                     and s.get("target") in {None, rock_id}
                 )
             )]
@@ -487,14 +495,17 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
             prop_event("boulder", "shake", 1.10)
             actor_event("kneel", 1.35)
         else:
+            explicit_climb = bool(re.search(r"\b(climb(?:ing|ed)?|stairs?)\b", lower))
             steps = [s for s in steps if not (
-                s.get("actor") and s.get("action") in {"walk", "climb"}
+                s.get("actor") and (
+                    s.get("action") in {"walk", "pick_up", "lift", "carry", "drop", "give", "receive"}
+                    or (s.get("action") == "climb" and not explicit_climb)
+                )
             )]
             actor_event("walk", 0.55, rock_id, 0.30)
             actor_event("push", 1.45, rock_id, 0.62)
             if "goal" in selected_types:
                 goal_id = next(p["id"] for p in selected if p["type"] == "goal")
-                explicit_climb = bool(re.search(r"\b(climb(?:ing|ed)?|stairs?)\b", lower))
                 if explicit_climb:
                     actor_event("climb", 2.60, goal_id, 0.78)
                 else:
@@ -515,7 +526,7 @@ def _enforce_spoken_actions(beat_text: str, actors: list[dict], props: list[dict
         steps = [s for s in steps if not (
             s.get("actor") and s.get("action") == "walk"
         )]
-        actor_event("walk", 0.55, scale_id, 0.40)
+        actor_event("walk", 0.55, scale_id, 0.30)
         actor_event("reach", 1.55, scale_id)
         prop_event("scales", "shake", 2.30)
         if "goal" in selected_types:
