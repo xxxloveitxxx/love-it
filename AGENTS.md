@@ -171,6 +171,15 @@ from the beat.
 deterministic because the stage is fixed: the same plan always produces the
 same frames, and there is no browser-side code validation step.
 
+`animation/kit/pose_check.js <work/index.html>` answers the question a still
+frame cannot: is the pose the action built still there at the end of the beat?
+It reads the timeline, works out which tween owns each property (the last one
+that starts before the sample, so a later action overrides an earlier one), and
+expects a returning gesture — a yoyo tween with an even number of cycles, like
+`nod` or `shake` — to be back at its start value rather than at its peak. It
+steps forward frame by frame instead of seeking, because a jump leaves values
+from tweens that already finished.
+
 Rig rules worth knowing before touching `scene2d.html`:
 
 - Every animated node sits inside a static transform wrapper. GSAP overwrites
